@@ -1,7 +1,7 @@
 name: Verify CESAM pull request
 on:
   pull_request:
-    branches: [principal]
+    branches: [principal, beta, labo]
   workflow_dispatch:
 jobs:
   typecheck:
