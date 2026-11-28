@@ -1,0 +1,107 @@
+name: Turso - créer les copies beta et labo
+# Bouton manuel (onglet Actions) : copie la vraie base `cesam` vers `cesam-beta`
+# et `cesam-lab`, puis vide les abonnements aux notifications dans ces copies.
+# Ne supprime aucune base et n'exécute jamais de SQL sur `cesam`.
+# Nécessite le secret TURSO_API_TOKEN, à supprimer juste après usage.
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Écrire COPIER pour lancer"
+        required: true
+      organisation:
+        description: "Organisation Turso"
+        required: true
+        default: quentin12200
+permissions:
+  contents: read
+concurrency:
+  group: turso-copies
+  cancel-in-progress: false
+jobs:
+  copies:
+    if: ${{ inputs.confirmation == 'COPIER' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TURSO_API_TOKEN: ${{ secrets.TURSO_API_TOKEN }}
+      ORG: ${{ inputs.organisation }}
+    steps:
+      - name: Créer les copies et vider les notifications
+        run: |
+          set -euo pipefail
+          [ -n "${TURSO_API_TOKEN:-}" ] || { echo "::error::Secret TURSO_API_TOKEN absent (Settings > Secrets and variables > Actions)."; exit 1; }
+          [[ "$ORG" =~ ^[a-z0-9-]+$ ]] || { echo "::error::Organisation Turso invalide."; exit 1; }
+
+          API="https://api.turso.tech/v1/organizations/$ORG/databases"
+          SOURCE="cesam"
+
+          # Appel à l'API Turso : remplit STATUS et BODY.
+          call() {
+            local method=$1 url=$2 body=${3:-}
+            local args=(-sS -o /tmp/reponse -w '%{http_code}' -X "$method" "$url" -H "Authorization: Bearer $TURSO_API_TOKEN")
+            if [ -n "$body" ]; then args+=(-H 'Content-Type: application/json' -d "$body"); fi
+            STATUS=$(curl "${args[@]}")
+            BODY=$(cat /tmp/reponse)
+            rm -f /tmp/reponse
+          }
+
+          call GET "$API/$SOURCE"
+          [ "$STATUS" = 200 ] || { echo "::error::Base source $SOURCE introuvable (HTTP $STATUS) : $BODY"; exit 1; }
+          SOURCE_HOST=$(jq -r '.database.Hostname' <<<"$BODY")
+          GROUP=$(jq -r '.database.group // "default"' <<<"$BODY")
+          echo "Source : $SOURCE ($SOURCE_HOST), groupe $GROUP"
+
+          for TARGET in cesam-beta cesam-lab; do
+            echo "::group::$TARGET"
+            call GET "$API/$TARGET"
+            if [ "$STATUS" = 200 ]; then
+              echo "$TARGET existe déjà : pas recréée."
+            elif [ "$STATUS" = 404 ]; then
+              PAYLOAD=$(jq -nc --arg n "$TARGET" --arg g "$GROUP" --arg s "$SOURCE" '{name:$n, group:$g, seed:{type:"database", name:$s}}')
+              call POST "$API" "$PAYLOAD"
+              case "$STATUS" in 200|201) echo "$TARGET créée à partir de $SOURCE." ;; *) echo "::error::Création de $TARGET refusée (HTTP $STATUS) : $BODY"; exit 1 ;; esac
+              call GET "$API/$TARGET"
+              [ "$STATUS" = 200 ] || { echo "::error::$TARGET introuvable après création (HTTP $STATUS) : $BODY"; exit 1; }
+            else
+              echo "::error::Lecture de $TARGET impossible (HTTP $STATUS) : $BODY"; exit 1
+            fi
+            HOST=$(jq -r '.database.Hostname' <<<"$BODY")
+
+            # Garde-fou : jamais de SQL sur la vraie base.
+            if [ "$HOST" = "$SOURCE_HOST" ] || [[ "$HOST" != "$TARGET-"* ]]; then
+              echo "::error::Hôte inattendu pour $TARGET : $HOST. Arrêt."; exit 1
+            fi
+
+            call POST "$API/$TARGET/auth/tokens?expiration=1h&authorization=full-access"
+            [ "$STATUS" = 200 ] || { echo "::error::Jeton temporaire pour $TARGET refusé (HTTP $STATUS)."; exit 1; }
+            JWT=$(jq -r '.jwt' <<<"$BODY")
+            echo "::add-mask::$JWT"
+            BODY=""
+
+            SQL='{"requests":[
+              {"type":"execute","stmt":{"sql":"DELETE FROM \"FcmToken\""}},
+              {"type":"execute","stmt":{"sql":"DELETE FROM \"PushSubscription\""}},
+              {"type":"execute","stmt":{"sql":"SELECT COUNT(*) FROM \"Animal\""}},
+              {"type":"execute","stmt":{"sql":"SELECT COUNT(*) FROM \"FcmToken\""}},
+              {"type":"execute","stmt":{"sql":"SELECT COUNT(*) FROM \"PushSubscription\""}},
+              {"type":"close"}]}'
+            OK=""
+            for essai in $(seq 1 12); do
+              REPONSE=$(curl -sS -X POST "https://$HOST/v2/pipeline" -H "Authorization: Bearer $JWT" -H 'Content-Type: application/json' -d "$SQL" || true)
+              if [ "$(jq -r '[.results[]? | select(.type=="ok")] | length' <<<"$REPONSE" 2>/dev/null || echo 0)" = 6 ]; then OK=1; break; fi
+              echo "Base pas encore prête (essai $essai) : $(jq -c '[.results[]? | select(.type=="error") | .error.message]' <<<"$REPONSE" 2>/dev/null || echo "$REPONSE")"
+              sleep 10
+            done
+            [ -n "$OK" ] || { echo "::error::SQL impossible sur $TARGET."; exit 1; }
+
+            ANIMAUX=$(jq -r '.results[2].response.result.rows[0][0].value' <<<"$REPONSE")
+            FCM=$(jq -r '.results[3].response.result.rows[0][0].value' <<<"$REPONSE")
+            PUSH=$(jq -r '.results[4].response.result.rows[0][0].value' <<<"$REPONSE")
+            echo "$TARGET : $ANIMAUX animaux, $FCM FcmToken, $PUSH PushSubscription."
+            [ "$FCM" = 0 ] && [ "$PUSH" = 0 ] || { echo "::error::Tables de notifications non vides sur $TARGET."; exit 1; }
+            [ "$ANIMAUX" != 0 ] || echo "::warning::$TARGET ne contient aucun animal : la copie est peut-être vide."
+            echo "DATABASE_URL pour Vercel : libsql://$HOST" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "::endgroup::"
+          done
+          echo "Terminé. Supprime maintenant le secret TURSO_API_TOKEN dans GitHub et le jeton dans Turso." | tee -a "$GITHUB_STEP_SUMMARY"

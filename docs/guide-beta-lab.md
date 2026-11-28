@@ -21,35 +21,31 @@ Ordre conseillé : 1. Turso → 2. Firebase → 3. Vercel → 4. Vérification.
 
 ---
 
-## 1. Turso : créer les deux bases
+## 1. Turso : créer les deux bases (depuis le web)
 
-Il faut un terminal sur ton ordinateur.
+Le bouton GitHub « Turso - créer les copies beta et labo » fait tout depuis le site, sans terminal :
+- il copie la vraie base `cesam` vers `cesam-beta` et `cesam-lab` ;
+- il vide les abonnements aux notifications dans les deux copies ;
+- il affiche les adresses à mettre dans Vercel.
 
-1. Installer l'outil Turso :
-   - Mac : `brew install tursodatabase/tap/turso`
-   - Linux : `curl -sSfL https://get.tur.so/install.sh | bash`
-2. Se connecter : `turso auth login`
-3. Créer les deux copies de la vraie base :
-   ```
-   turso db create cesam-beta --from-db cesam
-   turso db create cesam-lab --from-db cesam
-   ```
-4. **Obligatoire :** vider les abonnements aux notifications dans les deux copies. Sinon, une note dictée en bêta ou en lab peut sonner sur les vrais téléphones.
-   ```
-   turso db shell cesam-beta 'DELETE FROM "FcmToken"; DELETE FROM "PushSubscription";'
-   turso db shell cesam-lab 'DELETE FROM "FcmToken"; DELETE FROM "PushSubscription";'
-   ```
-5. Récupérer l'adresse et un jeton pour chaque base (à garder pour l'étape 3) :
-   ```
-   turso db show cesam-beta --url
-   turso db tokens create cesam-beta
-   turso db show cesam-lab --url
-   turso db tokens create cesam-lab
-   ```
+Il ne supprime aucune base et n'exécute jamais de SQL sur `cesam`. Si une copie existe déjà, il ne la recrée pas.
+
+1. **Jeton Turso** : sur app.turso.tech, menu de ton compte → *Settings* → *API Tokens* (ou *Platform API Tokens*) → crée un jeton `github-copies` et copie-le. Ce jeton donne tous les droits sur ton compte Turso : il ne sert qu'une fois.
+2. **Secret GitHub** : sur github.com/quentin12200/cesam → *Settings* → *Secrets and variables* → *Actions* → *New repository secret*. Nom : `TURSO_API_TOKEN`. Valeur : le jeton.
+3. **Lancer** : onglet *Actions* → « Turso - créer les copies beta et labo » → *Run workflow* → écris `COPIER` → *Run workflow*.
+4. **Lire le résultat** : ouvre l'exécution. Le résumé affiche les deux lignes `DATABASE_URL pour Vercel : libsql://…`, et pour chaque copie le nombre d'animaux et `0 FcmToken, 0 PushSubscription`.
+5. **Tout de suite après** :
+   - supprime le secret `TURSO_API_TOKEN` dans GitHub (même page qu'à l'étape 2) ;
+   - supprime le jeton `github-copies` dans Turso.
+
+   Tant que le secret existe, toute personne ou tout agent qui peut modifier les workflows du dépôt peut s'en servir.
+6. **Jetons pour Vercel** : sur app.turso.tech, ouvre la base `cesam-beta` et crée un jeton d'accès (*Create Token*, lecture et écriture). Garde-le pour l'étape 3. Fais pareil pour `cesam-lab`.
 
 Les noms doivent être exactement `cesam-beta` et `cesam-lab` : le garde-fou les vérifie.
 
-**Rafraîchir la bêta plus tard** (par exemple avant une grosse série de tests) : `turso db destroy cesam-beta`, puis refaire les étapes 3 à 5 pour elle. Recrée le jeton et mets-le à jour dans Vercel si la connexion échoue.
+**Rafraîchir la bêta plus tard** : supprime `cesam-beta` dans Turso, puis relance le bouton (avec un nouveau jeton et le secret, supprimés ensuite). Recrée le jeton d'accès et mets-le à jour dans Vercel.
+
+**Avec un terminal** (alternative) : `turso db create cesam-beta --from-db cesam`, puis `turso db shell cesam-beta 'DELETE FROM "FcmToken"; DELETE FROM "PushSubscription";'`. Même chose pour `cesam-lab`.
 
 **Pourquoi des copies et pas une base vide :** l'historique des migrations ne permet pas de reconstruire une base vide (la table `PushSubscription` a été créée en dehors des migrations). Une copie évite ce problème.
 
