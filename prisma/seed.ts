@@ -1,6 +1,14 @@
 import { PrismaClient } from "@prisma/client";
 import { PrismaLibSql } from "@prisma/adapter-libsql";
 import { createClient } from "@libsql/client";
+import { seedGuardError } from "../lib/database-guard";
+
+// Le seed commence par effacer le troupeau : refus sur la production et la bêta.
+const SEED_REFUS = seedGuardError(process.env);
+if (SEED_REFUS) {
+  console.error(`⛔ ${SEED_REFUS}`);
+  process.exit(1);
+}
 
 const DB_URL = process.env.DATABASE_URL ?? "file:./prisma/dev.db";
 const AUTH_TOKEN = process.env.TURSO_AUTH_TOKEN;

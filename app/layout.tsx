@@ -1,4 +1,5 @@
 import CesamShell from "@/components/CesamShell";
+import EnvironmentBanner from "@/components/EnvironmentBanner";
 import type { Metadata } from "next";
 import { Geist } from "next/font/google";
 import "./globals.css";
@@ -33,6 +34,7 @@ export default function RootLayout({
   return (
     <html lang="fr" className={`${geist.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col bg-gray-100">
+        <EnvironmentBanner />
         <CesamShell>{children}</CesamShell>
       </body>
     </html>

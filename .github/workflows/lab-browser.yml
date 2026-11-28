@@ -1,7 +1,7 @@
 name: Lab browser tests
 on:
   pull_request:
-    branches: [principal]
+    branches: [principal, beta, labo]
   workflow_dispatch:
 permissions:
   contents: read

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { seedGuardError } from "@/lib/database-guard";
 
 // Augmenter le timeout Vercel à 60s (nécessaire pour le seed complet)
 export const maxDuration = 60;
@@ -14,6 +15,12 @@ export async function GET(request: NextRequest) {
 
   if (!process.env.SEED_SECRET || secret !== process.env.SEED_SECRET) {
     return NextResponse.json({ error: "Non autorisé. Ajoutez ?secret=VOTRE_TOKEN" }, { status: 401 });
+  }
+
+  // Le chargement commence par effacer le troupeau : jamais en production ni en bêta.
+  const refus = seedGuardError(process.env);
+  if (refus) {
+    return NextResponse.json({ error: refus }, { status: 403 });
   }
 
   const log: string[] = [];
