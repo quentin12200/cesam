@@ -108,10 +108,9 @@ async function getAnimaux(params: TroupeauFilterParams & { tri2?: string; multi?
         tarieFaite: true,
         aEchographier: true,
         demandesEchographie: {
-          where: { etat: "A_FAIRE" },
+          where: { etat: { in: ["A_FAIRE", "REALISEE"] } },
           orderBy: { createdAt: "desc" as const },
-          take: 1,
-          select: { origine: true, motif: true, etat: true },
+          select: { origine: true, motif: true, etat: true, clotureeAt: true },
         },
         reproductionEtatManuel: true,
         reproductionEtatModifieAt: true,
@@ -298,6 +297,7 @@ export default async function TroupeauPage({ searchParams }: PageProps) {
       animal.saillies,
       dernierVelage?.date ?? null,
       today,
+      animal.demandesEchographie,
     );
     const currentBreeding = getCurrentCycleBreeding(
       animal.saillies,
@@ -371,6 +371,7 @@ export default async function TroupeauPage({ searchParams }: PageProps) {
       pereNom: animal.taureau?.nopere ?? bull?.nopere ?? animal.velageVeau?.pereNom ?? animal.pereNomManuel ?? null,
       pereNumero: animal.pereTravailManuel ?? workNumberFromHistoricalNational(animal.taureau?.nupere ?? bull?.nupere ?? animal.velageVeau?.pereNunati ?? animal.pereNationalManuel) ?? null,
       sevreFait: animal.sevreFait,
+      tarieFaite: animal.tarieFaite,
       activeCalves: [...activeCalves.values()],
       dernierPoids: animal.pesees[0]?.poids ?? null,
       dernierePeseeDate: animal.pesees[0]?.date.toISOString() ?? null,

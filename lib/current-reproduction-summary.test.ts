@@ -4,6 +4,39 @@ import { getCurrentReproductionSummary } from "./current-reproduction-summary.ts
 
 const NOW = new Date("2026-08-28T12:00:00.000Z");
 
+test("retrouve une échographie réalisée sans saillie et ne lui invente pas de résultat", () => {
+  const summary = getCurrentReproductionSummary([], new Date("2026-04-08T12:00:00Z"), NOW, [
+    { etat: "REALISEE", clotureeAt: new Date("2026-07-12T12:00:00Z") },
+    { etat: "ANNULEE", clotureeAt: new Date("2026-08-12T12:00:00Z") },
+  ]);
+  assert.equal(summary.lastEcho?.date.toISOString(), "2026-07-12T12:00:00.000Z");
+  assert.equal(summary.lastEcho?.result, null);
+});
+
+test("une demande réalisée avant le vêlage ne décrit pas le nouveau cycle", () => {
+  const summary = getCurrentReproductionSummary([], new Date("2026-04-08T12:00:00Z"), NOW, [
+    { etat: "REALISEE", clotureeAt: new Date("2026-03-12T12:00:00Z") },
+    { etat: "A_FAIRE", clotureeAt: null },
+  ]);
+  assert.equal(summary.lastEcho, null);
+});
+
+test("garde le résultat connu quand la demande et la gestation datent du même examen", () => {
+  const echoDate = new Date("2026-07-12T12:00:00Z");
+  const summary = getCurrentReproductionSummary([
+    { id: "attempt", type: "IA", date: new Date("2026-06-12T12:00:00Z"), gestation: { dateEcho: echoDate, resultatEcho: "VIDE" } },
+  ], new Date("2026-04-08T12:00:00Z"), NOW, [{ etat: "REALISEE", clotureeAt: echoDate }]);
+  assert.equal(summary.lastEcho?.result, "VIDE");
+});
+
+test("une écho postérieure au vêlage reste visible même rattachée à une tentative ancienne", () => {
+  const summary = getCurrentReproductionSummary([
+    { id: "attempt", type: "IA", date: new Date("2026-03-01T12:00:00Z"), gestation: { dateEcho: new Date("2026-07-12T12:00:00Z"), resultatEcho: "VIDE" } },
+  ], new Date("2026-04-08T12:00:00Z"), NOW);
+  assert.equal(summary.lastEcho?.result, "VIDE");
+  assert.equal(summary.lastAttempt, null);
+});
+
 test("résume le dernier vêlage et calcule le nombre de jours écoulés", () => {
   const summary = getCurrentReproductionSummary([], new Date("2026-04-08T12:00:00.000Z"), NOW);
 

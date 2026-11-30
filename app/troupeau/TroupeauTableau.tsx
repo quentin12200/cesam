@@ -47,6 +47,7 @@ export interface AnimalRow {
   pereNom: string | null;
   pereNumero: string | null;
   sevreFait: boolean;
+  tarieFaite?: boolean;
   activeCalves: { nutrav: string; href: string | null; toWean: boolean; birthDate: string | null }[];
   dernierPoids: number | null;
   dernierePeseeDate: string | null;
