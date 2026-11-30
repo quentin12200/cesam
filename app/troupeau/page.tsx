@@ -10,6 +10,8 @@ import TroupeauScrollRestorer from "./TroupeauScrollRestorer";
 import TroupeauTableau, { type AnimalRow } from "./TroupeauTableau";
 import TroupeauAutoPrint from "./TroupeauAutoPrint";
 import TroupeauMobileList from "./TroupeauMobileList";
+import TroupeauCockpit from "./TroupeauCockpit";
+import { deploymentEnvironment } from "@/lib/database-guard";
 import MoreMenu from "./MoreMenu";
 import TroupeauTabs from "@/components/TroupeauTabs";
 import { syncAutomaticEchoRequests } from "@/lib/echo-requests";
@@ -457,8 +459,8 @@ export default async function TroupeauPage({ searchParams }: PageProps) {
 
       {autoPrint && <TroupeauAutoPrint />}
 
-      {/* Tableau sur ordinateur */}
-      <div className="hidden md:block print:block">
+      {/* Le cockpit est proposé directement dans le LAB, sur mobile et ordinateur. */}
+      <div className={deploymentEnvironment(process.env) === "lab" ? "hidden print:block" : "hidden md:block print:block"}>
         <Suspense fallback={<div className="bg-white rounded-xl shadow p-8 text-center text-gray-400 text-sm">Chargement…</div>}>
           <TroupeauTableau
             postCalvingRestDays={postCalvingRestDays}
@@ -468,8 +470,10 @@ export default async function TroupeauPage({ searchParams }: PageProps) {
       </div>
 
       {/* Cartes sur téléphone */}
-      <div className="md:hidden">
-        <TroupeauMobileList animaux={tableauAnimaux} postCalvingRestDays={postCalvingRestDays} />
+      <div className={deploymentEnvironment(process.env) === "lab" ? "print:hidden" : "md:hidden"}>
+        {deploymentEnvironment(process.env) === "lab"
+          ? <TroupeauCockpit animaux={tableauAnimaux} postCalvingRestDays={postCalvingRestDays} />
+          : <TroupeauMobileList animaux={tableauAnimaux} postCalvingRestDays={postCalvingRestDays} />}
       </div>
 
     </div>
