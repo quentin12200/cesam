@@ -53,6 +53,8 @@ jobs:
       - run: node --test tests/menu-journee.test.mjs
       - run: node --test tests/troupeau-visuel-ui.test.mjs
       - run: node --test tests/theme-sapin-lin.test.mjs
+      - run: node --test tests/calendrier-troupeau-ui.test.mjs
+      - run: node --test --experimental-strip-types lib/calendrier-troupeau.test.ts
       - run: node --test --experimental-strip-types lib/troupeau-visuel.test.ts
       - run: node --test --experimental-strip-types lib/lab-route.test.ts
       - run: node --test --experimental-strip-types lib/lab-calving.test.ts

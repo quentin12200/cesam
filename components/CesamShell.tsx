@@ -9,6 +9,8 @@ import NoteVoiceButton from "@/app/components/NoteVoiceButton";
 import UndoProvider from "@/app/components/UndoProvider";
 import LogoutButton from "@/app/components/LogoutButton";
 import Image from "next/image";
+import Link from "next/link";
+import { CalendarDays } from "lucide-react";
 import NavigationRestoration from "@/app/components/NavigationRestoration";
 import { UserPreferencesProvider } from "@/components/UserPreferencesProvider";
 import GlobalSettingsButton from "@/components/GlobalSettingsButton";
@@ -39,6 +41,16 @@ export default function CesamShell({children}: {children: React.ReactNode}) {
             </div>
             <QuickSearch />
             <div className="flex items-center gap-1.5">
+              {/* Calendrier du troupeau : accessible depuis toutes les pages. */}
+              <Link
+                href="/calendrier"
+                aria-label="Calendrier du troupeau"
+                title="Calendrier du troupeau"
+                aria-current={pathname?.startsWith("/calendrier") ? "page" : undefined}
+                className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors ${pathname?.startsWith("/calendrier") ? "bg-white/15 text-white" : "text-green-100 hover:text-white"}`}
+              >
+                <CalendarDays size={22} />
+              </Link>
               <GlobalScanner />
               <NoteVoiceButton />
               <GlobalSettingsButton />
