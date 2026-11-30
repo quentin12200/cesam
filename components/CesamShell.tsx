@@ -53,7 +53,8 @@ export default function CesamShell({children}: {children: React.ReactNode}) {
             <ReturnNavigationConfirmation />
           </Suspense>
           <SplashScreen />
-          <main className="flex-1 overflow-auto">
+          {/* Sur téléphone, le menu est en bas : on garde la place pour ne rien cacher. */}
+          <main className="flex-1 overflow-auto pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0 print:pb-0">
             {children}
           </main>
           <LayoutPersonalizer />

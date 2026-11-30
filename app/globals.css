@@ -92,3 +92,16 @@ body {
   .cesam-lab-welcome-grain { display: none; }
   .cesam-lab-welcome-underline { stroke-dashoffset: 0; }
 }
+
+/* Panneaux « Noter » et « Plus » du menu principal (components/TopNav.tsx). */
+@keyframes cesam-sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes cesam-sheet-zoom { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+.cesam-sheet-overlay { animation: cesam-lab-fade-in 0.2s ease-out both; }
+.cesam-sheet { animation: cesam-sheet-up 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@media (min-width: 48rem) {
+  .cesam-sheet { animation-name: cesam-sheet-zoom; animation-duration: 0.2s; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cesam-sheet-overlay,
+  .cesam-sheet { animation: none; }
+}

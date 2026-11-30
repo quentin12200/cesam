@@ -1,0 +1,57 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+
+test("menu principal : quatre destinations du quotidien, Noter au centre, le reste dans Plus",()=>{
+ const nav=read("components/TopNav.tsx");
+ assert.match(nav,/aria-label="Menu principal"/);
+ for(const label of ["Ma journée","Troupeau","Noter","Santé","Plus"]) assert.match(nav,new RegExp(label));
+ // Téléphone : barre en bas ; ordinateur : dans l'en-tête.
+ assert.match(nav,/fixed inset-x-0 bottom-0[^"]*md:static/);
+ // Finances et Paramètres restent accessibles depuis « Plus ».
+ assert.match(nav,/href: "\/finances"/);
+ assert.match(nav,/href: "\/config"/);
+ assert.match(nav,/href: "\/soutien"/);
+ // Les panneaux sortent de l'en-tête pour passer au-dessus de toute la page.
+ assert.match(nav,/createPortal\(/);
+ assert.match(nav,/event\.key === "Escape"/);
+ assert.match(nav,/useActionRapide\(\)/);
+});
+
+test("le bouton Noter réutilise le choix d'animal des actions rapides",()=>{
+ const quick=read("app/components/AccueilQuickActions.tsx");
+ assert.match(quick,/export function useActionRapide\(\)/);
+ assert.match(quick,/openReproductionModal/);
+ assert.match(quick,/const \{ ouvrir, picker \} = useActionRapide\(\);/);
+});
+
+test("la page garde de la place pour la barre du bas sur téléphone",()=>{
+ assert.match(read("components/CesamShell.tsx"),/<main className="flex-1 overflow-auto pb-\[calc\(5rem\+env\(safe-area-inset-bottom\)\)\] md:pb-0 print:pb-0">/);
+});
+
+test("Ma journée : aujourd'hui, cette semaine, puis le fond replié, sans rouge d'alarme",()=>{
+ const home=read("app/page.tsx");
+ const render=home.slice(home.indexOf('<div className="mx-auto max-w-2xl space-y-6 p-4 md:max-w-3xl">'));
+ assert.ok(render.length>0);
+ assert.match(render,/<AccueilBonjour aujourdhui=\{nbAujourdhui\} semaine=\{nbSemaine\} \/>/);
+ const today=render.indexOf('id="accueil-aujourdhui"'), week=render.indexOf('id="accueil-cette-semaine"'), later=render.indexOf('data-layout-section="accueil-a-suivre"');
+ assert.ok(today>0&&week>today&&later>week);
+ assert.match(render,/<details[\s\S]*Vaches vides depuis longtemps/);
+ assert.doesNotMatch(render,/(bg|text|border)-red-/);
+ // Aucun texte affiché ne parle d'« urgence » (les noms de variables ne comptent pas).
+ // « sans urgence » est voulu : il rassure.
+ const visible=render.replaceAll("sans urgence","");
+ assert.doesNotMatch(visible,/(titre|detail|messageVide|sousTitre)="[^"]*urgen/i);
+ assert.doesNotMatch(visible,/>[^<{}]*urgen/i);
+ assert.doesNotMatch(home,/AccueilTodoSection/);
+});
+
+test("le résumé du jour reste calme",()=>{
+ const hello=read("app/components/AccueilBonjour.tsx");
+ assert.match(hello,/Rien de prévu pour l'instant\. Le troupeau est à jour\./);
+ assert.match(hello,/Rien qui presse aujourd'hui\./);
+ assert.match(hello,/Le reste peut attendre\./);
+ const blocks=read("app/components/JourneeBlocs.tsx");
+ assert.doesNotMatch(blocks,/red-/);
+});

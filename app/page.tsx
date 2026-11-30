@@ -21,7 +21,8 @@ import AccueilQuickActions from "@/app/components/AccueilQuickActions";
 import HomeActiveWeighingNews from "@/app/components/HomeActiveWeighingNews";
 import { obtenirLotBouclesActif } from "@/lib/lot-boucles";
 import { syncAutomaticEchoRequests } from "@/lib/echo-requests";
-import AccueilTodoSection, { type AccueilTodoGroup } from "@/app/components/AccueilTodoSection";
+import AccueilBonjour from "@/app/components/AccueilBonjour";
+import { JourneeCarte, JourneeSection } from "@/app/components/JourneeBlocs";
 import NotesTerrain from "@/app/components/NotesTerrain";
 import PrintSectionButton from "@/app/components/PrintSectionButton";
 import AutoPrint from "@/app/components/AutoPrint";
@@ -40,9 +41,16 @@ import {
   Syringe,
   RefreshCw,
   Tag,
+  Tags,
   Activity,
   HeartHandshake,
   Scale,
+  Sun,
+  CalendarDays,
+  Stethoscope,
+  Leaf,
+  Home as HomeIcon,
+  Scissors,
   } from "lucide-react";
 
 async function getDashboardData() {
@@ -743,78 +751,25 @@ export default async function Dashboard({ searchParams }: PageProps) {
     </Collapsible>
   );
 
-  const todoGroups: AccueilTodoGroup[] = [];
-
+  // ── Ma journée ──────────────────────────────────────────────────────────
+  // « Aujourd'hui » : ce qui a une échéance immédiate.
+  // « Cette semaine » : ce qui se prépare, sans se presser.
+  // « À suivre » : les indicateurs de fond, repliés pour ne pas peser.
   const identificationTotal = data.bouclageItems.length;
   const identificationEnRetard = data.bouclageItems.filter((item) => item.isUrgent).length;
-  if (identificationTotal > 0) {
-    const aFaireBientot = identificationTotal - identificationEnRetard;
-    todoGroups.push({
-      id: "identification",
-      title: "Identification",
-      total: identificationTotal,
-      summary: identificationEnRetard > 0
-        ? `${identificationEnRetard} en retard · ${aFaireBientot} à faire bientôt`
-        : `${aFaireBientot} à faire bientôt`,
-      priority: identificationEnRetard > 0 ? "urgent" : "soon",
-      href: "/troupeau/identification",
-    });
-  }
+  const identificationBientot = identificationTotal - identificationEnRetard;
 
-  const santeTotal =
-    data.evenementsSanitairesUrgents +
-    data.bolusPreVelage;
-  if (santeTotal > 0) {
-    const suivisEcho = data.interventionsSanitairesUrgentes.filter((intervention) =>
-      intervention.categorie===ECHO_ACTION_CATEGORY || ["Métrite", "Metrabol à prévoir", "Métrabole à prévoir", "Estrumate à prévoir", "À revérifier", "Bolus à prévoir"].includes(intervention.type)
-    );
-    const resumeSuivisEcho = [...new Set(suivisEcho.map(i=>i.type))]
-      .map((type) => {
-        const numeros = suivisEcho.filter((intervention) => intervention.type === type).map((intervention) => intervention.categorie===ECHO_ACTION_CATEGORY?`${intervention.animal.nutrav} (${intervention.date.toLocaleDateString("fr-FR",{day:"numeric",month:"numeric",timeZone:"Europe/Paris"})})`:intervention.animal.nutrav);
-        return numeros.length > 0 ? `${type} : ${numeros.join(", ")}` : null;
-      })
-      .filter(Boolean)
-      .join(" · ");
-    const santeSummary = resumeSuivisEcho || (data.evenementsSanitairesUrgents > 0
-      ? `${data.evenementsSanitairesUrgents} intervention${data.evenementsSanitairesUrgents > 1 ? "s" : ""} urgente${data.evenementsSanitairesUrgents > 1 ? "s" : ""}`
-      : data.bolusPreVelage > 0
-          ? `${data.bolusPreVelage} bolus pré-vêlage à prévoir`
-          : "Ouvrir le suivi sanitaire");
-    todoGroups.push({
-      id: "sante",
-      title: "Santé",
-      total: santeTotal,
-      summary: santeSummary,
-      priority: data.evenementsSanitairesUrgents > 0 ? "urgent" : "soon",
-      href: "/sanitaire",
-    });
-  }
-
-  const reproductionTotal =
-    data.vachesVidesEnRetard +
-    data.aEchographier +
-    data.genissesArapatrier.length +
-    data.activeHeats.length +
-    data.heatReturnReminders.length;
-  if (reproductionTotal > 0) {
-    const reproductionSummary = data.vachesVidesEnRetard > 0
-      ? `${data.vachesVidesEnRetard} vache${data.vachesVidesEnRetard > 1 ? "s" : ""} vide${data.vachesVidesEnRetard > 1 ? "s" : ""} en retard`
-      : data.aEchographier > 0
-        ? `${data.aEchographier} échographie${data.aEchographier > 1 ? "s" : ""} à programmer`
-        : data.genissesArapatrier.length > 0
-          ? `${data.genissesArapatrier.length} génisse${data.genissesArapatrier.length > 1 ? "s" : ""} à rapatrier`
-          : data.activeHeats.length > 0
-            ? `${data.activeHeats.length} chaleur${data.activeHeats.length > 1 ? "s" : ""} observée${data.activeHeats.length > 1 ? "s" : ""} — saillie ou IA ?`
-            : `${data.heatReturnReminders.length} retour${data.heatReturnReminders.length > 1 ? "s" : ""} en chaleur à surveiller`;
-    todoGroups.push({
-      id: "reproduction",
-      title: "Reproduction",
-      total: reproductionTotal,
-      summary: reproductionSummary,
-      priority: data.vachesVidesEnRetard > 0 ? "urgent" : "soon",
-      href: "/reproduction",
-    });
-  }
+  const suivisEcho = data.interventionsSanitairesUrgentes.filter((intervention) =>
+    intervention.categorie===ECHO_ACTION_CATEGORY || ["Métrite", "Metrabol à prévoir", "Métrabole à prévoir", "Estrumate à prévoir", "À revérifier", "Bolus à prévoir"].includes(intervention.type)
+  );
+  const resumeSuivisEcho = [...new Set(suivisEcho.map(i=>i.type))]
+    .map((type) => {
+      const numeros = suivisEcho.filter((intervention) => intervention.type === type).map((intervention) => intervention.categorie===ECHO_ACTION_CATEGORY?`${intervention.animal.nutrav} (${intervention.date.toLocaleDateString("fr-FR",{day:"numeric",month:"numeric",timeZone:"Europe/Paris"})})`:intervention.animal.nutrav);
+      return numeros.length > 0 ? `${type} : ${numeros.join(", ")}` : null;
+    })
+    .filter(Boolean)
+    .join(" · ");
+  const santeSummary = resumeSuivisEcho || `${data.evenementsSanitairesUrgents} soin${data.evenementsSanitairesUrgents > 1 ? "s" : ""} ou observation${data.evenementsSanitairesUrgents > 1 ? "s" : ""} pas encore clôturé${data.evenementsSanitairesUrgents > 1 ? "s" : ""}`;
 
   const joursDesVelages = data.vachesACapteur
     .map((gestation) => gestation.dateVelagePrevue
@@ -822,23 +777,35 @@ export default async function Dashboard({ searchParams }: PageProps) {
       : null)
     .filter((jours): jours is number => jours !== null);
   const prochainVelageJours = joursDesVelages.length > 0 ? Math.min(...joursDesVelages) : null;
-  if (data.velagesSemaine > 0) {
-    const velageSummary = prochainVelageJours === null
-      ? "Échéance à vérifier"
-      : prochainVelageJours < 0
-        ? `Terme dépassé de ${Math.abs(prochainVelageJours)} jour${Math.abs(prochainVelageJours) > 1 ? "s" : ""}`
-        : prochainVelageJours === 0
-          ? "Prochain terme aujourd’hui"
-          : `Prochain terme dans ${prochainVelageJours} jour${prochainVelageJours > 1 ? "s" : ""}`;
-    todoGroups.push({
-      id: "velages",
-      title: "Vêlages",
-      total: data.velagesSemaine,
-      summary: velageSummary,
-      priority: prochainVelageJours !== null && prochainVelageJours <= 2 ? "urgent" : "soon",
-      href: "/velage",
-    });
-  }
+  const velageSummary = prochainVelageJours === null
+    ? "Échéance à vérifier"
+    : prochainVelageJours < 0
+      ? `Un terme passé depuis ${Math.abs(prochainVelageJours)} jour${Math.abs(prochainVelageJours) > 1 ? "s" : ""}`
+      : prochainVelageJours === 0
+        ? "Un terme prévu aujourd’hui"
+        : `Prochain terme dans ${prochainVelageJours} jour${prochainVelageJours > 1 ? "s" : ""}`;
+
+  const lotBouclesBas = Boolean(lotBoucles && lotBoucles.prochainIndex >= Math.ceil(lotBoucles.quantite * 0.75));
+  const lotBouclesEpuise = Boolean(lotBoucles && lotBoucles.prochainIndex >= lotBoucles.quantite);
+  const totalAnimauxActifs = data.nbVaches + data.nbGenissesBabies + data.nbGenissesMoyennes + data.nbGenissesGrandes + data.nbMales;
+
+  const nbAujourdhui =
+    data.activeHeats.length +
+    (data.velagesSemaine > 0 ? 1 : 0) +
+    (data.evenementsSanitairesUrgents > 0 ? 1 : 0) +
+    (identificationEnRetard > 0 ? 1 : 0) +
+    (showActiveWeighingNews ? 1 : 0);
+  const nbSemaine =
+    data.heatReturnReminders.length +
+    (data.aEchographier > 0 ? 1 : 0) +
+    (data.bolusPreVelage > 0 ? 1 : 0) +
+    (vachesACapteurSansCapteur.length > 0 ? 1 : 0) +
+    (data.genissesArapatrier.length > 0 ? 1 : 0) +
+    (data.neverWeighedCount > 0 ? 1 : 0) +
+    weaningThresholdNews.length +
+    (data.weaningDryOff.candidates.length > 0 ? 1 : 0) +
+    (identificationBientot > 0 ? 1 : 0) +
+    (lotBouclesBas ? 1 : 0);
 
   if (printMode) {
     const sections: Record<string, React.ReactNode> = {
@@ -864,12 +831,209 @@ export default async function Dashboard({ searchParams }: PageProps) {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5 p-4 md:max-w-3xl lg:max-w-4xl">
+    <div className="mx-auto max-w-2xl space-y-6 p-4 md:max-w-3xl">
+      <AccueilBonjour aujourdhui={nbAujourdhui} semaine={nbSemaine} />
+
+      {notesTerrain.length > 0 && (
+        <NotesTerrain initialNotes={notesTerrain.map((note) => ({ ...note, createdAt: note.createdAt.toISOString() }))} />
+      )}
+
+      <JourneeSection
+        id="accueil-aujourdhui"
+        titre="Aujourd’hui"
+        icon={Sun}
+        sousTitre="Le plus important d’abord"
+        messageVide="Rien qui presse aujourd’hui. Bonne journée !"
+      >
+        {data.activeHeats.map(({ animal, heat }) => (
+          <ActiveHeatAction
+            key={animal.id}
+            animalId={animal.id}
+            animalLabel={`${animal.nutrav}${animal.nobovi ? ` — ${animal.nobovi}` : ""}`}
+            observedAt={heat.date.toISOString()}
+            variant="home"
+          />
+        ))}
+        {data.velagesSemaine > 0 && (
+          <JourneeCarte icon={Baby} titre="Vêlages à surveiller" nombre={data.velagesSemaine} detail={velageSummary} href="/velage" ton="attention" />
+        )}
+        {data.evenementsSanitairesUrgents > 0 && (
+          <JourneeCarte icon={Stethoscope} titre="Santé à suivre" nombre={data.evenementsSanitairesUrgents} detail={santeSummary} href="/sanitaire" ton="attention" />
+        )}
+        {identificationEnRetard > 0 && (
+          <JourneeCarte icon={Tag} titre="Veaux à boucler" nombre={identificationEnRetard} detail="Nés depuis plus de 15 jours" href="/troupeau/identification" action="Boucler" ton="attention" />
+        )}
+        {showActiveWeighingNews && data.activeWeighingSession && (
+          <HomeActiveWeighingNews session={{
+            id: data.activeWeighingSession.id,
+            startedAt: data.activeWeighingSession.startedAt.toISOString(),
+            weightCount: data.activeWeighingSession._count.pesees,
+          }} />
+        )}
+      </JourneeSection>
+
       <AccueilQuickActions />
+
+      <JourneeSection
+        id="accueil-cette-semaine"
+        titre="Cette semaine"
+        icon={CalendarDays}
+        sousTitre="À prévoir, sans se presser"
+        messageVide="Rien à prévoir pour les prochains jours."
+      >
+        {data.heatReturnReminders.map(({ animal, reminder }) => (
+          <HeatReturnReminder
+            key={`heat-return-${animal.id}`}
+            animalId={animal.id}
+            animalNumber={animal.nutrav}
+            animalName={animal.nobovi}
+            heatDate={reminder.heat.date.toISOString()}
+            day={reminder.day}
+            hasBreedingAfterHeat={reminder.hasBreedingAfterHeat}
+            variant="home"
+          />
+        ))}
+        {data.aEchographier > 0 && (
+          <JourneeCarte icon={RefreshCw} titre="Échographies à prévoir" nombre={data.aEchographier} detail="Saillies de 35 à 45 jours" href="/reproduction" />
+        )}
+        {data.bolusPreVelage > 0 && (
+          <JourneeCarte icon={Syringe} titre="Bolus ou Métrabol avant vêlage" nombre={data.bolusPreVelage} detail="Vaches entre J-45 et J-21 du terme" href="/sanitaire" />
+        )}
+        {vachesACapteurSansCapteur.length > 0 && (
+          <JourneeCarte
+            icon={Wifi}
+            titre="Capteurs de vêlage à poser"
+            nombre={vachesACapteurSansCapteur.length}
+            detail={vachesACapteurSansCapteur.map((g) => g.saillie.animal.nobovi ?? g.saillie.animal.nutrav).join(", ")}
+            href="/velage"
+          />
+        )}
+        {data.genissesArapatrier.length > 0 && (
+          <JourneeCarte icon={HomeIcon} titre="Génisses à ramener à la ferme" nombre={data.genissesArapatrier.length} detail="Premier vêlage : on les garde à l’œil">
+            <ul className="mt-1.5 flex flex-wrap gap-1.5">
+              {data.genissesArapatrier.map((g, i) => {
+                const jours = g.dateVelagePrevue ? differenceInDays(g.dateVelagePrevue, new Date()) : null;
+                return (
+                  <li key={i}>
+                    <Link href={`/troupeau/${g.saillie.animal.nutrav}`} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-gray-50 px-2 text-xs text-gray-800 ring-1 ring-gray-200">
+                      <span className="font-mono font-semibold">{g.saillie.animal.nutrav}</span>
+                      {g.saillie.animal.nobovi && <span>{g.saillie.animal.nobovi}</span>}
+                      {jours !== null && <span className="text-gray-500">J-{jours}</span>}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </JourneeCarte>
+        )}
+        {data.neverWeighedCount > 0 && (
+          <div className="flex min-h-16 flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-l-4 border-gray-100 border-l-sky-300 bg-white px-3 py-2.5 shadow-sm">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-800">
+              <Scale size={20} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-gray-900">
+                Veaux jamais pesés
+                <span className="ml-1.5 font-semibold tabular-nums text-gray-500">· {data.neverWeighedCount}</span>
+              </p>
+              <p className="text-xs text-gray-600">Animaux de 10 mois ou plus</p>
+            </div>
+            <div className="flex w-full flex-wrap items-center gap-1 sm:w-auto sm:shrink-0">
+              <Link href="/troupeau/pesee/jamais-peses" className="flex min-h-11 items-center rounded-xl px-2 text-sm font-semibold text-green-800 hover:bg-green-50">Voir la liste</Link>
+              <Link href="/troupeau/pesee" className="flex min-h-11 items-center rounded-xl px-2 text-sm font-semibold text-green-800 hover:bg-green-50">Démarrer une pesée</Link>
+            </div>
+          </div>
+        )}
+        {weaningThresholdNews.map((candidate) => (
+          <JourneeCarte
+            key={`weaning-threshold-${candidate.calf.id}`}
+            icon={Scissors}
+            titre={`Sevrage à prévoir · ${candidate.calf.nutrav}${candidate.calf.nobovi ? ` ${candidate.calf.nobovi}` : ""}`}
+            detail="Le veau a atteint l’âge prévu"
+            href="/troupeau/sevrage"
+          />
+        ))}
+        {data.weaningDryOff.candidates.length > 0 && (
+          <WeaningDryOffPanel
+            initialCandidates={data.weaningDryOff.candidates}
+            thresholdMonths={data.weaningDryOff.thresholdMonths}
+            motherReproductionStatuses={data.motherReproductionStatuses}
+            compact
+          />
+        )}
+        {identificationBientot > 0 && (
+          <JourneeCarte icon={Tag} titre="Veaux à boucler bientôt" nombre={identificationBientot} detail="Nés depuis moins de 15 jours" href="/troupeau/identification" />
+        )}
+        {lotBouclesBas && (
+          <JourneeCarte
+            icon={Tags}
+            titre={lotBouclesEpuise ? "Plus de boucles dans le lot" : "Boucles bientôt épuisées"}
+            detail={lotBouclesEpuise ? "Ajoute un nouveau lot dans les Paramètres." : "Pense à commander un nouveau lot."}
+            href="/config/troupeau"
+            ton={lotBouclesEpuise ? "attention" : "doux"}
+          />
+        )}
+      </JourneeSection>
+
+      {data.vachesVidesEnRetard > 0 && (
+        <details
+          data-layout-section="accueil-a-suivre"
+          data-layout-label="À suivre, sans urgence"
+          className="group rounded-2xl bg-white shadow-sm"
+        >
+          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3">
+            <span className="min-w-0">
+              <span className="flex items-center gap-2 text-base font-bold text-gray-900">
+                <Leaf size={18} className="text-green-700" />
+                À suivre, sans urgence
+              </span>
+              <span className="block text-xs text-gray-500">Pour faire le point quand tu as le temps</span>
+            </span>
+            <span className="text-sm font-bold text-gray-400 transition-transform group-open:rotate-180" aria-hidden="true">⌄</span>
+          </summary>
+          <div className="space-y-2 border-t border-gray-100 p-3">
+            <JourneeCarte
+              icon={Activity}
+              titre="Vaches vides depuis longtemps"
+              nombre={data.vachesVidesEnRetard}
+              detail="À revoir au prochain point reproduction"
+              href="/reproduction?filtre=ROUGE"
+            />
+          </div>
+        </details>
+      )}
+
+      <section data-layout-section="accueil-troupeau-bref" data-layout-label="Le troupeau en bref" className="space-y-2">
+        <h2 className="flex items-center gap-2 px-1 text-base font-bold text-gray-900">
+          <CowIcon size={18} className="text-green-700" />
+          Le troupeau en bref
+        </h2>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <Link href="/troupeau" className="rounded-2xl bg-white p-3 shadow-sm transition hover:bg-gray-50">
+            <div className="text-2xl font-black tabular-nums text-green-800">{totalAnimauxActifs}</div>
+            <div className="text-xs text-gray-600">Animaux au troupeau</div>
+          </Link>
+          <Link href="/troupeau?categorie=VACHE" className="rounded-2xl bg-white p-3 shadow-sm transition hover:bg-gray-50">
+            <div className="text-2xl font-black tabular-nums text-green-800">{data.vachesActives}</div>
+            <div className="text-xs text-gray-600">Vaches</div>
+          </Link>
+          <Link href="/reproduction" className="rounded-2xl bg-white p-3 shadow-sm transition hover:bg-gray-50">
+            <div className="text-2xl font-black tabular-nums text-emerald-700">{data.pctPleine}%</div>
+            <div className="text-xs text-gray-600">Vaches gestantes</div>
+            <div className="text-[11px] text-gray-400">{data.vachesPleine} sur {data.vachesActives}</div>
+          </Link>
+          <Link href="/velage" className="rounded-2xl bg-white p-3 shadow-sm transition hover:bg-gray-50">
+            <div className="text-2xl font-black tabular-nums text-rose-700">{data.velagesPrevus}</div>
+            <div className="text-xs text-gray-600">Vêlages sous 30 jours</div>
+          </Link>
+        </div>
+      </section>
 
       <Link
         href="/soutien"
-        className="flex min-h-14 items-center gap-3 rounded-lg border-l-4 border-l-green-600 bg-white px-4 py-3 shadow-sm transition active:bg-green-50"
+        data-layout-section="accueil-soutien"
+        data-layout-label="Soutien et ressources"
+        className="flex min-h-14 items-center gap-3 rounded-2xl bg-white/70 px-4 py-3 ring-1 ring-gray-200 transition hover:bg-white"
       >
         <HeartHandshake size={22} className="shrink-0 text-green-700" />
         <span className="min-w-0 flex-1">
@@ -878,148 +1042,6 @@ export default async function Dashboard({ searchParams }: PageProps) {
         </span>
         <span className="text-lg text-gray-300" aria-hidden="true">›</span>
       </Link>
-
-      {lotBoucles && lotBoucles.prochainIndex >= Math.ceil(lotBoucles.quantite * 0.75) && (
-        <div className={`rounded-xl border px-3 py-2 text-sm ${lotBoucles.prochainIndex >= lotBoucles.quantite ? "border-red-300 bg-red-50 text-red-800" : "border-amber-200 bg-amber-50 text-amber-800"}`}>
-          {lotBoucles.prochainIndex >= lotBoucles.quantite ? "Le lot de boucles est épuisé. Ajoutez un nouveau lot dans les Paramètres." : "Le lot de boucles arrive bientôt à sa fin. Pensez à commander un nouveau lot."}
-        </div>
-      )}
-
-      {notesTerrain.length > 0 && (
-        <NotesTerrain initialNotes={notesTerrain.map((note) => ({ ...note, createdAt: note.createdAt.toISOString() }))} />
-      )}
-
-      {(data.activeHeats.length > 0 ||
-        data.heatReturnReminders.length > 0 ||
-        showActiveWeighingNews ||
-        data.neverWeighedCount > 0 ||
-        weaningThresholdNews.length > 0) && (
-        <section
-          data-layout-section="accueil-actualites-chaleurs"
-          data-layout-label="Actualités"
-          className="rounded-xl bg-white p-3 shadow"
-        >
-          <h2 className="mb-2 text-base font-bold text-gray-900">Actualités</h2>
-          <div className="space-y-2">
-            {data.activeHeats.map(({ animal, heat }) => (
-              <ActiveHeatAction
-                key={animal.id}
-                animalId={animal.id}
-                animalLabel={`${animal.nutrav}${animal.nobovi ? ` — ${animal.nobovi}` : ""}`}
-                observedAt={heat.date.toISOString()}
-                variant="home"
-              />
-            ))}
-            {data.heatReturnReminders.map(({ animal, reminder }) => (
-              <HeatReturnReminder
-                key={`heat-return-${animal.id}`}
-                animalId={animal.id}
-                animalNumber={animal.nutrav}
-                animalName={animal.nobovi}
-                heatDate={reminder.heat.date.toISOString()}
-                day={reminder.day}
-                hasBreedingAfterHeat={reminder.hasBreedingAfterHeat}
-                variant="home"
-              />
-            ))}
-            {showActiveWeighingNews && data.activeWeighingSession && (
-              <HomeActiveWeighingNews session={{
-                id: data.activeWeighingSession.id,
-                startedAt: data.activeWeighingSession.startedAt.toISOString(),
-                weightCount: data.activeWeighingSession._count.pesees,
-              }} />
-            )}
-            {data.neverWeighedCount > 0 && (
-              <div className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border-l-4 border-l-amber-600 bg-amber-50 px-3 py-2">
-                <Scale size={20} className="shrink-0 text-amber-800" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-bold text-amber-950">Veaux jamais pesés</p>
-                  <p className="text-xs text-amber-800">{data.neverWeighedCount} animaux de 10 mois ou plus</p>
-                </div>
-                <div className="flex w-full flex-wrap items-center gap-1 sm:w-auto sm:shrink-0">
-                  <Link href="/troupeau/pesee/jamais-peses" className="flex min-h-11 items-center px-2 text-sm font-bold text-amber-950 underline">Voir</Link>
-                  <Link href="/troupeau/pesee" className="flex min-h-11 items-center px-2 text-xs font-semibold text-amber-900 underline">Démarrer une pesée</Link>
-                </div>
-              </div>
-            )}
-            {weaningThresholdNews.map((candidate) => (
-              <Link
-                key={`weaning-threshold-${candidate.calf.id}`}
-                href="/troupeau/sevrage"
-                className="block rounded-lg border-l-4 border-l-cyan-500 bg-cyan-50 px-3 py-2"
-              >
-                <p className="text-sm font-bold text-cyan-950">
-                  Sevrage à prévoir — {candidate.calf.nutrav}
-                  {candidate.calf.nobovi ? ` ${candidate.calf.nobovi}` : ""} a
-                  atteint l’âge prévu.
-                </p>
-                <p className="mt-0.5 text-xs text-cyan-800">
-                  Voir le suivi sevrage et tarissement
-                </p>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
-      <AccueilTodoSection
-        groups={todoGroups}
-        weaningDryOffCount={weaningDryOffNowCount}
-        weaningDryOff={
-          data.weaningDryOff.candidates.length > 0 ? (
-            <WeaningDryOffPanel
-              initialCandidates={data.weaningDryOff.candidates}
-              thresholdMonths={data.weaningDryOff.thresholdMonths}
-              motherReproductionStatuses={data.motherReproductionStatuses}
-              compact
-            />
-          ) : undefined
-        }
-      />
-
-      <details
-        data-layout-section="accueil-apercu-elevage"
-        data-layout-label="Aperçu de l’élevage"
-        className="group rounded-xl bg-white shadow"
-      >
-        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3">
-          <h2 className="text-base font-bold text-gray-900">Aperçu de l’élevage</h2>
-          <span className="text-sm font-bold text-gray-400 transition-transform group-open:rotate-180">⌄</span>
-        </summary>
-
-        <div className="space-y-4 border-t border-gray-100 p-4">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Link href="/troupeau" className="rounded-xl bg-green-50 p-3 text-center">
-              <div className="text-xl font-bold text-green-800">{data.vachesActives}</div>
-              <div className="text-xs text-gray-600">Vaches actives</div>
-            </Link>
-            <Link href="/reproduction" className="rounded-xl bg-emerald-50 p-3 text-center">
-              <div className="text-xl font-bold text-emerald-700">{data.pctPleine}%</div>
-              <div className="text-xs text-gray-600">Vaches gestantes</div>
-            </Link>
-            <Link href="/velage" className={`rounded-xl p-3 text-center ${VELAGE_IMMINENT_COLORS.surface}`}>
-              <div className={`text-xl font-bold ${VELAGE_IMMINENT_COLORS.text}`}>{data.velagesPrevus}</div>
-              <div className="text-xs text-gray-600">Vêlages sous 30 j</div>
-            </Link>
-            <Link href="/sanitaire/vaccins" className="rounded-xl bg-blue-50 p-3 text-center">
-              <div className="text-sm font-bold text-blue-700">Tableau vaccinal</div>
-              <div className="text-xs text-gray-600">Faits et à faire</div>
-            </Link>
-          </div>
-
-          <div className="grid gap-2 sm:grid-cols-3">
-            <Link href="/troupeau" className="rounded-lg border border-gray-200 px-3 py-2 text-center text-xs font-semibold text-gray-700">
-              Consulter le troupeau
-            </Link>
-            <Link href="/reproduction" className="rounded-lg border border-gray-200 px-3 py-2 text-center text-xs font-semibold text-gray-700">
-              Détails reproduction
-            </Link>
-            <Link href="/velage" className="rounded-lg border border-gray-200 px-3 py-2 text-center text-xs font-semibold text-gray-700">
-              Calendrier des vêlages
-            </Link>
-          </div>
-        </div>
-      </details>
     </div>
   );
 }
