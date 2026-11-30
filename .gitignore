@@ -40,8 +40,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# Claude Code internal
-.claude/
+# Claude Code internal (réglages locaux, worktrees…), sauf les skills partagées du projet
+.claude/*
+!.claude/skills/
 
 # SQLite local database
 *.db
