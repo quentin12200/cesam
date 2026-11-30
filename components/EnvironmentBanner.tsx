@@ -1,3 +1,4 @@
+import LabWelcome from "@/components/LabWelcome";
 import { deploymentEnvironment } from "@/lib/database-guard";
 
 // Bandeau permanent hors production, pour ne jamais confondre les versions.
@@ -11,8 +12,12 @@ export default function EnvironmentBanner() {
   if (environment !== "beta" && environment !== "lab") return null;
   const { text, className } = LABELS[environment];
   return (
-    <div role="status" className={`print:hidden px-3 py-1 text-center text-xs font-bold ${className}`}>
-      {text}
-    </div>
+    <>
+      <div role="status" className={`print:hidden px-3 py-1 text-center text-xs font-bold ${className}`}>
+        {text}
+      </div>
+      {/* Le bac à sable de Céline : message de bienvenue animé, en LAB seulement. */}
+      {environment === "lab" && <LabWelcome />}
+    </>
   );
 }
