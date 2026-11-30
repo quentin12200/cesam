@@ -1,6 +1,6 @@
 import CesamShell from "@/components/CesamShell";
 import EnvironmentBanner from "@/components/EnvironmentBanner";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
 import "./globals.css";
 import "./home-cleanup.css";
@@ -24,6 +24,11 @@ export const metadata: Metadata = {
     statusBarStyle: "black-translucent",
     title: "CESAM",
   },
+};
+
+// Couleur de la barre du navigateur et de l'app installée (thème « Sapin et lin »).
+export const viewport: Viewport = {
+  themeColor: "#1f4d45",
 };
 
 export default function RootLayout({

@@ -198,7 +198,7 @@ export default function TroupeauMobileList({
             <span aria-hidden="true" className={`absolute inset-y-2 left-1.5 w-1 rounded-full ${reproduction ? REPRO_BARRE[reproduction] : "bg-gray-200"}`} />
             <div className="flex items-center gap-2">
               <Link href={`/troupeau/${animal.nutrav}`} className="flex min-h-11 min-w-0 flex-1 items-center gap-2">
-                <NutravBadge nutrav={animal.nutrav} className="!bg-emerald-600" />
+                <NutravBadge nutrav={animal.nutrav} />
                 <span className="min-w-0 flex-1 truncate text-sm font-bold text-gray-900">
                   {animal.nobovi ?? <span className="font-medium italic text-gray-400">Sans nom</span>}
                 </span>

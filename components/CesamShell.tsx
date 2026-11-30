@@ -25,7 +25,7 @@ export default function CesamShell({children}: {children: React.ReactNode}) {
         <GlobalDropdownDismissal />
         <UserPreferencesProvider>
         <ReproductionModalProvider>
-        <header className="print:hidden bg-green-700 text-white shadow-md sticky top-0 z-30 has-[[data-global-search-open]]:z-[60]">
+        <header className="print:hidden bg-green-900 text-white shadow-md sticky top-0 z-30 has-[[data-global-search-open]]:z-[60]">
           <div className="relative flex items-center justify-between gap-3 px-3 py-1.5 sm:px-4">
             <div className="flex items-center gap-2.5">
               <Image

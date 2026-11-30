@@ -130,7 +130,7 @@ export default function NoteVoiceButton() {
           )}
         </div>
       )}
-      <button type="button" onClick={toggle} aria-label={listening ? "Arrêter la note vocale" : "Dicter une note libre"} title="Dicter une note libre" className={`rounded-xl p-2.5 text-white shadow-sm ring-1 ring-white/20 transition ${listening ? "animate-pulse bg-red-500" : "bg-amber-500 hover:bg-amber-400"}`}>
+      <button type="button" onClick={toggle} aria-label={listening ? "Arrêter la note vocale" : "Dicter une note libre"} title="Dicter une note libre" className={`rounded-xl p-2.5 shadow-sm ring-1 ring-white/20 transition ${listening ? "animate-pulse bg-red-500 text-white" : "bg-ocre-500 text-ocre-900 hover:bg-ocre-400"}`}>
         {listening ? <MicOff size={23} /> : <Mic size={23} />}
       </button>
     </>

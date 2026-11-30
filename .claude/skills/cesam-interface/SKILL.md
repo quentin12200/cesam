@@ -30,6 +30,14 @@ CESAM sert à un GAEC de vaches allaitantes (Blonde d'Aquitaine), surtout sur t�
 | sevrage / tarissement | séparer le veau de sa mère / arrêter la lactation |
 | capteur vélage | capteur posé sur la vache quelques jours avant le terme |
 
+## Thème « Sapin et lin »
+
+- Défini une seule fois dans `app/globals.css` (bloc `@theme`) : les classes `green-*` donnent le vert sapin de la marque, `gray-*` et `slate-*` des gris chauds, le fond de page est lin (`--background`).
+- Accent **ocre** (`bg-ocre-500 text-ocre-900`, survol `bg-ocre-400`) réservé aux actions « Noter » (menu, lignes du tableau, micro). L'ocre ne s'emploie qu'en fond : en texte ou en icône sur blanc, le contraste est insuffisant.
+- Pour la marque, utiliser les classes `green-*` (jamais un code hexadécimal en dur) : un changement de thème se fait alors dans `globals.css` seulement.
+- Les couleurs d'état ne changent pas avec le thème : `emerald` gestante, `amber` à surveiller, `rose` vide, `sky` repos, `blue` santé, `red` vrai danger.
+- Barre du navigateur : `viewport.themeColor` dans `app/layout.tsx` et `theme_color` dans `public/manifest.json`, à garder identiques à `green-900`.
+
 ## Organisation
 
 - Menu principal (`components/TopNav.tsx`) : Ma journée, Troupeau, **Noter** (au centre), Santé, Plus. Sur téléphone il est fixé en bas ; `CesamShell` garde la place avec un `padding-bottom` sur `<main>`. Un nouvel élément fixé en bas doit se placer au-dessus (`bottom-20` ou plus).

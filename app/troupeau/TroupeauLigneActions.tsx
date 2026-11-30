@@ -66,7 +66,7 @@ export default function TroupeauLigneActions({
         title="Chaleur, saillie, écho, vêlage, soin, pesée…"
         onClick={basculer}
         className={`inline-flex min-h-8 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold shadow-sm transition ${
-          position ? "bg-green-800 text-white" : "bg-green-700 text-white hover:bg-green-800"
+          position ? "bg-ocre-400 text-ocre-900" : "bg-ocre-500 text-ocre-900 hover:bg-ocre-400"
         }`}
       >
         <Plus size={13} strokeWidth={2.5} />

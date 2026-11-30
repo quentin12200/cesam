@@ -167,9 +167,9 @@ export default function TopNav() {
             aria-haspopup="dialog"
             aria-expanded={sheet === "noter"}
             onClick={() => setSheet("noter")}
-            className={`${itemClass} text-green-800 md:bg-amber-300 md:text-green-950 md:hover:bg-amber-200`}
+            className={`${itemClass} text-green-800 md:bg-ocre-500 md:text-ocre-900 md:hover:bg-ocre-400`}
           >
-            <span className="-mt-6 flex h-14 w-14 items-center justify-center rounded-full bg-green-700 text-white shadow-lg ring-4 ring-white md:mt-0 md:h-auto md:w-auto md:bg-transparent md:text-green-950 md:shadow-none md:ring-0">
+            <span className="-mt-6 flex h-14 w-14 items-center justify-center rounded-full bg-ocre-500 text-ocre-900 shadow-lg ring-4 ring-white md:mt-0 md:h-auto md:w-auto md:bg-transparent md:text-ocre-900 md:shadow-none md:ring-0">
               <Plus size={28} className="md:hidden" />
               <Plus size={20} className="hidden md:block" />
             </span>
