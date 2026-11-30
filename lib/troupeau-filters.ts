@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { filtrerAnimauxParCategorie, type AnimalCategorieFilterable } from "./troupeau-category-filter.ts";
 import { shouldDisplayNonWeaned } from "./troupeau-display.ts";
-import { CATEGORIES_FEMELLES, CATEGORIES_LABELS, CATEGORIES_MALES, type CategorieAnimal } from "./utils.ts";
+import { CATEGORIES_FEMELLES, CATEGORIES_LABELS, CATEGORIES_MALES, VELAGE_IMMINENT_DAYS, type CategorieAnimal } from "./utils.ts";
 import { belongsToEchoActionList } from "./echo-request-state.ts";
 
 export { belongsToEchoActionList } from "./echo-request-state.ts";
@@ -70,7 +70,7 @@ export function normalizeTroupeauFilters(params: TroupeauFilterParams): Troupeau
   };
 }
 
-export function buildTroupeauWhere(params: TroupeauFilterParams): Prisma.AnimalWhereInput {
+export function buildTroupeauWhere(params: TroupeauFilterParams, now = new Date()): Prisma.AnimalWhereInput {
   const filters = normalizeTroupeauFilters(params);
   const where: Prisma.AnimalWhereInput = { statut: "ACTIF" };
   const effectiveSex = impliedSexForCategory(filters.categorie) ?? filters.sexe;
@@ -110,7 +110,20 @@ export function buildTroupeauWhere(params: TroupeauFilterParams): Prisma.AnimalW
     ];
   } else if (filters.repro === "IMMINENTE") {
     where.sexbov = "F";
-    where.saillies = { some: { gestation: { etat: "ROSE" } } };
+    // « Vêlage proche » est calculé à l'affichage (getEtatGestation) : gestation
+    // confirmée dont le terme tombe dans VELAGE_IMMINENT_DAYS jours ou est dépassé.
+    // La base ne stocke pas l'état ROSE : on applique la même règle ici.
+    const limite = new Date(now.getTime() + VELAGE_IMMINENT_DAYS * 24 * 60 * 60 * 1000);
+    where.saillies = {
+      some: {
+        gestation: {
+          OR: [
+            { etat: "ROSE" },
+            { etat: "VERT", velage: { is: null }, dateVelagePrevue: { lte: limite } },
+          ],
+        },
+      },
+    };
   }
 
   if (filters.sanitaire === "PROBLEME") {

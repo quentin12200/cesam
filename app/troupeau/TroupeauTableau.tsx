@@ -14,7 +14,8 @@ import {
 } from "@/lib/utils";
 import { getBadgeClass } from "@/lib/utils";
 import AncestryEditor from "./[nutrav]/arbre/AncestryEditor";
-import AnimalRowActions from "./AnimalRowActions";
+import TroupeauLigneActions from "./TroupeauLigneActions";
+import { REPRO_LISERE } from "@/lib/troupeau-visuel";
 import { getMotherWeaningDisplay } from "@/lib/troupeau-mother-weaning";
 import { shouldDisplayNonWeaned } from "@/lib/troupeau-display";
 import ReproductionCycleSummary, { type ReproductionSummaryRow } from "./ReproductionCycleSummary";
@@ -330,7 +331,7 @@ export default function TroupeauTableau({ animaux, postCalvingRestDays }: Props)
       <div className="w-full overflow-x-auto print:overflow-visible">
         <table className="w-full table-fixed text-[11px] lg:text-xs print:min-w-0 print:text-[9px]">
           <thead>
-            <tr className="bg-green-700 text-white text-xs select-none">
+            <tr className="bg-green-800 text-[11px] font-semibold uppercase tracking-wide text-white select-none">
               <th className="w-10 px-1 py-1.5 text-center print:hidden">
                 <input
                   type="checkbox"
@@ -359,7 +360,7 @@ export default function TroupeauTableau({ animaux, postCalvingRestDays }: Props)
               <th className="px-3 py-2.5 text-left font-semibold"><span className="print-heading hidden">Vêlage prévu</span><span className="inline-flex items-center gap-1"><SortHeader label="Vêlage prévu" buildFilterUrl={buildFilterUrl} triAsc="repro_asc" triDesc="repro_desc" currentTri={currentTri} /></span></th>
               <th className="px-3 py-2.5 text-left font-semibold"><span className="print-heading hidden">Dernier vêlage</span><SortHeader label="Dernier vêlage" buildFilterUrl={buildFilterUrl} triAsc="velage_asc" triDesc="velage_desc" currentTri={currentTri} /></th>
               <th className="px-3 py-2.5 text-left font-semibold"><span className="print-heading hidden">Veau / Sevrage</span><SortHeader label="Veau / Sevrage" buildFilterUrl={buildFilterUrl} triAsc="veau_asc" triDesc="veau_desc" currentTri={currentTri} /></th>
-              <th className="w-16 px-2 py-2.5 text-center print:hidden">Actions</th>
+              <th className="w-20 px-2 py-2.5 text-center print:hidden">Actions</th>
               <th className="px-2 py-2.5 text-left font-semibold print:hidden">Parenté</th>
             </tr>
           </thead>
@@ -409,13 +410,13 @@ export default function TroupeauTableau({ animaux, postCalvingRestDays }: Props)
                     sessionStorage.setItem("troupeau:scrollY", String(window.scrollY));
                     router.push(`/troupeau/${animal.nutrav}`);
                   }}
-                  className={`border-b border-gray-300 cursor-pointer hover:bg-green-50 transition-colors ${
+                  className={`border-b border-gray-200 cursor-pointer transition-colors hover:bg-green-50/80 ${
                     (i + 1) % 5 === 0 ? "border-b-2 border-b-slate-500" : ""
                   } ${
                     i % 2 === 1 ? "bg-slate-100/70" : ""
                   }`}
                 >
-                  <td className="px-2 py-2.5 text-center print:hidden" onClick={(event) => event.stopPropagation()}>
+                  <td className={`border-l-4 px-2 py-2.5 text-center print:hidden ${etat ? REPRO_LISERE[etat] : "border-l-transparent"}`} onClick={(event) => event.stopPropagation()}>
                     {selectable && (
                       <input
                         type="checkbox"
@@ -515,7 +516,7 @@ export default function TroupeauTableau({ animaux, postCalvingRestDays }: Props)
                     ) : null}
                   </td>
                   <td className="px-2 py-2.5 print:hidden" onClick={(event) => event.stopPropagation()}>
-                    <AnimalRowActions nutrav={animal.nutrav} />
+                    <TroupeauLigneActions animal={animal} />
                   </td>
                    <td className="px-2 py-2 text-xs print:hidden" onClick={(event) => event.stopPropagation()}>
                      <details className="relative">

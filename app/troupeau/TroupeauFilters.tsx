@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -121,7 +121,26 @@ export default function TroupeauFilters({ total, groups, params }: Props) {
   const mobileOpen = searchParams.get("filtres") === "1";
   const active = getActiveTroupeauFilters(filters, groups);
 
-  useEffect(() => setQuery(params.q ?? ""), [params.q]);
+  // Recherche instantanée : on filtre 350 ms après la dernière frappe.
+  // « dernierEnvoi » évite qu'un résultat arrivé en retard efface la saisie en cours.
+  const dernierEnvoi = useRef(params.q ?? "");
+  useEffect(() => {
+    const valeur = params.q ?? "";
+    if (valeur === dernierEnvoi.current) return;
+    dernierEnvoi.current = valeur;
+    setQuery(valeur);
+  }, [params.q]);
+
+  useEffect(() => {
+    const valeur = query.trim();
+    if (valeur === dernierEnvoi.current) return;
+    const timer = window.setTimeout(() => {
+      dernierEnvoi.current = valeur;
+      const next = updateTroupeauSearchParams(new URLSearchParams(searchParams.toString()), "q", valeur || undefined);
+      router.replace(filterUrl(next), { scroll: false });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [query, router, searchParams]);
 
   function navigate(next: URLSearchParams) {
     router.push(filterUrl(next), { scroll: false });
@@ -133,6 +152,7 @@ export default function TroupeauFilters({ total, groups, params }: Props) {
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    dernierEnvoi.current = query.trim();
     setFilter("q", query.trim() || undefined);
   }
 
@@ -160,6 +180,7 @@ export default function TroupeauFilters({ total, groups, params }: Props) {
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         placeholder="N° travail, nom ou N° national…"
+        aria-label="Rechercher un animal"
         className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-10 pr-3 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
       />
     </form>

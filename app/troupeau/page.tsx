@@ -1,7 +1,7 @@
 import { effectiveManualReproduction } from "@/lib/calving-reproduction-reset";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Plus, Timer } from "lucide-react";
 import { subDays, addDays } from "date-fns";
 import { getAttenteInfoForTraitement, delaisInconnus } from "@/lib/withdrawal";
 import { Suspense } from "react";
@@ -14,6 +14,8 @@ import MoreMenu from "./MoreMenu";
 import TroupeauTabs from "@/components/TroupeauTabs";
 import { syncAutomaticEchoRequests } from "@/lib/echo-requests";
 import TroupeauFilters from "./TroupeauFilters";
+import TroupeauResume from "./TroupeauResume";
+import { compterFacettes, type FacetteRepro } from "@/lib/troupeau-visuel";
 import { getCurrentCycleBreeding } from "@/lib/current-reproduction-cycle";
 import { getCategorie, getEtatGestation } from "@/lib/utils";
 import { getCurrentReproductionSummary } from "@/lib/current-reproduction-summary";
@@ -227,6 +229,31 @@ async function getAnimaux(params: TroupeauFilterParams & { tri2?: string; multi?
   };
 }
 
+// Comptages du résumé : listes légères (quelques colonnes), une par valeur
+// cliquable, pour que chaque nombre corresponde au résultat du clic.
+const FACETTE_SELECT = { id: true, sexbov: true, danais: true, estGenisse: true, categorie: true, sevreFait: true } as const;
+
+async function getFacettes(params: TroupeauFilterParams) {
+  const filters = normalizeTroupeauFilters(params);
+  const lister = (f: TroupeauFilterParams) => prisma.animal.findMany({ where: buildTroupeauWhere(f), select: FACETTE_SELECT });
+  const valeursRepro: FacetteRepro[] = ["IMMINENTE", "PLEINE", "A_ECO", "VIDE"];
+  const [sansCategorie, sante, vue, ...parRepro] = await Promise.all([
+    lister({ ...filters, categorie: undefined, sexe: undefined }),
+    lister({ ...filters, sanitaire: "PROBLEME" }),
+    lister(filters),
+    ...valeursRepro.map((valeur) => lister({ ...filters, repro: valeur })),
+  ]);
+  return compterFacettes(
+    {
+      sansCategorie,
+      sante,
+      vue,
+      parRepro: Object.fromEntries(valeursRepro.map((valeur, index) => [valeur, parRepro[index]])) as Record<FacetteRepro, typeof vue>,
+    },
+    { categorie: filters.categorie, sevrage: filters.sevrage },
+  );
+}
+
 export default async function TroupeauPage({ searchParams }: PageProps) {
   const params = await searchParams;
   const sexe = params.sexe;
@@ -245,6 +272,8 @@ export default async function TroupeauPage({ searchParams }: PageProps) {
   const { animaux, total, groupes, postCalvingRestDays, weaningThresholdMonths } = await getAnimaux({
     sexe, q, categorie, tarie, repro, sanitaire, sevrage, groupe, tri, tri2, multi: params.multi,
   });
+
+  const facettes = await getFacettes({ sexe, q, categorie, tarie, repro, sanitaire, sevrage, groupe });
 
   // Velles à vendre rapidement : categorie = "VELLE", statut ACTIF, âge entre 351 et 365 jours
   const today = new Date();
@@ -377,43 +406,47 @@ export default async function TroupeauPage({ searchParams }: PageProps) {
 
       {showForm && <NouvelAnimalForm />}
 
-      {/* 🚨 Alerte velles bientôt 1 an — très visible */}
+      <TroupeauResume
+        total={total}
+        facettes={facettes}
+        filtres={normalizeTroupeauFilters({ sexe, q, categorie, tarie, repro, sanitaire, sevrage, groupe })}
+      />
+
+      {/* Velles bientôt à 1 an : à vendre avant que le marchand ne les refuse. */}
       {vellesUrgentes.length > 0 && (
-        <div className="bg-red-600 text-white rounded-xl p-4 shadow-lg space-y-3 animate-pulse-once border-2 border-red-400">
-          <div className="flex items-center gap-3">
-            <span className="text-2xl">🚨</span>
-            <div>
-              <p className="font-bold text-base leading-tight">
-                {vellesUrgentes.length} velle{vellesUrgentes.length > 1 ? "s" : ""} à vendre RAPIDEMENT
-              </p>
-              <p className="text-red-200 text-xs mt-0.5">Bientôt 1 an — le marchand peut refuser au-delà</p>
+        <section className="rounded-2xl border border-l-4 border-amber-200 border-l-amber-500 bg-amber-50 p-4 shadow-sm">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-800">
+              <Timer size={20} />
+            </span>
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-amber-950">
+                {vellesUrgentes.length} velle{vellesUrgentes.length > 1 ? "s" : ""} à vendre bientôt
+              </h3>
+              <p className="text-xs text-amber-800">Elles approchent d’un an : au-delà, le marchand peut les refuser.</p>
             </div>
           </div>
-          <div className="space-y-1.5">
+          <ul className="mt-3 flex flex-wrap gap-2">
             {vellesUrgentes.map((v) => {
               const agejours = Math.floor((today.getTime() - v.danais.getTime()) / (1000 * 60 * 60 * 24));
               const joursRestants = 365 - agejours;
               return (
-                <Link
-                  key={v.nutrav}
-                  href={`/troupeau/${v.nutrav}`}
-                  className="flex items-center justify-between bg-red-700 hover:bg-red-800 rounded-lg px-3 py-2 transition-colors"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold bg-white text-red-700 px-1.5 py-0.5 rounded text-xs">{v.nutrav}</span>
-                    <span className="text-sm font-medium">{v.nobovi ?? "Sans nom"}</span>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-xs text-red-200">{agejours} j</span>
-                    <span className="ml-2 text-xs font-bold bg-red-500 px-2 py-0.5 rounded-full">
-                      {joursRestants > 0 ? `J-${joursRestants}` : "URGENT"}
+                <li key={v.nutrav}>
+                  <Link
+                    href={`/troupeau/${v.nutrav}`}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-3 text-sm shadow-sm ring-1 ring-amber-200 transition hover:ring-amber-400"
+                  >
+                    <span className="font-mono font-bold text-gray-900">{v.nutrav}</span>
+                    <span className="text-gray-700">{v.nobovi ?? "Sans nom"}</span>
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold tabular-nums text-amber-900">
+                      {joursRestants > 0 ? `J-${joursRestants}` : "Aujourd’hui"}
                     </span>
-                  </div>
-                </Link>
+                  </Link>
+                </li>
               );
             })}
-          </div>
-        </div>
+          </ul>
+        </section>
       )}
 
       <TroupeauFilters

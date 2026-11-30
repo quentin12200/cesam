@@ -28,6 +28,7 @@ import {
 } from "@/lib/troupeau-display";
 import type { AnimalRow } from "./TroupeauTableau";
 import ReproductionCycleSummary from "./ReproductionCycleSummary";
+import { REPRO_BARRE } from "@/lib/troupeau-visuel";
 
 export const TROUPEAU_MOBILE_DISPLAY_STORAGE_KEY = "cesam:troupeau-mobile-display:v1";
 
@@ -192,7 +193,9 @@ export default function TroupeauMobileList({
         const father = [animal.pereNumero, animal.pereNom].filter(Boolean).join(" · ") || "—";
 
         return (
-          <article key={animal.id} className={`rounded-xl border bg-white px-3 py-2 shadow-sm ${expandedId === animal.id ? "border-green-300" : "border-transparent"}`}>
+          <article key={animal.id} className={`relative rounded-xl border bg-white py-2 pl-4 pr-3 shadow-sm ${expandedId === animal.id ? "border-green-300" : "border-transparent"}`}>
+            {/* Liseré : état de reproduction lisible d'un coup d'œil. */}
+            <span aria-hidden="true" className={`absolute inset-y-2 left-1.5 w-1 rounded-full ${reproduction ? REPRO_BARRE[reproduction] : "bg-gray-200"}`} />
             <div className="flex items-center gap-2">
               <Link href={`/troupeau/${animal.nutrav}`} className="flex min-h-11 min-w-0 flex-1 items-center gap-2">
                 <NutravBadge nutrav={animal.nutrav} className="!bg-emerald-600" />

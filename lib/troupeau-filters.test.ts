@@ -127,3 +127,14 @@ test("le filtre À écho reste une contrainte indépendante de la recherche", ()
   assert.ok(where.OR);
   assert.ok(where.AND);
 });
+
+test("Imminentes suit la règle affichée : gestation confirmée, non vêlée, terme sous 30 jours ou dépassé", () => {
+  const now = new Date("2026-11-30T12:00:00Z");
+  const where = buildTroupeauWhere({ repro: "IMMINENTE" }, now);
+  assert.equal(where.sexbov, "F");
+  const conditions = (where.saillies as { some: { gestation: { OR: Record<string, unknown>[] } } }).some.gestation.OR;
+  const calcul = conditions.find((condition) => condition.etat === "VERT") as { velage: unknown; dateVelagePrevue: { lte: Date } };
+  assert.deepEqual(calcul.velage, { is: null });
+  assert.equal(calcul.dateVelagePrevue.lte.toISOString(), "2026-12-30T12:00:00.000Z");
+  assert.ok(conditions.some((condition) => condition.etat === "ROSE"));
+});
