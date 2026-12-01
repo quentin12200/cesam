@@ -28,6 +28,7 @@ export default function CesamLabPage() {
     <nav className="grid gap-2 sm:grid-cols-2" aria-label="Autres prototypes">
       <Link href="/prototype-espace-travail" prefetch={false} className="min-h-11 rounded-xl border bg-white p-3 text-sm font-bold">Prototype espace de travail</Link>
       <Link href="/prototype-accueil-v3" prefetch={false} className="min-h-11 rounded-xl border bg-white p-3 text-sm font-bold">Prototype accueil V3</Link>
+      <Link href="/stabulation" prefetch={false} className="min-h-11 rounded-xl border border-blue-200 bg-white p-3 text-sm font-bold text-blue-900">Stabulation interactive · placer les animaux</Link>
     </nav>
     <LabExplorer animaux={animaux} echeances={echeances} />
     <LabCalvingPanel />
