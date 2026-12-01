@@ -125,7 +125,7 @@ export default function Stabulation() {
 
   function addAnimal() {
     const id = newNumber.trim();
-    if (!/^\\d{4}$/.test(id) || plan.animals.some(item => item.id === id)) {
+    if (!/^\d{4}$/.test(id) || plan.animals.some(item => item.id === id)) {
       setNotice("Saisis un numéro de boucle unique à quatre chiffres.");
       return;
     }
@@ -194,7 +194,7 @@ export default function Stabulation() {
   function positionLabel(item: Animal) {
     const id = location(item, plan);
     const site = plan.buildings.find(site => site.zones.some(box => box.id === id));
-    return id === pasture ? "Au pré" : site ? site.name + " · " + site.zones.find(box => box.id === id)?.name : "À placer";
+    return id === pasture ? "Au pré" : site ? site.name + " · " + (site.zones.find(box => box.id === id)?.kind === "veaux" ? "Coin à veaux" : "Case " + (site.zones.filter(box => box.kind === "case").findIndex(box => box.id === id) + 1)) : "À placer";
   }
 
   return (
@@ -279,7 +279,7 @@ export default function Stabulation() {
         {editing && <div className="grid gap-3 sm:grid-cols-2">
           {building.zones.map(box => (
             <fieldset key={box.id} className="space-y-2 rounded-lg border border-slate-300 p-3">
-              <legend className="px-1 font-medium">{box.name}</legend>
+              <legend className="px-1 font-medium">{box.kind === "case" ? "Case " + (building.zones.filter(item => item.kind === "case").indexOf(box) + 1) : box.kind === "veaux" ? "Coin à veaux" : box.name}</legend>
               
               <div className="grid grid-cols-2 gap-2">
                 {([
