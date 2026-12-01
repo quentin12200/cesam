@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 type Zone = {
@@ -146,7 +147,7 @@ export default function Stabulation() {
 
   return (
     <main className="mx-auto max-w-6xl space-y-5 px-3 py-6 text-slate-900">
-      <a href="/" className="text-sm underline">Retour à CESAM</a>
+      <Link href="/" className="text-sm underline">Retour à CESAM</Link>
       <header className="space-y-2">
         <h1 className="text-3xl font-semibold">Mes bâtiments</h1>
         <p className="text-sm">Essai Labo · animaux fictifs · plan enregistré sur cet appareil</p>
