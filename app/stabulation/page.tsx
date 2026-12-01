@@ -21,17 +21,25 @@ type Animal = { id: string; kind: "Vache" | "Taureau" | "Veau"; place?: string; 
 type Plan = { buildings: Building[]; animals: Animal[] };
 
 const pasture = "pre";
-const storageKey = "cesam-stabulation-demo-v1";
+const storageKey = "cesam-stabulation-demo-v2";
 const zone = (id: string, name: string, kind: Zone["kind"], row: number, column: number, width: number, parent = ""): Zone =>
   ({ id, name, kind, row, column, width, height: 1, parent, capacity: 8, bull: false });
 
 const initial: Plan = {
   buildings: [
     { id: "nord", name: "Stabulation Nord", zones: [
-      { ...zone("a", "Case A", "case", 1, 1, 4), bull: true },
-      zone("a-veaux", "Coin à veaux A", "veaux", 1, 5, 2, "a"),
-      zone("c1", "Couloir d’alimentation", "couloir", 2, 1, 6),
-      zone("b", "Case B", "case", 3, 1, 6),
+      { ...zone("a", "", "case", 1, 1, 3), height: 2, bull: true },
+      { ...zone("a-veaux", "", "veaux", 3, 1, 3, "a"), capacity: 0 },
+      { ...zone("b-veaux", "", "veaux", 4, 1, 3, "b"), capacity: 0 },
+      { ...zone("b", "", "case", 5, 1, 3), height: 2 },
+      { ...zone("c", "", "case", 7, 1, 3), height: 2 },
+      { ...zone("d", "", "case", 9, 1, 3), height: 2 },
+      { ...zone("couloir", "Couloir central", "couloir", 1, 4, 1), height: 10 },
+      { ...zone("e", "", "case", 1, 5, 3), height: 2 },
+      { ...zone("e-veaux", "", "veaux", 3, 5, 3, "e"), capacity: 0 },
+      { ...zone("f-veaux", "", "veaux", 4, 5, 3, "f"), capacity: 0 },
+      { ...zone("f", "", "case", 5, 5, 3), height: 4 },
+      { ...zone("g", "", "case", 9, 5, 3), height: 2 },
     ] },
     { id: "sud", name: "Stabulation Sud", zones: [
       { ...zone("c", "Case C", "case", 1, 1, 3), capacity: 4, bull: true },
@@ -66,6 +74,9 @@ export default function Stabulation() {
   const [selected, setSelected] = useState("");
   const [destination, setDestination] = useState("");
   const [notice, setNotice] = useState("");
+  const [newNumber, setNewNumber] = useState("");
+  const [newKind, setNewKind] = useState<Animal["kind"]>("Vache");
+  const [motherNumber, setMotherNumber] = useState("");
 
   useEffect(() => {
     try {
@@ -112,6 +123,47 @@ export default function Stabulation() {
     setNotice("");
   }
 
+  function addAnimal() {
+    const id = newNumber.trim();
+    if (!/^\\d{4}$/.test(id) || plan.animals.some(item => item.id === id)) {
+      setNotice("Saisis un numéro de boucle unique à quatre chiffres.");
+      return;
+    }
+    const mother = plan.animals.find(item => item.id === motherNumber.trim() && item.kind === "Vache");
+    if (newKind === "Veau" && !mother) {
+      setNotice("Choisis d’abord une vache présente dans la liste comme mère.");
+      return;
+    }
+    setPlan(current => ({ ...current, animals: [...current.animals, {
+      id, kind: newKind, ...(newKind === "Veau" ? { mother: mother!.id } : {}),
+    }] }));
+    setNewNumber("");
+    setMotherNumber("");
+    setNotice("Boucle " + id + " ajoutée à la liste à placer.");
+  }
+
+  function mergeCases(firstId: string, secondId: string) {
+    const first = building.zones.find(item => item.id === firstId);
+    const second = building.zones.find(item => item.id === secondId);
+    if (!first || !second || first.kind !== "case" || second.kind !== "case" ||
+        first.column !== second.column || first.width !== second.width ||
+        first.row + first.height !== second.row || first.bull && second.bull) {
+      setNotice("Ces deux cases ne peuvent pas être réunies dans le plan.");
+      return;
+    }
+    setPlan(current => ({
+      buildings: current.buildings.map(site => site.id === building.id ? {
+        ...site,
+        zones: site.zones.filter(item => item.id !== secondId).map(item =>
+          item.id === firstId ? { ...item, height: first.height + second.height,
+            capacity: first.capacity + second.capacity, bull: first.bull || second.bull } :
+          item.parent === secondId ? { ...item, parent: firstId } : item),
+      } : site),
+      animals: current.animals.map(item => item.place === secondId ? { ...item, place: firstId } : item),
+    }));
+    setNotice("Les deux cases ont été réunies.");
+  }
+
   function choose(animalId: string) {
     setSelected(animalId);
     setDestination("");
@@ -136,7 +188,7 @@ export default function Stabulation() {
     ) }));
     setSelected("");
     setDestination("");
-    setNotice(box ? "Animal déplacé vers " + box.name + "." : "Animal placé au pré.");
+    setNotice(box ? "Animal déplacé dans la case sélectionnée." : "Animal placé au pré.");
   }
 
   function positionLabel(item: Animal) {
@@ -197,20 +249,20 @@ export default function Stabulation() {
           }} />
         </label>}
         <div className="overflow-x-auto rounded-xl border border-slate-300 bg-slate-100 p-2">
-          <div className="grid min-w-[380px] grid-cols-6 gap-2">
+          <div className="grid min-w-[700px] grid-cols-7 gap-1 [perspective:1200px] [transform:rotateX(8deg)] [transform-origin:center_top]">
             {building.zones.map(box => (
-              <article key={box.id} className={"min-w-0 rounded-lg border p-2 " + (box.kind === "couloir" ? "border-slate-300 bg-slate-200" : box.kind === "veaux" ? "border-amber-400 bg-amber-50" : "border-emerald-500 bg-white")}
+              <article key={box.id} className={"min-w-0 rounded-lg border p-2 " + (box.kind === "couloir" ? "border-slate-300 bg-slate-200" : box.kind === "veaux" ? "border-amber-400 bg-amber-50" : "border-emerald-700 border-2 bg-emerald-50 shadow-[0_8px_0_#b8d5c3]")}
                 style={{ gridColumn: box.column + " / span " + box.width, gridRow: box.row + " / span " + box.height }}
                 onDragOver={event => { if (!editing && box.kind === "case") event.preventDefault(); }}
                 onDrop={event => { if (!editing && box.kind === "case") { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), box.id); } }}>
-                <h2 className="break-words font-semibold">{box.name}</h2>
+                {box.kind === "couloir" && <h2 className="break-words font-semibold">{box.name}</h2>}
                 {box.kind === "case" && <p className="text-xs">{count(box.id, "Vache") + count(box.id, "Veau")} / {box.capacity} occupées · {free(box)} libres
                   {box.bull && <span className="block">Taureau {count(box.id, "Taureau")} / 1</span>}
                 </p>}
-                {box.kind === "veaux" && <p className="text-xs">Relié à {zones.find(other => other.id === box.parent)?.name}</p>}
+                
                 {!editing && <div className="mt-2 flex flex-wrap gap-1">
                   {plan.animals.filter(item => location(item, plan) === box.id).map(item =>
-                    <button type="button" key={item.id} className={button} draggable={!item.mother}
+                    <button type="button" key={item.id} className={button + " bg-white"} draggable={!item.mother}
                       aria-label={item.kind + " " + item.id}
                       title={item.mother ? "Mère " + item.mother + " · " + item.age : item.kind}
                       onDragStart={event => event.dataTransfer.setData("text/plain", item.id)}
@@ -228,7 +280,7 @@ export default function Stabulation() {
           {building.zones.map(box => (
             <fieldset key={box.id} className="space-y-2 rounded-lg border border-slate-300 p-3">
               <legend className="px-1 font-medium">{box.name}</legend>
-              <label className="block">Nom <input className={input} value={box.name} onChange={event => editZone(box.id, { name: event.target.value })} /></label>
+              
               <div className="grid grid-cols-2 gap-2">
                 {([
                   ["column", "Colonne", 7 - box.width], ["row", "Rangée", 100],
@@ -246,6 +298,14 @@ export default function Stabulation() {
                   const value = Number(event.target.value);
                   if (value >= count(box.id, "Vache") + count(box.id, "Veau")) editZone(box.id, { capacity: value });
                 }} /></label>
+                {building.zones.some(next => next.kind === "case" && next.column === box.column &&
+                  next.width === box.width && next.row === box.row + box.height) && (
+                  <button type="button" className={button} onClick={() => mergeCases(box.id,
+                    building.zones.find(next => next.kind === "case" && next.column === box.column &&
+                      next.width === box.width && next.row === box.row + box.height)!.id)}>
+                    Fusionner avec la case suivante
+                  </button>
+                )}
                 <label className="flex gap-2"><input type="checkbox" checked={box.bull} disabled={count(box.id, "Taureau") > 0}
                   onChange={event => editZone(box.id, { bull: event.target.checked })} /> Réserver 1 place taureau</label>
               </>}
@@ -271,7 +331,7 @@ export default function Stabulation() {
             {plan.buildings.map(site => <optgroup label={site.name} key={site.id}>
               {site.zones.filter(box => box.kind === "case").map(box =>
                 <option key={box.id} value={box.id} disabled={animal.place === box.id || (animal.kind === "Taureau" ? !box.bull || count(box.id, "Taureau") > 0 : free(box) === 0)}>
-                  {box.name} · {animal.kind === "Taureau" ? Number(box.bull && !count(box.id, "Taureau")) + " place taureau libre" : free(box) + " places libres"}
+                  {box.name || "Case " + (site.zones.filter(item => item.kind === "case").indexOf(box) + 1)} · {animal.kind === "Taureau" ? Number(box.bull && !count(box.id, "Taureau")) + " place taureau libre" : free(box) + " places libres"}
                 </option>,
               )}
             </optgroup>)}
@@ -281,6 +341,25 @@ export default function Stabulation() {
         <button type="button" className={button} onClick={() => choose("")}>Annuler</button>
       </section>}
 
+      <section className="space-y-2">
+        <h2 className="text-xl font-semibold">Ajouter un animal fictif</h2>
+        <div className="grid gap-2 sm:grid-cols-4">
+          <label>Numéro de boucle
+            <input className={input} inputMode="numeric" maxLength={4} value={newNumber}
+              onChange={event => setNewNumber(event.target.value)} />
+          </label>
+          <label>Animal
+            <select className={input} value={newKind} onChange={event => setNewKind(event.target.value as Animal["kind"])}>
+              <option>Vache</option><option>Taureau</option><option>Veau</option>
+            </select>
+          </label>
+          {newKind === "Veau" && <label>Numéro de sa mère
+            <input className={input} inputMode="numeric" value={motherNumber}
+              onChange={event => setMotherNumber(event.target.value)} />
+          </label>}
+          <button type="button" className={button} onClick={addAnimal}>Ajouter à la liste</button>
+        </div>
+      </section>
       <section className="space-y-2">
         <h2 className="text-xl font-semibold">{onlyUnplaced ? "Animaux à placer" : "Animaux"}</h2>
         <label className="block max-w-sm">Rechercher par boucle
