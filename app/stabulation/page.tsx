@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 type Zone = {
   id: string;
@@ -91,6 +91,9 @@ export default function Stabulation() {
   const [buildingAction, setBuildingAction] = useState<"add" | "rename" | "delete" | null>(null);
   const [buildingDraft, setBuildingDraft] = useState("");
   const [editing, setEditing] = useState(false);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ id: string; pointer: number; x: number; y: number; column: number; row: number; stepX: number; stepY: number } | null>(null);
+  const [preview, setPreview] = useState<{ id: string; column: number; row: number; valid: boolean } | null>(null);
   const [zoneMenu, setZoneMenu] = useState<string | null>(null);
   const [zoneDelete, setZoneDelete] = useState<string | null>(null);
   const [zoneEdit, setZoneEdit] = useState<string | null>(null);
@@ -122,6 +125,7 @@ export default function Stabulation() {
 
   const building = plan.buildings.find(item => item.id === buildingId) ?? plan.buildings[0];
   const zones = plan.buildings.flatMap(item => item.zones);
+  const gridRows = Math.max(10, ...building.zones.map(box => box.row + box.height - 1)) + (editing ? 2 : 0);
   const unplaced = plan.animals.filter(animal => !location(animal, plan));
   const available = plan.animals.filter(animal => !zones.some(box => box.id === location(animal, plan) && box.kind !== "couloir"));
   const reserve = "reserve";
@@ -163,6 +167,45 @@ export default function Stabulation() {
     setEditing(false);
     setBuildingAction(null);
     setNotice("Stabulation supprimée. Ses animaux ont été remis dans la liste à placer.");
+  }
+
+  function canPlace(box: Zone, column: number, row: number, width = box.width, height = box.height) {
+    return column >= 1 && row >= 1 && column + width - 1 <= 7 && row + height - 1 <= 100 &&
+      !building.zones.some(other => other.id !== box.id && column < other.column + other.width &&
+        column + width > other.column && row < other.row + other.height && row + height > other.row);
+  }
+
+  function startZoneDrag(event: ReactPointerEvent<HTMLElement>, box: Zone) {
+    if (!editing || event.button !== 0 || !gridRef.current || (event.target as HTMLElement).closest("button,input,select")) return;
+    const rect = gridRef.current.getBoundingClientRect();
+    const css = getComputedStyle(gridRef.current);
+    const gapX = parseFloat(css.columnGap) || 0;
+    const gapY = parseFloat(css.rowGap) || 0;
+    dragRef.current = { id: box.id, pointer: event.pointerId, x: event.clientX, y: event.clientY,
+      column: box.column, row: box.row, stepX: (rect.width + gapX) / 7, stepY: (rect.height + gapY) / gridRows };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setZoneMenu(null); setZoneEdit(null); setZoneDelete(null);
+    setPreview({ id: box.id, column: box.column, row: box.row, valid: true });
+    event.preventDefault();
+  }
+
+  function dragPosition(event: ReactPointerEvent<HTMLElement>, box: Zone) {
+    const drag = dragRef.current;
+    if (!drag || drag.id !== box.id || drag.pointer !== event.pointerId) return null;
+    const column = Math.max(1, Math.min(8 - box.width, drag.column + Math.round((event.clientX - drag.x) / drag.stepX)));
+    const row = Math.max(1, Math.min(gridRows - box.height + 1, drag.row + Math.round((event.clientY - drag.y) / drag.stepY)));
+    return { id: box.id, column, row, valid: canPlace(box, column, row) };
+  }
+
+  function finishZoneDrag(event: ReactPointerEvent<HTMLElement>, box: Zone) {
+    const next = dragPosition(event, box);
+    if (!next) return;
+    dragRef.current = null; setPreview(null);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    if (next.column === box.column && next.row === box.row) return;
+    if (!next.valid) { setNotice("Cet emplacement est déjà occupé. Essaie une zone libre."); return; }
+    editZone(box.id, { column: next.column, row: next.row });
+    setNotice("Zone déplacée. Les animaux et les associations restent inchangés.");
   }
 
   function editZone(id: string, changes: Partial<Zone>) {
@@ -365,7 +408,7 @@ export default function Stabulation() {
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
       <section className="min-w-0 space-y-2" aria-label="Plan">
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={button} aria-pressed={editing} onClick={() => { setEditing(!editing); setZoneMenu(null); setZoneEdit(null); setZoneDelete(null); }}>
+          <button type="button" className={button} aria-pressed={editing} onClick={() => { setEditing(!editing); setViewInVolume(false); setZoneMenu(null); setZoneEdit(null); setZoneDelete(null); setPreview(null); dragRef.current = null; }}>
             {editing ? "Terminer la modification" : "Modifier le plan"}
           </button>
           {editing && <>
@@ -377,18 +420,18 @@ export default function Stabulation() {
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 className="text-xl font-bold text-emerald-950">Plan de la stabulation</h2>
-            <p className="text-sm text-slate-600">Glisse les numéros dans les cases. Coche plusieurs animaux pour les déplacer ensemble.</p>
+            <p className="text-sm text-slate-600">{editing ? "Attrape une zone et fais-la glisser vers un espace libre. Les zones se calent sur la grille." : "Glisse les numéros dans les cases. Coche plusieurs animaux pour les déplacer ensemble."}</p>
           </div>
-          <button type="button" className={button} aria-pressed={!viewInVolume}
+          <button type="button" className={button} disabled={editing} aria-pressed={!viewInVolume}
             onClick={() => setViewInVolume(current => !current)}>
             {viewInVolume ? "Passer en vue à plat" : "Revenir à la vue en volume"}
           </button>
         </div>
         <div className="overflow-x-auto rounded-xl border border-[#c4d7cf] bg-[#edf4ed] p-2">
-          <div
-            className="mx-auto grid min-w-[420px] grid-cols-7 gap-1 transition-transform duration-300"
+          <div ref={gridRef}
+            className={"relative mx-auto grid min-w-[420px] grid-cols-7 gap-1 " + (editing ? "select-none" : "transition-transform duration-300")}
             style={{
-              gridTemplateRows: "repeat(" + Math.max(10, ...building.zones.map(box => box.row + box.height - 1)) + ", minmax(0, 1fr))",
+              gridTemplateRows: "repeat(" + gridRows + ", minmax(0, 1fr))",
               height: "clamp(360px, calc(100dvh - 260px), 720px)",
               perspective: "1100px",
               transformStyle: "preserve-3d",
@@ -396,9 +439,10 @@ export default function Stabulation() {
               transformOrigin: "center center",
             }}
           >
+            {editing && Array.from({length: gridRows * 7}, (_, i) => <div key={"grid-" + i} aria-hidden="true" className="pointer-events-none rounded border border-dashed border-slate-400/40" style={{gridColumn: i % 7 + 1, gridRow: Math.floor(i / 7) + 1}} />)}
             {building.zones.map(box => (
               <article key={box.id}
-                className={"relative min-w-0 min-h-0 overflow-auto rounded-md p-1 " + (
+                className={"relative min-w-0 min-h-0 overflow-auto rounded-md p-1 " + (editing ? "cursor-grab touch-none select-none active:cursor-grabbing " : "") + (preview?.id === box.id ? "opacity-40 " : "") + (
                   box.kind === "couloir" ? "border border-[#abc7c3] bg-[#bdd4d0] text-[#315d59]" :
                   box.kind === "veaux" ? "border-2 border-[#bca96b] bg-[#efe6c6] text-[#3a4e47] shadow-sm" :
                   "border-2 border-[#487570] bg-[#c4e0db] text-[#194e4a] shadow-sm"
@@ -408,6 +452,11 @@ export default function Stabulation() {
                   gridRow: box.row + " / span " + box.height,
                   transform: viewInVolume && box.kind !== "couloir" ? "translateZ(12px)" : undefined,
                 }}
+                onPointerDown={event => startZoneDrag(event, box)}
+                onPointerMove={event => { const next = dragPosition(event, box); if (next) setPreview(next); }}
+                onPointerUp={event => finishZoneDrag(event, box)}
+                onPointerCancel={() => { dragRef.current = null; setPreview(null); }}
+                onLostPointerCapture={() => { dragRef.current = null; setPreview(null); }}
                 onDragOver={event => { if (!editing && box.kind === "case") event.preventDefault(); }}
                 onDrop={event => { if (!editing && box.kind === "case") { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), box.id); } }}
               >
@@ -442,6 +491,11 @@ export default function Stabulation() {
                 {viewInVolume && box.kind === "case" && <div aria-hidden="true" className="pointer-events-none absolute -bottom-1.5 -left-1 -right-1 h-1.5 rounded-full bg-[#416a66] shadow-[0_-5px_0_#416a66,0_-10px_0_#416a66]" />}
               </article>
             ))}
+            {editing && preview && (() => {
+              const box = building.zones.find(item => item.id === preview.id);
+              if (!box) return null;
+              return <div aria-hidden="true" className={"pointer-events-none relative z-30 rounded-md border-2 border-dashed " + (preview.valid ? "border-emerald-700 bg-emerald-300/50" : "border-red-600 bg-red-300/50")} style={{gridColumn: preview.column + " / span " + box.width, gridRow: preview.row + " / span " + box.height}} />;
+            })()}
           </div>
         </div>
         {editing && zoneMenu && (() => {
@@ -482,7 +536,11 @@ export default function Stabulation() {
                   <label key={field}>{label} <input className={input} type="number" min={1} max={max} value={box[field]}
                     onChange={event => {
                       const value = Number(event.target.value);
-                      if (value >= 1 && value <= max) editZone(box.id, { [field]: value });
+                      if (Number.isInteger(value) && value >= 1 && value <= max) {
+                        const next = { ...box, [field]: value };
+                        if (canPlace(box, next.column, next.row, next.width, next.height)) editZone(box.id, { [field]: value });
+                        else setNotice("Cette modification ferait chevaucher deux zones.");
+                      }
                     }} /></label>,
                 )}
               </div>
