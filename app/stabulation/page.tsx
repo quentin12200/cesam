@@ -17,9 +17,28 @@ type Zone = {
 };
 
 type Building = { id: string; name: string; zones: Zone[] };
-type Animal = { id: string; kind: "Vache" | "Taureau" | "Veau" | "Génisse"; due?: string; place?: string; mother?: string; age?: string };
+type Animal = { id: string; kind: "Vache" | "Taureau" | "Veau" | "Génisse"; due?: string; finishing?: boolean; place?: string; mother?: string; age?: string };
 type Plan = { buildings: Building[]; animals: Animal[] };
 
+type AnimalCategory = "gestantes" | "suitees" | "engraissement" | "reproduction" | "genisses" | "nonSevres" | "sevres" | "taureaux";
+const categoryInfo: Record<AnimalCategory, {label: string; color: string}> = {
+  gestantes: {label: "Femelles gestantes", color: "bg-emerald-200 text-emerald-950 ring-emerald-500"},
+  suitees: {label: "Vaches suitées · terme inconnu", color: "bg-sky-200 text-sky-950 ring-sky-500"},
+  engraissement: {label: "Vaches à l’engraissement", color: "bg-orange-200 text-orange-950 ring-orange-500"},
+  reproduction: {label: "Autres vaches · terme inconnu", color: "bg-slate-200 text-slate-900 ring-slate-500"},
+  genisses: {label: "Génisses · terme inconnu", color: "bg-violet-200 text-violet-950 ring-violet-500"},
+  nonSevres: {label: "Veaux non sevrés", color: "bg-yellow-300 text-yellow-950 ring-yellow-600"},
+  sevres: {label: "Veaux sevrés", color: "bg-pink-200 text-pink-950 ring-pink-500"},
+  taureaux: {label: "Taureaux", color: "bg-indigo-700 text-white ring-indigo-900"},
+};
+function animalCategory(item: Animal, animals: Animal[]): AnimalCategory {
+  if (item.kind === "Taureau") return "taureaux";
+  if (item.kind === "Veau") return item.mother ? "nonSevres" : "sevres";
+  if (item.kind === "Vache" && item.finishing) return "engraissement";
+  if (item.due) return "gestantes";
+  if (item.kind === "Génisse") return "genisses";
+  return animals.some(calf => calf.mother === item.id) ? "suitees" : "reproduction";
+}
 const pasture = "pre";
 const storageKey = "cesam-stabulation-demo-v2";
 const zone = (id: string, name: string, kind: Zone["kind"], row: number, column: number, width: number, parent = ""): Zone =>
@@ -78,6 +97,8 @@ function expandDemoHerd(saved: Plan): Plan {
   for (let i = 0; i < 20; i++) add({ id: String(6100 + i), kind: "Veau", age: (8 + i % 4) + " mois" });
   add({ id: "2002", kind: "Taureau" });
   add({ id: "2003", kind: "Taureau" });
+  // Dedicated fictitious finishing cows; never infer finishing from unknown gestation.
+  for (let i = 0; i < 6; i++) add({ id: String(7200 + i), kind: "Vache", finishing: true });
   return { ...saved, animals };
 }
 
@@ -130,7 +151,7 @@ export default function Stabulation() {
   const [destination, setDestination] = useState("");
   const [notice, setNotice] = useState("");
   const [newNumber, setNewNumber] = useState("");
-  const [newKind, setNewKind] = useState<Animal["kind"]>("Vache");
+  const [newKind, setNewKind] = useState<Animal["kind"] | "Engraissement">("Vache");
   const [motherNumber, setMotherNumber] = useState("");
 
   useEffect(() => {
@@ -334,7 +355,7 @@ export default function Stabulation() {
       return;
     }
     setPlan(current => ({ ...current, animals: [...current.animals, {
-      id, kind: newKind, ...(newKind === "Veau" && mother ? { mother: mother.id } : {}),
+      id, kind: newKind === "Engraissement" ? "Vache" : newKind, ...(newKind === "Engraissement" ? { finishing: true } : {}), ...(newKind === "Veau" && mother ? { mother: mother.id } : {}),
     }] }));
     setNewNumber("");
     setMotherNumber("");
@@ -391,9 +412,10 @@ export default function Stabulation() {
   }
 
   function animalDetails(item: Animal) {
-    const lines = [item.kind + " " + item.id];
+    const lines = [item.kind + " " + item.id, categoryInfo[animalCategory(item, plan.animals)].label];
     if (item.kind === "Vache" || item.kind === "Génisse") {
-      if (item.due) {
+      if (item.finishing) lines.push("Destination : engraissement");
+      else if (item.due) {
         const now = new Date();
         const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
         const days = Math.round((Date.parse(item.due) - today) / 86400000);
@@ -480,6 +502,7 @@ export default function Stabulation() {
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 className="text-xl font-bold text-emerald-950">Plan de la stabulation</h2>
+            <details className="mt-1 text-xs"><summary className="cursor-pointer text-slate-600">Légende des couleurs</summary><div className="mt-1 flex flex-wrap gap-1">{Object.entries(categoryInfo).map(([key, info]) => <span key={key} className={"rounded px-1.5 py-0.5 ring-1 " + info.color}>{info.label}</span>)}</div></details>
             <p className="text-sm text-slate-600">{editing ? "Glisse une zone pour la déplacer. En agrandissant son coin inférieur droit, les zones suivantes se décalent automatiquement." : "Glisse les numéros dans les cases. Coche plusieurs animaux pour les déplacer ensemble."}</p>
           </div>
           <button type="button" className={button} disabled={editing} aria-pressed={!viewInVolume}
@@ -539,7 +562,7 @@ export default function Stabulation() {
                 {!editing && box.kind !== "couloir" && <div className={"relative z-10 grid grid-cols-[repeat(auto-fit,minmax(36px,1fr))] content-start gap-1 " + (box.kind === "veaux" ? "mt-0" : "mt-1")}>
                   {plan.animals.filter(item => location(item, plan) === box.id).map(item =>
                     <button type="button" key={item.id}
-                      className={"min-h-5 rounded px-1 text-xs font-black shadow-sm ring-1 " + (item.kind === "Veau" ? "bg-[#fbbf24] text-[#422006] ring-[#b45309]" : item.kind === "Taureau" ? "bg-[#58918a] text-white ring-[#3e706b]" : "bg-[#9cd2ca] text-[#184944] ring-[#78b9af]")}
+                      className={"min-h-5 rounded px-1 text-xs font-black shadow-sm ring-1 " + categoryInfo[animalCategory(item, plan.animals)].color}
                       draggable
                       aria-label={item.kind + " " + item.id}
                       title={animalDetails(item)}
@@ -681,8 +704,8 @@ export default function Stabulation() {
               onChange={event => setNewNumber(event.target.value)} />
           </label>
           <label>Animal
-            <select className={input} value={newKind} onChange={event => setNewKind(event.target.value as Animal["kind"])}>
-              <option>Vache</option><option>Génisse</option><option>Taureau</option><option>Veau</option>
+            <select className={input} value={newKind} onChange={event => setNewKind(event.target.value as Animal["kind"] | "Engraissement")}>
+              <option>Vache</option><option value="Engraissement">Vache à l’engraissement</option><option>Génisse</option><option>Taureau</option><option>Veau</option>
             </select>
           </label>
           {newKind === "Veau" && <label>Numéro de sa mère (vide si sevré)
@@ -701,25 +724,19 @@ export default function Stabulation() {
         <button type="button" className={button} onClick={() => setGroup([])}>Effacer la sélection</button>
         {(() => {
           const base = (onlyUnplaced ? available : plan.animals).filter(item => item.id.includes(query.trim()) || plan.animals.some(calf => calf.mother === item.id && calf.id.includes(query.trim())));
-          const categories = [
-            { name: "Femelles gestantes", items: base.filter(item => item.due && (item.kind === "Vache" || item.kind === "Génisse")).sort((a,b) => a.due!.localeCompare(b.due!)) },
-            { name: "Vaches suitées non gestantes / terme inconnu", items: base.filter(item => item.kind === "Vache" && !item.due && plan.animals.some(calf => calf.mother === item.id)) },
-            { name: "Autres vaches", items: base.filter(item => item.kind === "Vache" && !item.due && !plan.animals.some(calf => calf.mother === item.id)) },
-            { name: "Génisses sans terme connu", items: base.filter(item => item.kind === "Génisse" && !item.due) },
-            { name: "Veaux sevrés", items: base.filter(item => item.kind === "Veau" && !item.mother) },
-            { name: "Taureaux", items: base.filter(item => item.kind === "Taureau") },
-          ];
-          return categories.map(category => <details key={category.name} open className="rounded border border-slate-200">
-            <summary className="cursor-pointer bg-slate-100 p-2 text-sm font-semibold">{category.name} ({category.items.length})</summary>
+          const order: AnimalCategory[] = ["gestantes", "suitees", "engraissement", "reproduction", "genisses", "sevres", "taureaux"];
+          const categories = order.map(key => ({ key, ...categoryInfo[key], items: base.filter(item => animalCategory(item, plan.animals) === key).sort((a,b) => key === "gestantes" ? (a.due || "").localeCompare(b.due || "") || a.id.localeCompare(b.id) : a.id.localeCompare(b.id)) }));
+          return categories.map(category => <details key={category.key} open={category.key === "gestantes" || category.key === "engraissement"} className="rounded border border-slate-200">
+            <summary className={"cursor-pointer rounded p-2 text-sm font-semibold " + category.color}>{category.label} ({category.items.length})</summary>
             {category.items.map(item => <div key={item.id} draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} className="cursor-grab border-t p-2 text-xs">
               <div className="flex items-center gap-2">
                 <input type="checkbox" aria-label={"Sélectionner " + item.id} checked={group.includes(item.id)} onChange={() => setGroup(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current,item.id])}/>
-                <button type="button" className="font-bold underline" title={animalDetails(item)} onClick={() => choose(item.id)}>{item.id}</button>
+                <button type="button" className={"rounded px-1.5 py-0.5 font-bold ring-1 " + categoryInfo[animalCategory(item, plan.animals)].color} title={animalDetails(item)} onClick={() => choose(item.id)}>{item.id}</button>
                 <span>{item.kind}</span>
               </div>
               <div className="pl-5 text-slate-600">{positionLabel(item)} {item.age}</div>
               {item.due && <div className="pl-5 font-medium text-amber-800">Terme prévu : {item.due.split("-").reverse().join("/")}</div>}
-              {plan.animals.filter(calf => calf.mother === item.id).map(calf => <div key={calf.id} className="ml-5 mt-1 rounded bg-amber-50 p-1" title={animalDetails(calf)}>↳ {calf.id} · Non sevré · {calf.age}</div>)}
+              {plan.animals.filter(calf => calf.mother === item.id).map(calf => <div key={calf.id} className={"ml-5 mt-1 rounded p-1 " + categoryInfo.nonSevres.color} title={animalDetails(calf)}>↳ {calf.id} · Non sevré · {calf.age}</div>)}
             </div>)}
           </details>);
         })()}
