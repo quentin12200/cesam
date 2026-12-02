@@ -17,7 +17,7 @@ type Zone = {
 };
 
 type Building = { id: string; name: string; zones: Zone[] };
-type Animal = { id: string; kind: "Vache" | "Taureau" | "Veau"; place?: string; mother?: string; age?: string };
+type Animal = { id: string; kind: "Vache" | "Taureau" | "Veau" | "Génisse"; due?: string; place?: string; mother?: string; age?: string };
 type Plan = { buildings: Building[]; animals: Animal[] };
 
 const pasture = "pre";
@@ -47,12 +47,14 @@ const initial: Plan = {
     ] },
   ],
   animals: [
-    { id: "1001", kind: "Vache", place: "a" },
-    { id: "1002", kind: "Vache" },
+    { id: "1001", kind: "Vache", place: "a", due: "2026-12-05" },
+    { id: "1002", kind: "Vache", due: "2026-12-20" },
     { id: "1003", kind: "Vache", place: pasture },
     { id: "2001", kind: "Taureau", place: "a" },
     { id: "3001", kind: "Veau", mother: "1001", age: "2 mois" },
     { id: "3002", kind: "Veau", mother: "1002", age: "3 semaines" },
+    { id: "4001", kind: "Génisse" },
+    { id: "3003", kind: "Veau", age: "8 mois" },
   ],
 };
 
@@ -87,9 +89,10 @@ export default function Stabulation() {
   const [ready, setReady] = useState(false);
   const [buildingId, setBuildingId] = useState("nord");
   const [editing, setEditing] = useState(false);
-  const [viewInVolume, setViewInVolume] = useState(true);
+  const [viewInVolume, setViewInVolume] = useState(false);
   const [onlyUnplaced, setOnlyUnplaced] = useState(false);
   const [query, setQuery] = useState("");
+  const [group, setGroup] = useState<string[]>([]);
   const [selected, setSelected] = useState("");
   const [destination, setDestination] = useState("");
   const [notice, setNotice] = useState("");
@@ -115,7 +118,7 @@ export default function Stabulation() {
   const unplaced = plan.animals.filter(animal => !location(animal, plan));
   const animal = plan.animals.find(item => item.id === selected);
   const count = (id: string, kind: Animal["kind"]) => plan.animals.filter(item => item.kind === kind && !item.mother && item.place === id).length;
-  const free = (box: Zone) => Math.max(0, box.capacity - count(box.id, "Vache") - count(box.id, "Veau"));
+  const free = (box: Zone) => Math.max(0, box.capacity - count(box.id, "Vache") - count(box.id, "Génisse") - count(box.id, "Veau"));
   const button = "rounded-lg border border-slate-400 px-3 py-2 text-sm font-medium hover:bg-slate-100 disabled:opacity-50";
   const input = "w-full rounded-lg border border-slate-400 bg-white px-2 py-2";
 
@@ -149,12 +152,12 @@ export default function Stabulation() {
       return;
     }
     const mother = plan.animals.find(item => item.id === motherNumber.trim() && item.kind === "Vache");
-    if (newKind === "Veau" && !mother) {
+    if (newKind === "Veau" && motherNumber.trim() && !mother) {
       setNotice("Choisis d’abord une vache présente dans la liste comme mère.");
       return;
     }
     setPlan(current => ({ ...current, animals: [...current.animals, {
-      id, kind: newKind, ...(newKind === "Veau" ? { mother: mother!.id } : {}),
+      id, kind: newKind, ...(newKind === "Veau" && mother ? { mother: mother.id } : {}),
     }] }));
     setNewNumber("");
     setMotherNumber("");
@@ -198,14 +201,17 @@ export default function Stabulation() {
       setNotice("Cette case n’a pas de place taureau libre.");
       return;
     }
-    if (box && moving.kind !== "Taureau" && free(box) === 0) {
+    const movers = plan.animals.filter(item => (group.includes(animalId) ? group.includes(item.id) : item.id === animalId) && !item.mother && item.place !== target);
+    if (box && (movers.filter(item => item.kind === "Taureau").length > (box.bull ? 1 - count(box.id, "Taureau") : 0))) { setNotice("Pas assez de places taureau."); return; }
+    if (box && movers.filter(item => item.kind !== "Taureau").length > free(box)) {
       setNotice("Cette case est pleine.");
       return;
     }
     setPlan(current => ({ ...current, animals: current.animals.map(item =>
-      item.id === moving.id ? { ...item, place: target } : item,
+      movers.some(member => member.id === item.id) ? { ...item, place: target } : item,
     ) }));
     setSelected("");
+    setGroup([]);
     setDestination("");
     setNotice(box ? "Animal déplacé dans la case sélectionnée." : "Animal placé au pré.");
   }
@@ -217,10 +223,10 @@ export default function Stabulation() {
   }
 
   return (
-    <main className="mx-auto max-w-6xl space-y-5 px-3 py-6 text-slate-900">
+    <main className="mx-auto max-w-none space-y-2 px-3 py-2 text-slate-900">
       <Link href="/" className="text-sm underline">Retour à CESAM</Link>
       <header className="space-y-2">
-        <h1 className="text-3xl font-semibold">Mes bâtiments</h1>
+        <h1 className="text-xl font-semibold">Mes bâtiments</h1>
         <p className="text-sm">Essai Labo · animaux fictifs · plan enregistré sur cet appareil</p>
         <p className="text-lg font-medium" aria-live="polite">
           {unplaced.length ? (plan.animals.length - unplaced.length) + " animaux localisés sur " + plan.animals.length : "Tous les animaux sont localisés"}
@@ -245,7 +251,8 @@ export default function Stabulation() {
         })}
       </div>
 
-      <section className="space-y-3" aria-label="Plan">
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+      <section className="min-w-0 space-y-2" aria-label="Plan">
         <div className="flex flex-wrap gap-2">
           <button type="button" className={button} aria-pressed={editing} onClick={() => setEditing(!editing)}>
             {editing ? "Terminer la modification" : "Modifier le plan"}
@@ -269,19 +276,20 @@ export default function Stabulation() {
         </label>}
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h2 className="text-xl font-bold text-emerald-950">Ton bâtiment en volume</h2>
-            <p className="text-sm text-slate-600">Deux rangées de cases séparées par le couloir central. Fais glisser le plan sur téléphone.</p>
+            <h2 className="text-xl font-bold text-emerald-950">Plan de la stabulation</h2>
+            <p className="text-sm text-slate-600">Glisse les numéros dans les cases. Coche plusieurs animaux pour les déplacer ensemble.</p>
           </div>
           <button type="button" className={button} aria-pressed={!viewInVolume}
             onClick={() => setViewInVolume(current => !current)}>
             {viewInVolume ? "Passer en vue à plat" : "Revenir à la vue en volume"}
           </button>
         </div>
-        <div className="overflow-x-auto overflow-y-hidden rounded-2xl border border-[#c4d7cf] bg-[#edf4ed] px-4 py-8 shadow-inner sm:px-8 sm:py-12">
+        <div className="overflow-x-auto rounded-xl border border-[#c4d7cf] bg-[#edf4ed] p-2">
           <div
-            className="mx-auto grid min-w-[610px] max-w-[820px] grid-cols-7 gap-x-3 gap-y-1 transition-transform duration-300 sm:gap-x-5"
+            className="mx-auto grid min-w-[420px] grid-cols-7 gap-1 transition-transform duration-300"
             style={{
-              gridTemplateRows: "repeat(" + Math.max(10, ...building.zones.map(box => box.row + box.height - 1)) + ", 60px)",
+              gridTemplateRows: "repeat(" + Math.max(10, ...building.zones.map(box => box.row + box.height - 1)) + ", minmax(0, 1fr))",
+              height: "clamp(360px, calc(100dvh - 260px), 720px)",
               perspective: "1100px",
               transformStyle: "preserve-3d",
               transform: viewInVolume ? "perspective(1100px) rotateX(27deg) rotateZ(-3deg) scale(0.94)" : "none",
@@ -290,10 +298,10 @@ export default function Stabulation() {
           >
             {building.zones.map(box => (
               <article key={box.id}
-                className={"relative min-w-0 rounded-lg p-2.5 " + (
+                className={"relative min-w-0 min-h-0 overflow-auto rounded-md p-1 " + (
                   box.kind === "couloir" ? "border border-[#abc7c3] bg-[#bdd4d0] text-[#315d59]" :
-                  box.kind === "veaux" ? "border-2 border-[#bca96b] bg-[#efe6c6] text-[#3a4e47] shadow-[0_6px_0_#c7b985]" :
-                  "border-2 border-[#487570] bg-[#c4e0db] text-[#194e4a] shadow-[0_8px_0_#86ada8,0_14px_12px_#8aa8a38c]"
+                  box.kind === "veaux" ? "border-2 border-[#bca96b] bg-[#efe6c6] text-[#3a4e47] shadow-sm" :
+                  "border-2 border-[#487570] bg-[#c4e0db] text-[#194e4a] shadow-sm"
                 )}
                 style={{
                   gridColumn: box.column + " / span " + box.width,
@@ -306,21 +314,21 @@ export default function Stabulation() {
                 {box.kind === "couloir" && <h3 className="flex h-full items-center justify-center text-xs font-black uppercase tracking-wide" style={{ writingMode: "vertical-rl" }}>Couloir central</h3>}
                 {box.kind === "case" && <>
                   {viewInVolume && <div aria-hidden="true" className="pointer-events-none absolute -left-1 -right-1 -top-2 h-1.5 rounded-full bg-[#416a66] shadow-[0_5px_0_#416a66,0_10px_0_#416a66]" />}
-                  <p className="relative z-10 rounded-lg bg-white/70 px-2 py-1 text-[12px] font-bold leading-tight">
-                    Capacité · {count(box.id, "Vache") + count(box.id, "Veau")} / {box.capacity}
+                  <p className="relative z-10 rounded bg-white/70 px-1 text-[11px] font-bold leading-tight">
+                    {count(box.id, "Vache") + count(box.id, "Génisse") + count(box.id, "Veau")} / {box.capacity}
                     <span className="block font-medium">{free(box)} places libres{box.bull && " · Taureau " + count(box.id, "Taureau") + "/1"}</span>
                   </p>
                 </>}
                 {box.kind === "veaux" && <p className="rounded-md bg-white/65 px-2 py-1 text-xs font-bold">Coin à veaux</p>}
-                {!editing && box.kind !== "couloir" && <div className="relative z-10 mt-2 grid grid-cols-3 content-start gap-1">
+                {!editing && box.kind !== "couloir" && <div className="relative z-10 mt-1 grid grid-cols-[repeat(auto-fit,minmax(36px,1fr))] content-start gap-1">
                   {plan.animals.filter(item => location(item, plan) === box.id).map(item =>
                     <button type="button" key={item.id}
-                      className={"min-h-8 rounded-md px-1 text-xs font-black shadow-sm ring-1 " + (item.kind === "Veau" ? "bg-[#f6dc91] text-[#435955] ring-[#dbc477]" : item.kind === "Taureau" ? "bg-[#58918a] text-white ring-[#3e706b]" : "bg-[#9cd2ca] text-[#184944] ring-[#78b9af]")}
+                      className={"min-h-5 rounded px-1 text-xs font-black shadow-sm ring-1 " + (item.kind === "Veau" ? "bg-[#f6dc91] text-[#435955] ring-[#dbc477]" : item.kind === "Taureau" ? "bg-[#58918a] text-white ring-[#3e706b]" : "bg-[#9cd2ca] text-[#184944] ring-[#78b9af]")}
                       draggable={!item.mother}
                       aria-label={item.kind + " " + item.id}
                       title={item.mother ? "Mère " + item.mother + " · " + item.age : item.kind}
                       onDragStart={event => event.dataTransfer.setData("text/plain", item.id)}
-                      onClick={() => item.mother ? setNotice("Veau " + item.id + " · " + item.age + " · mère " + item.mother) : choose(item.id)}>
+                      onClick={event => event.ctrlKey && !item.mother ? setGroup(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current, item.id]) : item.mother ? setNotice("Veau " + item.id + " · " + item.age + " · mère " + item.mother) : choose(item.id)}>
                       {item.id}
                     </button>,
                   )}
@@ -350,7 +358,7 @@ export default function Stabulation() {
               {box.kind === "case" && <>
                 <label className="block">Places ordinaires <input className={input} type="number" min={0} value={box.capacity} onChange={event => {
                   const value = Number(event.target.value);
-                  if (value >= count(box.id, "Vache") + count(box.id, "Veau")) editZone(box.id, { capacity: value });
+                  if (value >= count(box.id, "Vache") + count(box.id, "Génisse") + count(box.id, "Veau")) editZone(box.id, { capacity: value });
                 }} /></label>
                 {building.zones.some(next => next.kind === "case" && next.column === box.column &&
                   next.width === box.width && next.row === box.row + box.height) && (
@@ -373,7 +381,7 @@ export default function Stabulation() {
           ))}
         </div>}
       </section>
-
+      <aside className="min-w-0 space-y-2 rounded-xl border border-slate-300 bg-white p-2 lg:max-h-[calc(100dvh-180px)] lg:overflow-y-auto">
       <p className="text-sm font-medium" role="status">{notice}</p>
       {animal && <section className="space-y-2 rounded-xl border border-emerald-500 bg-white p-3" aria-label="Déplacer un animal">
         <h2 className="font-semibold">Déplacer {animal.kind.toLowerCase()} {animal.id}</h2>
@@ -395,41 +403,58 @@ export default function Stabulation() {
         <button type="button" className={button} onClick={() => choose("")}>Annuler</button>
       </section>}
 
-      <section className="space-y-2">
-        <h2 className="text-xl font-semibold">Ajouter un animal fictif</h2>
-        <div className="grid gap-2 sm:grid-cols-4">
+      <details className="space-y-2"><summary className="cursor-pointer font-semibold">Ajouter un animal fictif</summary>
+        <div className="grid gap-2">
           <label>Numéro de boucle
             <input className={input} inputMode="numeric" maxLength={4} value={newNumber}
               onChange={event => setNewNumber(event.target.value)} />
           </label>
           <label>Animal
             <select className={input} value={newKind} onChange={event => setNewKind(event.target.value as Animal["kind"])}>
-              <option>Vache</option><option>Taureau</option><option>Veau</option>
+              <option>Vache</option><option>Génisse</option><option>Taureau</option><option>Veau</option>
             </select>
           </label>
-          {newKind === "Veau" && <label>Numéro de sa mère
+          {newKind === "Veau" && <label>Numéro de sa mère (vide si sevré)
             <input className={input} inputMode="numeric" value={motherNumber}
               onChange={event => setMotherNumber(event.target.value)} />
           </label>}
           <button type="button" className={button} onClick={addAnimal}>Ajouter à la liste</button>
         </div>
-      </section>
+      </details>
       <section className="space-y-2">
-        <h2 className="text-xl font-semibold">{onlyUnplaced ? "Animaux à placer" : "Animaux"}</h2>
+        <h2 className="text-lg font-semibold">{onlyUnplaced ? "Animaux à placer" : "Animaux"}</h2>
         <label className="block max-w-sm">Rechercher par boucle
           <input className={input} inputMode="numeric" value={query} onChange={event => setQuery(event.target.value)} />
         </label>
-        <ul className="divide-y rounded-xl border border-slate-300 bg-white">
-          {(onlyUnplaced ? unplaced : plan.animals).filter(item => item.id.includes(query.trim())).map(item => (
-            <li className="flex flex-wrap items-center justify-between gap-2 p-2" key={item.id}>
-              <span><strong>{item.id}</strong> · {item.kind} · {positionLabel(item)}{item.mother && " · mère " + item.mother + " · " + item.age}</span>
-              <button type="button" className={button} onClick={() => choose(item.mother ?? item.id)}>
-                {item.mother ? "Déplacer la mère" : item.place ? "Déplacer" : "Placer"}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <p className="text-xs text-slate-600">{group.length} sélectionnés · coche puis glisse un des numéros.</p>
+        <button type="button" className={button} onClick={() => setGroup([])}>Effacer la sélection</button>
+        {(() => {
+          const base = (onlyUnplaced ? unplaced : plan.animals).filter(item => item.id.includes(query.trim()) || plan.animals.some(calf => calf.mother === item.id && calf.id.includes(query.trim())));
+          const categories = [
+            { name: "Femelles gestantes", items: base.filter(item => item.due && (item.kind === "Vache" || item.kind === "Génisse")).sort((a,b) => a.due!.localeCompare(b.due!)) },
+            { name: "Vaches suitées non gestantes / terme inconnu", items: base.filter(item => item.kind === "Vache" && !item.due && plan.animals.some(calf => calf.mother === item.id)) },
+            { name: "Autres vaches", items: base.filter(item => item.kind === "Vache" && !item.due && !plan.animals.some(calf => calf.mother === item.id)) },
+            { name: "Génisses sans terme connu", items: base.filter(item => item.kind === "Génisse" && !item.due) },
+            { name: "Veaux sevrés", items: base.filter(item => item.kind === "Veau" && !item.mother) },
+            { name: "Taureaux", items: base.filter(item => item.kind === "Taureau") },
+          ];
+          return categories.map(category => <details key={category.name} open className="rounded border border-slate-200">
+            <summary className="cursor-pointer bg-slate-100 p-2 text-sm font-semibold">{category.name} ({category.items.length})</summary>
+            {category.items.map(item => <div key={item.id} draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} className="cursor-grab border-t p-2 text-xs">
+              <div className="flex items-center gap-2">
+                <input type="checkbox" aria-label={"Sélectionner " + item.id} checked={group.includes(item.id)} onChange={() => setGroup(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current,item.id])}/>
+                <button type="button" className="font-bold underline" onClick={() => choose(item.id)}>{item.id}</button>
+                <span>{item.kind}</span>
+              </div>
+              <div className="pl-5 text-slate-600">{positionLabel(item)} {item.age}</div>
+              {item.due && <div className="pl-5 font-medium text-amber-800">Terme prévu : {item.due.split("-").reverse().join("/")}</div>}
+              {plan.animals.filter(calf => calf.mother === item.id).map(calf => <div key={calf.id} className="ml-5 mt-1 rounded bg-amber-50 p-1">↳ {calf.id} · Non sevré · {calf.age}</div>)}
+            </div>)}
+          </details>);
+        })()}
       </section>
+      </aside>
+      </div>
     </main>
   );
 }
