@@ -155,6 +155,7 @@ export default function Stabulation() {
   const [zoneMenuPosition, setZoneMenuPosition] = useState({ left: 0, top: 0 });
   const [onlyUnplaced, setOnlyUnplaced] = useState(true);
   const [query, setQuery] = useState("");
+  const [listMode, setListMode] = useState<"terme" | "suitees" | "nonSuitees">("terme");
   const [group, setGroup] = useState<string[]>([]);
   const [selected, setSelected] = useState("");
   const [destination, setDestination] = useState("");
@@ -724,23 +725,36 @@ export default function Stabulation() {
         <label className="block max-w-sm">Rechercher par boucle
           <input className={input} inputMode="numeric" value={query} onChange={event => setQuery(event.target.value)} />
         </label>
+        <label className="flex items-center gap-2 text-xs font-medium">Afficher
+          <select className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm" value={listMode} onChange={event => { setListMode(event.target.value as typeof listMode); setGroup([]); }}>
+            <option value="terme">Tous · par terme</option>
+            <option value="suitees">Femelles suitées</option>
+            <option value="nonSuitees">Femelles non suitées</option>
+          </select>
+        </label>
         <p className="text-xs text-slate-600">{group.length} sélectionnés · coche puis glisse un des numéros.</p>
         <button type="button" className={button} onClick={() => setGroup([])}>Effacer la sélection</button>
         {(() => {
-          const base = (onlyUnplaced ? available : plan.animals).filter(item => item.id.includes(query.trim()) || plan.animals.some(calf => calf.mother === item.id && calf.id.includes(query.trim())));
+          const base = (onlyUnplaced ? available : plan.animals).filter(item => item.id.includes(query.trim()) || plan.animals.some(calf => calf.mother === item.id && calf.id.includes(query.trim()))).filter(item => {
+            if (listMode === "terme") return true;
+            if (item.kind !== "Vache" && item.kind !== "Génisse") return false;
+            const hasCalf = plan.animals.some(calf => calf.mother === item.id);
+            return listMode === "suitees" ? hasCalf : !hasCalf;
+          });
           const order: AnimalCategory[] = ["depassees", "imminentes", "gestantes", "confirmation", "vides", "engraissement", "sevres", "taureaux"];
           const categories = order.map(key => ({ key, ...categoryInfo[key], items: base.filter(item => animalCategory(item) === key).sort((a,b) => ["depassees", "imminentes", "gestantes"].includes(key) ? (a.due || "").localeCompare(b.due || "") || a.id.localeCompare(b.id) : a.id.localeCompare(b.id)) }));
-          return categories.filter(category => category.items.length > 0).map(category => <details key={category.key} open={["depassees", "imminentes", "gestantes"].includes(category.key)} className="rounded border border-slate-200">
+          if (!categories.some(category => category.items.length > 0)) return <p className="text-sm text-slate-600">Aucun animal correspondant.</p>;
+          return categories.filter(category => category.items.length > 0).map(category => <details key={listMode + category.key} open={listMode !== "terme" || ["depassees", "imminentes", "gestantes"].includes(category.key)} className="rounded border border-slate-200">
             <summary className={"cursor-pointer rounded p-2 text-sm font-semibold " + category.color}>{category.label} ({category.items.length})</summary>
             {category.items.map(item => <div key={item.id} draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} className="cursor-grab border-t p-2 text-xs">
               <div className="flex items-center gap-2">
                 <input type="checkbox" aria-label={"Sélectionner " + item.id} checked={group.includes(item.id)} onChange={() => setGroup(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current,item.id])}/>
                 <button type="button" className={"rounded px-1.5 py-0.5 font-bold ring-1 " + categoryInfo[animalCategory(item)].color} title={animalDetails(item)} onClick={() => choose(item.id)}>{item.id}</button>
-                <span>{item.kind}{plan.animals.some(calf => calf.mother === item.id) ? " · suitée" : ""}</span>
+                <span>{item.kind}</span>{plan.animals.some(calf => calf.mother === item.id) && <span className="rounded border border-amber-300 bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-950">Suitée</span>}
               </div>
               <div className="pl-5 text-slate-600">{positionLabel(item)} {item.age}</div>
               {item.due && <div className="pl-5 font-medium text-slate-700">Terme prévu : {item.due.split("-").reverse().join("/")}</div>}
-              {plan.animals.filter(calf => calf.mother === item.id).map(calf => <div key={calf.id} className={"ml-5 mt-1 rounded p-1 " + categoryInfo.nonSevres.color} title={animalDetails(calf)}>↳ {calf.id} · Non sevré · {calf.age}</div>)}
+              {plan.animals.filter(calf => calf.mother === item.id).map(calf => <div key={calf.id} className="ml-5 mt-1 flex flex-wrap items-center gap-1 rounded border-l-2 border-amber-500 bg-amber-100 px-2 py-1 text-amber-950" title={animalDetails(calf)}><span aria-hidden="true">↳</span><span className="font-semibold">Veau {calf.id}</span><span>· {calf.age || "Âge inconnu"}</span></div>)}
             </div>)}
           </details>);
         })()}
