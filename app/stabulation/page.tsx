@@ -302,10 +302,16 @@ export default function Stabulation() {
         </button>
       </header>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className={button} onClick={() => { setBuildingDraft(""); setBuildingAction("add"); }}>＋ Ajouter une stabulation</button>
-        <button type="button" className={button} onClick={() => { setBuildingDraft(building.name); setBuildingAction("rename"); }}>✎ Renommer</button>
-        <button type="button" className={button + " text-red-700"} disabled={plan.buildings.length <= 1} title={plan.buildings.length <= 1 ? "Conserver au moins une stabulation" : "Supprimer la stabulation sélectionnée"} onClick={() => setBuildingAction("delete")}>Supprimer</button>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold">Stabulations</h2>
+        <details className="relative z-30">
+          <summary className="cursor-pointer list-none rounded-lg border border-slate-300 bg-white px-3 py-1 text-sm font-medium hover:bg-slate-100" aria-label="Gérer les stabulations">⋯ Gérer</summary>
+          <div className="absolute right-0 mt-1 w-56 rounded-lg border border-slate-300 bg-white p-1 shadow-lg">
+            <button type="button" className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-slate-100" onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); setBuildingDraft(""); setBuildingAction("add"); }}>＋ Ajouter une stabulation</button>
+            <button type="button" className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-slate-100" onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); setBuildingDraft(building.name); setBuildingAction("rename"); }}>✎ Renommer la sélection</button>
+            <button type="button" disabled={plan.buildings.length <= 1} className="block w-full rounded px-3 py-2 text-left text-sm text-red-700 hover:bg-red-50 disabled:opacity-40" onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); setBuildingAction("delete"); }}>Supprimer la sélection</button>
+          </div>
+        </details>
       </div>
       {(buildingAction === "add" || buildingAction === "rename") && <form className="flex flex-wrap items-end gap-2 rounded-lg border border-emerald-500 bg-emerald-50 p-2" onSubmit={event => { event.preventDefault(); saveBuilding(); }}>
         <label className="min-w-[220px] flex-1 text-sm font-medium">{buildingAction === "add" ? "Nom de la nouvelle stabulation" : "Renommer " + building.name}
