@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 type Zone = {
@@ -151,7 +152,7 @@ export default function Stabulation() {
   const [capacityEdit, setCapacityEdit] = useState<string | null>(null);
   const [capacityDraft, setCapacityDraft] = useState("");
   const [bullDraft, setBullDraft] = useState(false);
-  const [viewInVolume, setViewInVolume] = useState(false);
+  const [zoneMenuPosition, setZoneMenuPosition] = useState({ left: 0, top: 0 });
   const [onlyUnplaced, setOnlyUnplaced] = useState(true);
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState<string[]>([]);
@@ -501,9 +502,6 @@ export default function Stabulation() {
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
       <section className="min-w-0 space-y-2" aria-label="Plan">
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={button} aria-pressed={editing} onClick={() => { setEditing(!editing); setViewInVolume(false); setZoneMenu(null); setZoneEdit(null); setZoneDelete(null); setPreview(null); dragRef.current = null; }}>
-            {editing ? "Terminer la modification" : "Modifier le plan"}
-          </button>
           {editing && <>
             <button type="button" className={button} onClick={() => addZone("case")}>Ajouter une case</button>
             <button type="button" className={button} onClick={() => addZone("couloir")}>Ajouter un couloir</button>
@@ -516,9 +514,8 @@ export default function Stabulation() {
             <details className="mt-1 text-xs"><summary className="cursor-pointer text-slate-600">Légende des couleurs</summary><div className="mt-1 flex flex-wrap gap-1">{Object.entries(categoryInfo).map(([key, info]) => <span key={key} className={"rounded px-1.5 py-0.5 ring-1 " + info.color}>{info.label}</span>)}</div></details>
             <p className="text-sm text-slate-600">{editing ? "Glisse une zone pour la déplacer. En agrandissant son coin inférieur droit, les zones suivantes se décalent automatiquement." : "Glisse les numéros dans les cases. Coche plusieurs animaux pour les déplacer ensemble."}</p>
           </div>
-          <button type="button" className={button} disabled={editing} aria-pressed={!viewInVolume}
-            onClick={() => setViewInVolume(current => !current)}>
-            {viewInVolume ? "Passer en vue à plat" : "Revenir à la vue en volume"}
+          <button type="button" className={button} aria-pressed={editing} onClick={() => { setEditing(!editing); setZoneMenu(null); setZoneEdit(null); setZoneDelete(null); setPreview(null); dragRef.current = null; }}>
+            {editing ? "Terminer la modification" : "Modifier le plan"}
           </button>
         </div>
         <div className="overflow-x-auto rounded-xl border border-[#c4d7cf] bg-[#edf4ed] p-2">
@@ -528,10 +525,6 @@ export default function Stabulation() {
               gridTemplateColumns: "repeat(" + gridColumns + ", minmax(0, 1fr))",
               gridTemplateRows: "repeat(" + gridRows + ", minmax(0, 1fr))",
               height: "clamp(360px, calc(100dvh - 260px), 720px)",
-              perspective: "1100px",
-              transformStyle: "preserve-3d",
-              transform: viewInVolume ? "perspective(1100px) rotateX(27deg) rotateZ(-3deg) scale(0.94)" : "none",
-              transformOrigin: "center center",
             }}
           >
             {editing && Array.from({length: gridRows * gridColumns}, (_, i) => <div key={"grid-" + i} aria-hidden="true" className="pointer-events-none rounded border border-dashed border-slate-400/40" style={{gridColumn: i % gridColumns + 1, gridRow: Math.floor(i / gridColumns) + 1}} />)}
@@ -545,7 +538,6 @@ export default function Stabulation() {
                 style={{
                   gridColumn: box.column + " / span " + box.width,
                   gridRow: box.row + " / span " + box.height,
-                  transform: viewInVolume && box.kind !== "couloir" ? "translateZ(12px)" : undefined,
                 }}
                 onPointerDown={event => startZoneDrag(event, box)}
                 onPointerMove={event => { const next = dragPosition(event, box); if (next) setPreview(next); }}
@@ -555,10 +547,9 @@ export default function Stabulation() {
                 onDragOver={event => { if (!editing && box.kind === "case") event.preventDefault(); }}
                 onDrop={event => { if (!editing && box.kind === "case") { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), box.id); } }}
               >
-                {editing && <button type="button" className="absolute right-0.5 top-0.5 z-40 rounded border border-slate-400 bg-white px-1 text-xs font-bold" aria-label="Gérer cette zone" title="Gérer cette zone" onClick={() => { setZoneMenu(zoneMenu === box.id ? null : box.id); setZoneDelete(null); setZoneEdit(null); }}>⋯</button>}
+                {editing && <button type="button" className="absolute right-0.5 top-0.5 z-40 rounded border border-slate-400 bg-white px-1 text-xs font-bold" aria-label="Gérer cette zone" title="Gérer cette zone" aria-expanded={zoneMenu === box.id} onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); const width = Math.min(240, window.innerWidth - 16); const height = 230; setZoneMenuPosition({ left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)), top: rect.bottom + height + 8 <= window.innerHeight ? rect.bottom + 4 : Math.max(8, rect.top - height) }); setZoneMenu(zoneMenu === box.id ? null : box.id); setZoneDelete(null); setZoneEdit(null); }}>⋯</button>}
                 {box.kind === "couloir" && <h3 className="flex h-full items-center justify-center text-xs font-black uppercase tracking-wide" style={{ writingMode: "vertical-rl" }}>Couloir central</h3>}
                 {box.kind === "case" && <>
-                  {viewInVolume && <div aria-hidden="true" className="pointer-events-none absolute -left-1 -right-1 -top-2 h-1.5 rounded-full bg-[#416a66] shadow-[0_5px_0_#416a66,0_10px_0_#416a66]" />}
                   <div className={"relative z-10 rounded bg-white/70 px-1 text-[10px] font-bold leading-tight " + (editing ? "pointer-events-none pr-6" : "")}>
                     <div className="flex items-center justify-between gap-1">
                     <span>{occupiedTotal(box)} / {totalCapacity(box)} {box.bull && <span title="Peut accueillir un taureau" aria-label="Peut accueillir un taureau">♉</span>}</span>
@@ -583,7 +574,6 @@ export default function Stabulation() {
                     </button>,
                   )}
                 </div>}
-                {viewInVolume && box.kind === "case" && <div aria-hidden="true" className="pointer-events-none absolute -bottom-1.5 -left-1 -right-1 h-1.5 rounded-full bg-[#416a66] shadow-[0_-5px_0_#416a66,0_-10px_0_#416a66]" />}
                 {editing && <div data-resize title="Tirer pour modifier la largeur et la longueur" aria-hidden="true" className="absolute bottom-0 right-0 z-30 flex h-6 w-6 cursor-nwse-resize touch-none items-end justify-end rounded-tl border border-slate-500 bg-white/90 p-1 text-slate-700"><svg className="pointer-events-none" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 13L13 3M8 13L13 8M12 13L13 12"/></svg></div>}
               </article>
             ))}
@@ -603,28 +593,29 @@ export default function Stabulation() {
           const box = building.zones.find(item => item.id === zoneMenu);
           if (!box) return null;
           const next = building.zones.find(item => item.kind === "case" && item.column === box.column && item.width === box.width && item.row === box.row + box.height && !(item.bull && box.bull));
-          return <div className="rounded-lg border border-slate-300 bg-white p-3 text-sm space-y-2">
-            <p className="font-semibold">{box.kind === "veaux" ? "Coin à veaux" : box.kind === "couloir" ? "Couloir" : "Box sélectionné"}</p>
-            <div className="flex flex-wrap gap-2">
+          return createPortal(<div className="fixed inset-0 z-[100]" onClick={() => setZoneMenu(null)} onKeyDown={event => { if (event.key === "Escape") setZoneMenu(null); }}>
+          <div className="fixed w-[240px] max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] overflow-y-auto rounded-lg border border-slate-300 bg-white p-2 text-sm shadow-xl" style={zoneMenuPosition} onClick={event => event.stopPropagation()}>
+            <p className="px-2 py-1 font-semibold">{box.kind === "veaux" ? "Coin à veaux" : box.kind === "couloir" ? "Couloir" : "Box sélectionné"}</p>
+            <div className="flex flex-col gap-1">
               <button type="button" className={button} onClick={() => { setZoneEdit(box.id); setZoneMenu(null); }}>Modifier</button>
               {box.kind === "case" && next && <button type="button" className={button} onClick={() => { mergeCases(box.id, next.id); setZoneMenu(null); }}>Fusionner avec le box suivant</button>}
               {box.kind === "case" && box.height >= 2 && <button type="button" className={button} onClick={() => splitCase(box)}>Séparer en deux</button>}
               <button type="button" className={button + " text-red-700"} onClick={() => { setZoneDelete(box.id); setZoneMenu(null); }}>Supprimer</button>
               <button type="button" className={button} onClick={() => setZoneMenu(null)}>Fermer</button>
             </div>
-          </div>;
+          </div></div>, document.body);
         })()}
         {editing && zoneDelete && (() => {
           const box = building.zones.find(item => item.id === zoneDelete);
           if (!box) return null;
-          return <div className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm space-y-2" role="alert">
+          return <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/30 p-4"><div className="w-full max-w-md rounded-lg border border-red-300 bg-red-50 p-3 text-sm space-y-2" role="alertdialog" aria-label="Confirmer la suppression">
             <p className="font-semibold">{box.kind === "veaux" ? "Supprimer ce coin à veaux ?" : "Supprimer cette zone ?"}</p>
             <p>{box.kind === "veaux" ? "Les veaux resteront associés à leur mère." : "Les animaux concernés retourneront dans la liste à placer. Les éventuels coins à veaux attenants seront aussi supprimés."}</p>
             <button type="button" className={button + " text-red-700"} onClick={() => deleteZone(box)}>Confirmer</button>{" "}
             <button type="button" className={button} onClick={() => setZoneDelete(null)}>Annuler</button>
-          </div>;
+          </div></div>;
         })()}
-        {editing && zoneEdit && <div className="grid gap-3 sm:grid-cols-2">
+        {editing && zoneEdit && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/30 p-4" role="dialog" aria-label="Modifier la zone"><div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-xl bg-white p-3">
           {building.zones.filter(box => box.id === zoneEdit).map(box => (
             <fieldset key={box.id} className="space-y-2 rounded-lg border border-slate-300 p-3">
               <legend className="px-1 font-medium">{box.kind === "case" ? "Case " + (building.zones.filter(item => item.kind === "case").indexOf(box) + 1) : box.kind === "veaux" ? "Coin à veaux" : box.name}</legend>
@@ -670,7 +661,7 @@ export default function Stabulation() {
             <button type="button" className={button} onClick={() => setZoneEdit(null)}>Terminer</button>
             </fieldset>
           ))}
-        </div>}
+        </div></div>}
       </section>
       <aside className="min-w-0 space-y-2 rounded-xl border border-slate-300 bg-white p-2 lg:max-h-[calc(100dvh-180px)] lg:overflow-y-auto" onDragOver={event => { if (!editing) event.preventDefault(); }} onDrop={event => { if (!editing) { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), reserve); } }}>
       <div className="rounded-lg border-2 border-dashed border-emerald-500 bg-emerald-50 p-2 text-center text-sm font-medium">↩ Glisser ici pour remettre dans la liste</div>
