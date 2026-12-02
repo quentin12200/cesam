@@ -58,6 +58,29 @@ const initial: Plan = {
   ],
 };
 
+function expandDemoHerd(saved: Plan): Plan {
+  const animals = [...saved.animals];
+  const ids = new Set(animals.map(item => item.id));
+  const add = (item: Animal) => {
+    if (ids.has(item.id)) return false;
+    ids.add(item.id); animals.push(item); return true;
+  };
+  const existingCows = animals.filter(item => item.kind === "Vache").length;
+  for (let i = 0, added = existingCows; added < 68 && i < 1000; i++) {
+    const id = String(1100 + i);
+    const due = i < 45 ? new Date(Date.UTC(2026, 11, 2 + i * 4 - 4)).toISOString().slice(0, 10) : undefined;
+    if (add({ id, kind: "Vache", ...(due ? { due } : {}) })) {
+      added++;
+      if (i % 3 === 0) add({ id: String(5100 + i), kind: "Veau", mother: id, age: (1 + i % 5) + " mois" });
+    }
+  }
+  for (let i = 0; i < 15; i++) add({ id: String(4200 + i), kind: "Génisse", age: (12 + i % 12) + " mois", ...(i < 5 ? { due: new Date(Date.UTC(2027, 0, 8 + i * 7)).toISOString().slice(0,10) } : {}) });
+  for (let i = 0; i < 20; i++) add({ id: String(6100 + i), kind: "Veau", age: (8 + i % 4) + " mois" });
+  add({ id: "2002", kind: "Taureau" });
+  add({ id: "2003", kind: "Taureau" });
+  return { ...saved, animals };
+}
+
 function mergeSavedLeftCases(saved: Plan): Plan {
   const north = saved.buildings.find(site => site.id === "nord");
   const second = north?.zones.find(box => box.id === "b" && box.kind === "case");
@@ -113,7 +136,8 @@ export default function Stabulation() {
   useEffect(() => {
     try {
       const saved = localStorage.getItem(storageKey);
-      if (saved) setPlan(mergeSavedLeftCases(JSON.parse(saved)));
+      if (saved) setPlan(expandDemoHerd(mergeSavedLeftCases(JSON.parse(saved))));
+      else setPlan(expandDemoHerd(initial));
     } catch { /* The demo can run without browser storage. */ }
     setReady(true);
   }, []);
