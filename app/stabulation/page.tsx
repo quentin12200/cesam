@@ -143,6 +143,7 @@ export default function Stabulation() {
   const [zoneEdit, setZoneEdit] = useState<string | null>(null);
   const [capacityEdit, setCapacityEdit] = useState<string | null>(null);
   const [capacityDraft, setCapacityDraft] = useState("");
+  const [bullDraft, setBullDraft] = useState(false);
   const [viewInVolume, setViewInVolume] = useState(false);
   const [onlyUnplaced, setOnlyUnplaced] = useState(true);
   const [query, setQuery] = useState("");
@@ -177,7 +178,9 @@ export default function Stabulation() {
   const reserve = "reserve";
   const animal = plan.animals.find(item => item.id === selected);
   const count = (id: string, kind: Animal["kind"]) => plan.animals.filter(item => item.kind === kind && !item.mother && item.place === id).length;
-  const free = (box: Zone) => Math.max(0, box.capacity - count(box.id, "Vache") - count(box.id, "Génisse") - count(box.id, "Veau"));
+  const occupiedTotal = (box: Zone) => count(box.id, "Vache") + count(box.id, "Génisse") + count(box.id, "Veau") + count(box.id, "Taureau");
+  const totalCapacity = (box: Zone) => box.capacity + Number(box.bull);
+  const free = (box: Zone) => Math.max(0, totalCapacity(box) - occupiedTotal(box));
   const button = "rounded-lg border border-slate-400 px-3 py-2 text-sm font-medium hover:bg-slate-100 disabled:opacity-50";
   const input = "w-full rounded-lg border border-slate-400 bg-white px-2 py-2";
 
@@ -306,8 +309,8 @@ export default function Stabulation() {
   function splitCase(box: Zone) {
     if (box.kind !== "case" || box.height < 2) return;
     const firstHeight = Math.ceil(box.height / 2);
-    const occupied = count(box.id, "Vache") + count(box.id, "Génisse") + count(box.id, "Veau");
-    const firstCapacity = Math.max(occupied, Math.ceil(box.capacity * firstHeight / box.height));
+    const occupied = Math.max(0, occupiedTotal(box) - Number(box.bull));
+    const firstCapacity = Math.min(box.capacity, Math.max(occupied, Math.ceil(box.capacity * firstHeight / box.height)));
     const second: Zone = { ...box, id: crypto.randomUUID(), row: box.row + firstHeight, height: box.height - firstHeight, capacity: box.capacity - firstCapacity, bull: false };
     setPlan(current => ({ ...current, buildings: current.buildings.map(site => site.id === building.id ? { ...site, zones: site.zones.flatMap(item => item.id === box.id ? [{ ...item, height: firstHeight, capacity: firstCapacity }, second] : [item]) } : site) }));
     setZoneMenu(null); setZoneEdit(null);
@@ -316,14 +319,15 @@ export default function Stabulation() {
 
   function saveCapacity(box: Zone) {
     const value = Number(capacityDraft);
-    const occupied = count(box.id, "Vache") + count(box.id, "Génisse") + count(box.id, "Veau");
-    if (!capacityDraft.trim() || !Number.isSafeInteger(value) || value < occupied || value < 0) {
+    const occupied = occupiedTotal(box);
+    if (!bullDraft && count(box.id, "Taureau") > 0) { setNotice("Déplace le taureau avant de retirer cette possibilité."); return; }
+    if (!capacityDraft.trim() || !Number.isSafeInteger(value) || value + Number(bullDraft) < occupied || value < 0) {
       setNotice("La capacité doit être un nombre entier d’au moins " + occupied + " places.");
       return;
     }
-    editZone(box.id, { capacity: value });
+    editZone(box.id, { capacity: value, bull: bullDraft });
     setCapacityEdit(null);
-    setNotice("Capacité enregistrée : " + value + " places.");
+    setNotice("Capacité enregistrée : " + (value + Number(bullDraft)) + " places.");
   }
 
   function addZone(kind: Zone["kind"]) {
@@ -398,7 +402,7 @@ export default function Stabulation() {
     const movers = plan.animals.filter(item => (group.includes(animalId) ? group.includes(item.id) : item.id === animalId) && !item.mother && item.place !== (target === reserve ? undefined : target));
     if (!movers.length) return;
     if (box && (movers.filter(item => item.kind === "Taureau").length > (box.bull ? 1 - count(box.id, "Taureau") : 0))) { setNotice("Pas assez de places taureau."); return; }
-    if (box && movers.filter(item => item.kind !== "Taureau").length > free(box)) {
+    if (box && movers.length > free(box)) {
       setNotice("Cette case est pleine.");
       return;
     }
@@ -481,7 +485,7 @@ export default function Stabulation() {
               className={button + " text-left " + (site.id === building.id ? "bg-emerald-100" : "bg-white")}
               onClick={() => { setCapacityEdit(null); setBuildingAction(null); setZoneMenu(null); setZoneEdit(null); setZoneDelete(null); setBuildingId(site.id); }}>
               <strong className="block text-base">{site.name}</strong>
-              {cases.reduce((sum, box) => sum + free(box), 0)} places libres · {cases.filter(box => box.bull && !count(box.id, "Taureau")).length} places taureau libres · {calves} veaux à la mère
+              {cases.reduce((sum, box) => sum + free(box), 0)} places libres · {cases.filter(box => box.bull && !count(box.id, "Taureau") && free(box) > 0).length} places taureau libres · {calves} veaux à la mère
             </button>
           );
         })}
@@ -550,12 +554,12 @@ export default function Stabulation() {
                   {viewInVolume && <div aria-hidden="true" className="pointer-events-none absolute -left-1 -right-1 -top-2 h-1.5 rounded-full bg-[#416a66] shadow-[0_5px_0_#416a66,0_10px_0_#416a66]" />}
                   <div className={"relative z-10 rounded bg-white/70 px-1 text-[10px] font-bold leading-tight " + (editing ? "pointer-events-none pr-6" : "")}>
                     <div className="flex items-center justify-between gap-1">
-                    {count(box.id, "Vache") + count(box.id, "Génisse") + count(box.id, "Veau")} / {box.capacity}
-                    <button type="button" className={(editing ? "hidden " : "flex ") + "h-5 w-5 shrink-0 items-center justify-center rounded border border-emerald-700/30 bg-white hover:bg-emerald-100"} title="Modifier la capacité" aria-label="Modifier la capacité de cette case" onClick={() => { setCapacityDraft(String(box.capacity)); setCapacityEdit(box.id); setNotice(""); }}>
+                    <span>{occupiedTotal(box)} / {totalCapacity(box)} {box.bull && <span title="Peut accueillir un taureau" aria-label="Peut accueillir un taureau">♉</span>}</span>
+                    <button type="button" className={(editing ? "hidden " : "flex ") + "h-5 w-5 shrink-0 items-center justify-center rounded border border-emerald-700/30 bg-white hover:bg-emerald-100"} title="Modifier la capacité" aria-label="Modifier la capacité de cette case" onClick={() => { setCapacityDraft(String(box.capacity)); setBullDraft(box.bull); setCapacityEdit(box.id); setNotice(""); }}>
                       <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 5 4 4M4 20l4-1 13-13a2.8 2.8 0 0 0-4-4L4 15z"/></svg>
                     </button>
                     </div>
-                    <span className="block font-medium">{free(box)} places libres{box.bull && " · Taureau " + count(box.id, "Taureau") + "/1"}</span>
+                    <span className="block font-medium">{free(box)} places libres</span>
                   </div>
                 </>}
                 {box.kind === "veaux" && (editing || !plan.animals.some(item => location(item, plan) === box.id)) && <p className="rounded bg-white/65 px-1 text-[10px] font-medium leading-tight">Coin à veaux</p>}
@@ -637,7 +641,7 @@ export default function Stabulation() {
               {box.kind === "case" && <>
                 <label className="block">Places ordinaires <input className={input} type="number" min={0} value={box.capacity} onChange={event => {
                   const value = Number(event.target.value);
-                  if (value >= count(box.id, "Vache") + count(box.id, "Génisse") + count(box.id, "Veau")) editZone(box.id, { capacity: value });
+                  if (Number.isSafeInteger(value) && value >= 0 && value + Number(box.bull) >= occupiedTotal(box)) editZone(box.id, { capacity: value });
                 }} /></label>
                 {building.zones.some(next => next.kind === "case" && next.column === box.column &&
                   next.width === box.width && next.row === box.row + box.height) && (
@@ -647,8 +651,8 @@ export default function Stabulation() {
                     Fusionner avec la case suivante
                   </button>
                 )}
-                <label className="flex gap-2"><input type="checkbox" checked={box.bull} disabled={count(box.id, "Taureau") > 0}
-                  onChange={event => editZone(box.id, { bull: event.target.checked })} /> Réserver 1 place taureau</label>
+                <label className="flex gap-2"><input type="checkbox" checked={box.bull} disabled={box.bull && (count(box.id, "Taureau") > 0 || occupiedTotal(box) > box.capacity)}
+                  onChange={event => editZone(box.id, { bull: event.target.checked })} /> Ajouter 1 place polyvalente (taureau ou vache)</label>
               </>}
               {box.kind === "veaux" && <label className="block">Case attenante
                 <select className={input} value={box.parent} onChange={event => editZone(box.id, { parent: event.target.value })}>
@@ -670,8 +674,10 @@ export default function Stabulation() {
         return <form className="space-y-2 rounded-xl border border-emerald-500 bg-emerald-50 p-3" onSubmit={event => { event.preventDefault(); saveCapacity(box); }}>
           <h2 className="font-semibold">Modifier la capacité du box</h2>
           <label className="block">Nombre de places ordinaires
-            <input autoFocus className={input} type="number" min={count(box.id, "Vache") + count(box.id, "Génisse") + count(box.id, "Veau")} step={1} required value={capacityDraft} onChange={event => setCapacityDraft(event.target.value)} />
+            <input autoFocus className={input} type="number" min={0} step={1} required value={capacityDraft} onChange={event => setCapacityDraft(event.target.value)} />
           </label>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={bullDraft} disabled={count(box.id, "Taureau") > 0} onChange={event => setBullDraft(event.target.checked)} /> Ajouter 1 place polyvalente (taureau ou vache)</label>
+          <p className="text-sm font-semibold">Capacité totale : {(Number(capacityDraft) || 0) + Number(bullDraft)} places</p>
           <button type="submit" className={button}>Enregistrer</button>{" "}
           <button type="button" className={button} onClick={() => setCapacityEdit(null)}>Annuler</button>
         </form>;
@@ -686,8 +692,8 @@ export default function Stabulation() {
             <option value={pasture} disabled={animal.place === pasture}>Au pré</option>
             {plan.buildings.map(site => <optgroup label={site.name} key={site.id}>
               {site.zones.filter(box => box.kind === "case").map(box =>
-                <option key={box.id} value={box.id} disabled={animal.place === box.id || (animal.kind === "Taureau" ? !box.bull || count(box.id, "Taureau") > 0 : free(box) === 0)}>
-                  {box.name || "Case " + (site.zones.filter(item => item.kind === "case").indexOf(box) + 1)} · {animal.kind === "Taureau" ? Number(box.bull && !count(box.id, "Taureau")) + " place taureau libre" : free(box) + " places libres"}
+                <option key={box.id} value={box.id} disabled={animal.place === box.id || (animal.kind === "Taureau" ? !box.bull || count(box.id, "Taureau") > 0 || free(box) === 0 : free(box) === 0)}>
+                  {box.name || "Case " + (site.zones.filter(item => item.kind === "case").indexOf(box) + 1)} · {animal.kind === "Taureau" ? Number(box.bull && !count(box.id, "Taureau") && free(box) > 0) + " place taureau libre" : free(box) + " places libres"}
                 </option>,
               )}
             </optgroup>)}
