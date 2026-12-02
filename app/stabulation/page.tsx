@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import TroupeauTabs from "@/components/TroupeauTabs";
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
@@ -450,7 +450,7 @@ export default function Stabulation() {
 
   return (
     <main className="mx-auto max-w-none space-y-2 px-3 py-2 text-slate-900">
-      <Link href="/" className="text-sm underline">Retour à CESAM</Link>
+      <TroupeauTabs />
       <header className="space-y-2">
         <h1 className="text-xl font-semibold">Mes lieux de vie</h1>
         <p className="text-sm">Essai Labo · animaux fictifs · plan enregistré sur cet appareil</p>
