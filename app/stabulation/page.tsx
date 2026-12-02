@@ -69,6 +69,7 @@ export default function Stabulation() {
   const [ready, setReady] = useState(false);
   const [buildingId, setBuildingId] = useState("nord");
   const [editing, setEditing] = useState(false);
+  const [viewInVolume, setViewInVolume] = useState(true);
   const [onlyUnplaced, setOnlyUnplaced] = useState(false);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState("");
@@ -248,21 +249,56 @@ export default function Stabulation() {
             setPlan(current => ({ ...current, buildings: current.buildings.map(site => site.id === building.id ? { ...site, name } : site) }));
           }} />
         </label>}
-        <div className="overflow-x-auto rounded-xl border border-slate-300 bg-slate-100 p-2">
-          <div className="grid min-w-[700px] grid-cols-7 gap-1 [perspective:1200px] [transform:rotateX(8deg)] [transform-origin:center_top]">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="text-xl font-bold text-emerald-950">Ton bâtiment en volume</h2>
+            <p className="text-sm text-slate-600">Deux rangées de cases séparées par le couloir central. Fais glisser le plan sur téléphone.</p>
+          </div>
+          <button type="button" className={button} aria-pressed={!viewInVolume}
+            onClick={() => setViewInVolume(current => !current)}>
+            {viewInVolume ? "Passer en vue à plat" : "Revenir à la vue en volume"}
+          </button>
+        </div>
+        <div className="overflow-x-auto overflow-y-hidden rounded-2xl border border-[#c4d7cf] bg-[#edf4ed] px-4 py-8 shadow-inner sm:px-8 sm:py-12">
+          <div
+            className="mx-auto grid min-w-[610px] max-w-[820px] grid-cols-7 gap-x-3 gap-y-1 transition-transform duration-300 sm:gap-x-5"
+            style={{
+              gridTemplateRows: "repeat(" + Math.max(10, ...building.zones.map(box => box.row + box.height - 1)) + ", 60px)",
+              perspective: "1100px",
+              transformStyle: "preserve-3d",
+              transform: viewInVolume ? "perspective(1100px) rotateX(27deg) rotateZ(-3deg) scale(0.94)" : "none",
+              transformOrigin: "center center",
+            }}
+          >
             {building.zones.map(box => (
-              <article key={box.id} className={"min-w-0 rounded-lg border p-2 " + (box.kind === "couloir" ? "border-slate-300 bg-slate-200" : box.kind === "veaux" ? "border-amber-400 bg-amber-50" : "border-emerald-700 border-2 bg-emerald-50 shadow-[0_8px_0_#b8d5c3]")}
-                style={{ gridColumn: box.column + " / span " + box.width, gridRow: box.row + " / span " + box.height }}
+              <article key={box.id}
+                className={"relative min-w-0 rounded-lg p-2.5 " + (
+                  box.kind === "couloir" ? "border border-[#abc7c3] bg-[#bdd4d0] text-[#315d59]" :
+                  box.kind === "veaux" ? "border-2 border-[#bca96b] bg-[#efe6c6] text-[#3a4e47] shadow-[0_6px_0_#c7b985]" :
+                  "border-2 border-[#487570] bg-[#c4e0db] text-[#194e4a] shadow-[0_8px_0_#86ada8,0_14px_12px_#8aa8a38c]"
+                )}
+                style={{
+                  gridColumn: box.column + " / span " + box.width,
+                  gridRow: box.row + " / span " + box.height,
+                  transform: viewInVolume && box.kind !== "couloir" ? "translateZ(12px)" : undefined,
+                }}
                 onDragOver={event => { if (!editing && box.kind === "case") event.preventDefault(); }}
-                onDrop={event => { if (!editing && box.kind === "case") { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), box.id); } }}>
-                {box.kind === "couloir" && <h2 className="break-words font-semibold">{box.name}</h2>}
-                {box.kind === "case" && <p className="text-xs">{count(box.id, "Vache") + count(box.id, "Veau")} / {box.capacity} occupées · {free(box)} libres
-                  {box.bull && <span className="block">Taureau {count(box.id, "Taureau")} / 1</span>}
-                </p>}
-                
-                {!editing && <div className="mt-2 flex flex-wrap gap-1">
+                onDrop={event => { if (!editing && box.kind === "case") { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), box.id); } }}
+              >
+                {box.kind === "couloir" && <h3 className="flex h-full items-center justify-center text-xs font-black uppercase tracking-wide" style={{ writingMode: "vertical-rl" }}>Couloir central</h3>}
+                {box.kind === "case" && <>
+                  {viewInVolume && <div aria-hidden="true" className="pointer-events-none absolute -left-1 -right-1 -top-2 h-1.5 rounded-full bg-[#416a66] shadow-[0_5px_0_#416a66,0_10px_0_#416a66]" />}
+                  <p className="relative z-10 rounded-lg bg-white/70 px-2 py-1 text-[12px] font-bold leading-tight">
+                    Capacité · {count(box.id, "Vache") + count(box.id, "Veau")} / {box.capacity}
+                    <span className="block font-medium">{free(box)} places libres{box.bull && " · Taureau " + count(box.id, "Taureau") + "/1"}</span>
+                  </p>
+                </>}
+                {box.kind === "veaux" && <p className="rounded-md bg-white/65 px-2 py-1 text-xs font-bold">Coin à veaux</p>}
+                {!editing && box.kind !== "couloir" && <div className="relative z-10 mt-2 grid grid-cols-3 content-start gap-1">
                   {plan.animals.filter(item => location(item, plan) === box.id).map(item =>
-                    <button type="button" key={item.id} className={button + " bg-white"} draggable={!item.mother}
+                    <button type="button" key={item.id}
+                      className={"min-h-8 rounded-md px-1 text-xs font-black shadow-sm ring-1 " + (item.kind === "Veau" ? "bg-[#f6dc91] text-[#435955] ring-[#dbc477]" : item.kind === "Taureau" ? "bg-[#58918a] text-white ring-[#3e706b]" : "bg-[#9cd2ca] text-[#184944] ring-[#78b9af]")}
+                      draggable={!item.mother}
                       aria-label={item.kind + " " + item.id}
                       title={item.mother ? "Mère " + item.mother + " · " + item.age : item.kind}
                       onDragStart={event => event.dataTransfer.setData("text/plain", item.id)}
@@ -271,11 +307,11 @@ export default function Stabulation() {
                     </button>,
                   )}
                 </div>}
+                {viewInVolume && box.kind === "case" && <div aria-hidden="true" className="pointer-events-none absolute -bottom-1.5 -left-1 -right-1 h-1.5 rounded-full bg-[#416a66] shadow-[0_-5px_0_#416a66,0_-10px_0_#416a66]" />}
               </article>
             ))}
           </div>
         </div>
-
         {editing && <div className="grid gap-3 sm:grid-cols-2">
           {building.zones.map(box => (
             <fieldset key={box.id} className="space-y-2 rounded-lg border border-slate-300 p-3">
