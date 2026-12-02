@@ -54,7 +54,7 @@ function DesktopSelect({
       <select
         value={value ?? ""}
         onChange={(event) => onChange(event.target.value || undefined)}
-        className={`h-10 appearance-none rounded-lg border py-2 pl-3 pr-8 text-sm font-medium outline-none transition focus:border-green-600 focus:ring-2 focus:ring-green-100 ${
+        className={`h-10 lg:h-9 appearance-none rounded-lg border py-2 pl-3 pr-8 text-sm font-medium outline-none transition focus:border-green-600 focus:ring-2 focus:ring-green-100 ${
           value ? "border-green-600 bg-green-50 text-green-800" : "border-gray-200 bg-white text-gray-700"
         }`}
       >
@@ -63,7 +63,7 @@ function DesktopSelect({
           <option key={option.value} value={option.value}>{option.label}</option>
         ))}
       </select>
-      <ChevronDown className="pointer-events-none absolute right-2.5 top-3 text-gray-400" size={16} />
+      <ChevronDown className="pointer-events-none absolute right-2.5 top-3 lg:top-2.5 text-gray-400" size={16} />
     </label>
   );
 }
@@ -174,21 +174,21 @@ export default function TroupeauFilters({ total, groups, params }: Props) {
 
   const search = (
     <form onSubmit={submitSearch} className="relative min-w-0 flex-1">
-      <Search className="pointer-events-none absolute left-3 top-2.5 text-gray-400" size={18} />
+      <Search className="pointer-events-none absolute left-3 top-2.5 lg:top-2 text-gray-400" size={18} />
       <input
         type="search"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         placeholder="N° travail, nom ou N° national…"
         aria-label="Rechercher un animal"
-        className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-10 pr-3 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
+        className="h-10 lg:h-9 w-full rounded-lg border border-gray-200 bg-white pl-10 pr-3 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
       />
     </form>
   );
 
   return (
     <div className="space-y-2">
-      <div className="hidden items-center gap-2 rounded-xl border border-gray-200 bg-white p-2 shadow-sm lg:flex">
+      <div className="hidden items-center gap-1.5 rounded-lg border border-gray-200 bg-white p-1.5 shadow-sm lg:flex">
         {search}
         <DesktopSelect label="Sexe" value={filters.sexe} options={SEX_OPTIONS} onChange={(value) => setFilter("sexe", value)} />
         <DesktopSelect label="Catégorie" value={filters.categorie} options={TROUPEAU_CATEGORY_OPTIONS} onChange={(value) => setFilter("categorie", value)} />
@@ -196,7 +196,7 @@ export default function TroupeauFilters({ total, groups, params }: Props) {
         <DesktopSelect label="Sevrage" value={filters.sevrage} options={TROUPEAU_WEANING_OPTIONS} onChange={(value) => setFilter("sevrage", value)} />
         <DesktopSelect label="Santé" value={filters.sanitaire} options={TROUPEAU_HEALTH_OPTIONS} onChange={(value) => setFilter("sanitaire", value)} />
         <details className="relative shrink-0">
-          <summary className="flex h-10 cursor-pointer list-none items-center gap-1 rounded-lg border border-gray-200 px-3 text-sm font-medium text-gray-700">
+          <summary className="flex h-10 lg:h-9 cursor-pointer list-none items-center gap-1 rounded-lg border border-gray-200 px-3 text-sm font-medium text-gray-700">
             + Plus <ChevronDown size={15} />
           </summary>
           <div className="absolute right-0 z-40 mt-2 w-72 space-y-4 rounded-xl border border-gray-200 bg-white p-4 shadow-xl">
