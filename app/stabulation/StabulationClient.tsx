@@ -465,19 +465,8 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
   return (
     <main className="mx-auto max-w-none space-y-2 px-3 py-2 text-slate-900">
       <TroupeauTabs />
-      <header className="space-y-2">
-        <h1 className="text-xl font-semibold">Mes lieux de vie</h1>
-        <p className="text-sm">Bêta · animaux actifs du troupeau · placements enregistrés sur cet appareil</p>
-        <p className="text-lg font-medium" aria-live="polite">
-          {unplaced.length ? (plan.animals.length - unplaced.length) + " animaux localisés sur " + plan.animals.length : plan.animals.length ? "Tous les animaux sont localisés" : "Aucun animal actif"}
-        </p>
-        <button type="button" className={button} aria-pressed={onlyUnplaced} onClick={() => setOnlyUnplaced(!onlyUnplaced)}>
-          {onlyUnplaced ? "Voir tous les animaux" : "Voir les " + available.length + " à placer"}
-        </button>
-      </header>
-
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">Lieux de vie</h2>
+      <header className="flex items-center justify-between gap-2">
+        <h1 className="text-xl font-semibold text-emerald-950">Mes lieux de vie</h1>
         <details className="relative z-30">
           <summary className="cursor-pointer list-none rounded-lg border border-slate-300 bg-white px-3 py-1 text-sm font-medium hover:bg-slate-100" aria-label="Gérer les lieux de vie">⋯ Gérer</summary>
           <div className="absolute right-0 mt-1 w-56 rounded-lg border border-slate-300 bg-white p-1 shadow-lg">
@@ -486,6 +475,16 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
             <button type="button" disabled={plan.buildings.length <= 1} className="block w-full rounded px-3 py-2 text-left text-sm text-red-700 hover:bg-red-50 disabled:opacity-40" onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); setBuildingAction("delete"); }}>Supprimer la sélection</button>
           </div>
         </details>
+      </header>
+      <div className="rounded-lg border border-slate-200 bg-white px-3 py-2" title="Placements enregistrés sur cet appareil">
+        <div className="grid grid-cols-3 gap-2 text-center" aria-live="polite">
+          <div><p className="text-xs text-slate-500">Effectif total</p><p className="text-xl font-semibold tabular-nums">{plan.animals.length}</p></div>
+          <div><p className="text-xs text-slate-500">Localisés</p><p className="text-xl font-semibold tabular-nums text-emerald-700">{plan.animals.length - unplaced.length}</p></div>
+          <div><p className="text-xs text-slate-500">À placer</p><p className="text-xl font-semibold tabular-nums text-amber-700">{unplaced.length}</p></div>
+        </div>
+        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-label="Animaux localisés" aria-valuenow={plan.animals.length - unplaced.length} aria-valuemax={plan.animals.length || 1}>
+          <div className="h-full rounded-full bg-emerald-600" style={{width: (plan.animals.length ? 100 * (plan.animals.length - unplaced.length) / plan.animals.length : 0) + "%"}} />
+        </div>
       </div>
       {(buildingAction === "add" || buildingAction === "rename") && <form className="flex flex-wrap items-end gap-2 rounded-lg border border-emerald-500 bg-emerald-50 p-2" onSubmit={event => { event.preventDefault(); saveBuilding(); }}>
         <label className="min-w-[220px] flex-1 text-sm font-medium">{buildingAction === "add" ? "Nom du nouveau lieu" : "Renommer " + building.name}
@@ -500,15 +499,15 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
         <p>Le lieu sera supprimé. Les {plan.animals.filter(item => location(item, plan) === building.id || building.zones.some(box => box.id === location(item, plan))).length} animaux présents seront remis dans la liste à placer, sans être supprimés.</p>
         <div className="mt-2 flex gap-2"><button type="button" className={button + " text-red-700"} onClick={deleteBuilding}>Confirmer la suppression</button><button type="button" className={button} onClick={() => setBuildingAction(null)}>Annuler</button></div>
       </section>}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         {plan.buildings.map(site => {
           const cases = site.zones.filter(box => box.kind === "case");
           const calves = plan.animals.filter(item => item.mother && site.zones.some(box => box.id === location(item, plan))).length;
           return (
             <button type="button" key={site.id} aria-pressed={site.id === building.id}
-              className={button + " text-left " + (site.id === building.id ? "bg-emerald-100" : "bg-white")}
+              className={"min-w-0 rounded-lg border px-3 py-2 text-left text-xs " + (site.id === building.id ? "border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600" : "border-slate-200 bg-white hover:bg-slate-50")}
               onClick={() => { setCapacityEdit(null); setBuildingAction(null); setZoneMenu(null); setZoneEdit(null); setZoneDelete(null); setEditing(false); setBuildingId(site.id); }} onDragOver={event => { if (!editing && site.kind === "prairie") event.preventDefault(); }} onDrop={event => { if (!editing && site.kind === "prairie") { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), site.id); } }}>
-              <strong className="block text-base">{site.name}</strong>
+              <strong className="block truncate text-sm">{site.name}</strong>
               {site.kind === "prairie" ? "Prairie · " + plan.animals.filter(item => location(item, plan) === site.id).length + " animaux" : cases.reduce((sum, box) => sum + free(box), 0) + " places libres · " + calves + " veaux à la mère"}
             </button>
           );
@@ -543,9 +542,9 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
         </div>
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h2 className="text-xl font-bold text-emerald-950">Plan de la stabulation</h2>
-            <details className="mt-1 text-xs"><summary className="cursor-pointer text-slate-600">Légende des couleurs</summary><div className="mt-1 flex flex-wrap gap-1">{Object.entries(categoryInfo).map(([key, info]) => <span key={key} className={"rounded px-1.5 py-0.5 ring-1 " + info.color}>{info.label}</span>)}</div></details>
-            <p className="text-sm text-slate-600">{editing ? "Glisse une zone pour la déplacer. En agrandissant son coin inférieur droit, seules les zones qui gênent sont déplacées." : "Sélectionne un numéro ou coche plusieurs animaux, puis choisis leur destination. Sur ordinateur, tu peux aussi les glisser."}</p>
+            <h2 className="text-base font-bold text-emerald-950">{building.name}</h2>
+            <details className="mt-1 text-xs"><summary className="cursor-pointer text-slate-600">Légende</summary><div className="mt-1 flex flex-wrap gap-1">{Object.entries(categoryInfo).map(([key, info]) => <span key={key} className={"rounded px-1.5 py-0.5 ring-1 " + info.color}>{info.label}</span>)}</div></details>
+            {editing && <p className="text-xs text-slate-600">Glisse une zone ou tire son coin inférieur droit pour la redimensionner.</p>}
           </div>
           <button type="button" className={button} aria-pressed={editing} onClick={() => { setEditing(!editing); setZoneMenu(null); setZoneEdit(null); setZoneDelete(null); setPreview(null); dragRef.current = null; }}>
             {editing ? "Terminer la modification" : "Modifier le plan"}
@@ -721,7 +720,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
 
 
       <section className="space-y-2">
-        <h2 className="text-lg font-semibold">{onlyUnplaced ? "Animaux à placer" : "Tous les animaux"}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-semibold">{onlyUnplaced ? "Animaux à placer" : "Tous les animaux"}</h2><button type="button" className={button} aria-pressed={onlyUnplaced} onClick={() => setOnlyUnplaced(!onlyUnplaced)}>{onlyUnplaced ? "Voir tous" : "À placer (" + available.length + ")"}</button></div>
         <label className="block max-w-sm">Rechercher par boucle
           <input className={input} inputMode="numeric" value={query} onChange={event => setQuery(event.target.value)} />
         </label>
