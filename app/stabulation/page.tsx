@@ -88,6 +88,8 @@ export default function Stabulation() {
   const [plan, setPlan] = useState(initial);
   const [ready, setReady] = useState(false);
   const [buildingId, setBuildingId] = useState("nord");
+  const [buildingAction, setBuildingAction] = useState<"add" | "rename" | "delete" | null>(null);
+  const [buildingDraft, setBuildingDraft] = useState("");
   const [editing, setEditing] = useState(false);
   const [capacityEdit, setCapacityEdit] = useState<string | null>(null);
   const [capacityDraft, setCapacityDraft] = useState("");
@@ -125,6 +127,40 @@ export default function Stabulation() {
   const free = (box: Zone) => Math.max(0, box.capacity - count(box.id, "Vache") - count(box.id, "Génisse") - count(box.id, "Veau"));
   const button = "rounded-lg border border-slate-400 px-3 py-2 text-sm font-medium hover:bg-slate-100 disabled:opacity-50";
   const input = "w-full rounded-lg border border-slate-400 bg-white px-2 py-2";
+
+  function saveBuilding() {
+    const name = buildingDraft.trim();
+    if (!name) { setNotice("Saisis un nom de stabulation."); return; }
+    if (buildingAction === "add") {
+      const site: Building = { id: crypto.randomUUID(), name, zones: [] };
+      setPlan(current => ({ ...current, buildings: [...current.buildings, site] }));
+      setBuildingId(site.id);
+      setCapacityEdit(null);
+      setEditing(true);
+    } else if (buildingAction === "rename") {
+      setPlan(current => ({ ...current, buildings: current.buildings.map(site => site.id === building.id ? { ...site, name } : site) }));
+    }
+    setBuildingAction(null);
+    setNotice("Stabulation enregistrée.");
+  }
+
+  function deleteBuilding() {
+    if (plan.buildings.length <= 1) { setNotice("Conserve au moins une stabulation. Tu peux ajouter la nouvelle avant de supprimer celle-ci."); return; }
+    const ids = new Set(building.zones.map(box => box.id));
+    const remaining = plan.buildings.filter(site => site.id !== building.id);
+    setPlan(current => ({ ...current, buildings: remaining,
+      animals: current.animals.map(item => item.place && ids.has(item.place) ? { ...item, place: undefined } : item)
+    }));
+    setBuildingId(remaining[0].id);
+    setCapacityEdit(null);
+    setSelected("");
+    setDestination("");
+    setGroup([]);
+    setOnlyUnplaced(true);
+    setEditing(false);
+    setBuildingAction(null);
+    setNotice("Stabulation supprimée. Ses animaux ont été remis dans la liste à placer.");
+  }
 
   function editZone(id: string, changes: Partial<Zone>) {
     setPlan(current => ({ ...current, buildings: current.buildings.map(item =>
@@ -266,6 +302,23 @@ export default function Stabulation() {
         </button>
       </header>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={button} onClick={() => { setBuildingDraft(""); setBuildingAction("add"); }}>＋ Ajouter une stabulation</button>
+        <button type="button" className={button} onClick={() => { setBuildingDraft(building.name); setBuildingAction("rename"); }}>✎ Renommer</button>
+        <button type="button" className={button + " text-red-700"} disabled={plan.buildings.length <= 1} title={plan.buildings.length <= 1 ? "Conserver au moins une stabulation" : "Supprimer la stabulation sélectionnée"} onClick={() => setBuildingAction("delete")}>Supprimer</button>
+      </div>
+      {(buildingAction === "add" || buildingAction === "rename") && <form className="flex flex-wrap items-end gap-2 rounded-lg border border-emerald-500 bg-emerald-50 p-2" onSubmit={event => { event.preventDefault(); saveBuilding(); }}>
+        <label className="min-w-[220px] flex-1 text-sm font-medium">{buildingAction === "add" ? "Nom de la nouvelle stabulation" : "Renommer " + building.name}
+          <input autoFocus className={input} value={buildingDraft} required onChange={event => setBuildingDraft(event.target.value)} />
+        </label>
+        <button type="submit" className={button} disabled={!buildingDraft.trim()}>Enregistrer</button>
+        <button type="button" className={button} onClick={() => setBuildingAction(null)}>Annuler</button>
+      </form>}
+      {buildingAction === "delete" && <section className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm" role="alert">
+        <p className="font-semibold">Supprimer « {building.name} » ?</p>
+        <p>Le plan et les box seront supprimés. Les {plan.animals.filter(item => building.zones.some(box => box.id === location(item, plan))).length} animaux présents seront remis dans la liste à placer, sans être supprimés.</p>
+        <div className="mt-2 flex gap-2"><button type="button" className={button + " text-red-700"} onClick={deleteBuilding}>Confirmer la suppression</button><button type="button" className={button} onClick={() => setBuildingAction(null)}>Annuler</button></div>
+      </section>}
       <div className="grid gap-3 sm:grid-cols-2">
         {plan.buildings.map(site => {
           const cases = site.zones.filter(box => box.kind === "case");
@@ -273,7 +326,7 @@ export default function Stabulation() {
           return (
             <button type="button" key={site.id} aria-pressed={site.id === building.id}
               className={button + " text-left " + (site.id === building.id ? "bg-emerald-100" : "bg-white")}
-              onClick={() => { setCapacityEdit(null); setBuildingId(site.id); }}>
+              onClick={() => { setCapacityEdit(null); setBuildingAction(null); setBuildingId(site.id); }}>
               <strong className="block text-base">{site.name}</strong>
               {cases.reduce((sum, box) => sum + free(box), 0)} places libres · {cases.filter(box => box.bull && !count(box.id, "Taureau")).length} places taureau libres · {calves} veaux à la mère
             </button>
@@ -288,22 +341,11 @@ export default function Stabulation() {
             {editing ? "Terminer la modification" : "Modifier le plan"}
           </button>
           {editing && <>
-            <button type="button" className={button} onClick={() => {
-              const site = { id: crypto.randomUUID(), name: "Nouveau bâtiment", zones: [] };
-              setPlan(current => ({ ...current, buildings: [...current.buildings, site] }));
-              setBuildingId(site.id);
-            }}>Ajouter un bâtiment</button>
             <button type="button" className={button} onClick={() => addZone("case")}>Ajouter une case</button>
             <button type="button" className={button} onClick={() => addZone("couloir")}>Ajouter un couloir</button>
             <button type="button" className={button} onClick={() => addZone("veaux")}>Ajouter un coin à veaux</button>
           </>}
         </div>
-        {editing && <label className="block max-w-sm">Nom du bâtiment
-          <input className={input} value={building.name} onChange={event => {
-            const name = event.target.value;
-            setPlan(current => ({ ...current, buildings: current.buildings.map(site => site.id === building.id ? { ...site, name } : site) }));
-          }} />
-        </label>}
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 className="text-xl font-bold text-emerald-950">Plan de la stabulation</h2>
