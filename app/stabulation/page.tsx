@@ -92,8 +92,8 @@ export default function Stabulation() {
   const [buildingDraft, setBuildingDraft] = useState("");
   const [editing, setEditing] = useState(false);
   const gridRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ id: string; pointer: number; x: number; y: number; column: number; row: number; stepX: number; stepY: number } | null>(null);
-  const [preview, setPreview] = useState<{ id: string; column: number; row: number; valid: boolean } | null>(null);
+  const dragRef = useRef<{ id: string; pointer: number; x: number; y: number; column: number; row: number; stepX: number; stepY: number; resize: boolean; width: number; height: number } | null>(null);
+  const [preview, setPreview] = useState<{ id: string; column: number; row: number; width: number; height: number; valid: boolean } | null>(null);
   const [zoneMenu, setZoneMenu] = useState<string | null>(null);
   const [zoneDelete, setZoneDelete] = useState<string | null>(null);
   const [zoneEdit, setZoneEdit] = useState<string | null>(null);
@@ -177,24 +177,30 @@ export default function Stabulation() {
 
   function startZoneDrag(event: ReactPointerEvent<HTMLElement>, box: Zone) {
     if (!editing || event.button !== 0 || !gridRef.current || (event.target as HTMLElement).closest("button,input,select")) return;
+    const resize = !!(event.target as HTMLElement).closest("[data-resize]");
     const rect = gridRef.current.getBoundingClientRect();
     const css = getComputedStyle(gridRef.current);
     const gapX = parseFloat(css.columnGap) || 0;
     const gapY = parseFloat(css.rowGap) || 0;
     dragRef.current = { id: box.id, pointer: event.pointerId, x: event.clientX, y: event.clientY,
-      column: box.column, row: box.row, stepX: (rect.width + gapX) / 7, stepY: (rect.height + gapY) / gridRows };
+      column: box.column, row: box.row, resize, width: box.width, height: box.height, stepX: (rect.width + gapX) / 7, stepY: (rect.height + gapY) / gridRows };
     event.currentTarget.setPointerCapture(event.pointerId);
     setZoneMenu(null); setZoneEdit(null); setZoneDelete(null);
-    setPreview({ id: box.id, column: box.column, row: box.row, valid: true });
+    setPreview({ id: box.id, column: box.column, row: box.row, width: box.width, height: box.height, valid: true });
     event.preventDefault();
   }
 
   function dragPosition(event: ReactPointerEvent<HTMLElement>, box: Zone) {
     const drag = dragRef.current;
     if (!drag || drag.id !== box.id || drag.pointer !== event.pointerId) return null;
+    if (drag.resize) {
+      const width = Math.max(1, Math.min(8 - drag.column, drag.width + Math.round((event.clientX - drag.x) / drag.stepX)));
+      const height = Math.max(1, Math.min(gridRows - drag.row + 1, drag.height + Math.round((event.clientY - drag.y) / drag.stepY)));
+      return { id: box.id, column: drag.column, row: drag.row, width, height, valid: canPlace(box, drag.column, drag.row, width, height) };
+    }
     const column = Math.max(1, Math.min(8 - box.width, drag.column + Math.round((event.clientX - drag.x) / drag.stepX)));
     const row = Math.max(1, Math.min(gridRows - box.height + 1, drag.row + Math.round((event.clientY - drag.y) / drag.stepY)));
-    return { id: box.id, column, row, valid: canPlace(box, column, row) };
+    return { id: box.id, column, row, width: box.width, height: box.height, valid: canPlace(box, column, row) };
   }
 
   function finishZoneDrag(event: ReactPointerEvent<HTMLElement>, box: Zone) {
@@ -202,10 +208,10 @@ export default function Stabulation() {
     if (!next) return;
     dragRef.current = null; setPreview(null);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-    if (next.column === box.column && next.row === box.row) return;
+    if (next.column === box.column && next.row === box.row && next.width === box.width && next.height === box.height) return;
     if (!next.valid) { setNotice("Cet emplacement est déjà occupé. Essaie une zone libre."); return; }
-    editZone(box.id, { column: next.column, row: next.row });
-    setNotice("Zone déplacée. Les animaux et les associations restent inchangés.");
+    editZone(box.id, { column: next.column, row: next.row, width: next.width, height: next.height });
+    setNotice("Zone modifiée. Les capacités, animaux et associations restent inchangés.");
   }
 
   function editZone(id: string, changes: Partial<Zone>) {
@@ -420,7 +426,7 @@ export default function Stabulation() {
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 className="text-xl font-bold text-emerald-950">Plan de la stabulation</h2>
-            <p className="text-sm text-slate-600">{editing ? "Attrape une zone et fais-la glisser vers un espace libre. Les zones se calent sur la grille." : "Glisse les numéros dans les cases. Coche plusieurs animaux pour les déplacer ensemble."}</p>
+            <p className="text-sm text-slate-600">{editing ? "Glisse une zone pour la déplacer, ou tire son coin inférieur droit pour la redimensionner." : "Glisse les numéros dans les cases. Coche plusieurs animaux pour les déplacer ensemble."}</p>
           </div>
           <button type="button" className={button} disabled={editing} aria-pressed={!viewInVolume}
             onClick={() => setViewInVolume(current => !current)}>
@@ -489,12 +495,13 @@ export default function Stabulation() {
                   )}
                 </div>}
                 {viewInVolume && box.kind === "case" && <div aria-hidden="true" className="pointer-events-none absolute -bottom-1.5 -left-1 -right-1 h-1.5 rounded-full bg-[#416a66] shadow-[0_-5px_0_#416a66,0_-10px_0_#416a66]" />}
+                {editing && <div data-resize title="Tirer pour modifier la largeur et la longueur" aria-hidden="true" className="absolute bottom-0 right-0 z-30 flex h-6 w-6 cursor-nwse-resize touch-none items-end justify-end rounded-tl border border-slate-500 bg-white/90 p-1 text-slate-700"><svg className="pointer-events-none" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 13L13 3M8 13L13 8M12 13L13 12"/></svg></div>}
               </article>
             ))}
             {editing && preview && (() => {
               const box = building.zones.find(item => item.id === preview.id);
               if (!box) return null;
-              return <div aria-hidden="true" className={"pointer-events-none relative z-30 rounded-md border-2 border-dashed " + (preview.valid ? "border-emerald-700 bg-emerald-300/50" : "border-red-600 bg-red-300/50")} style={{gridColumn: preview.column + " / span " + box.width, gridRow: preview.row + " / span " + box.height}} />;
+              return <div aria-hidden="true" className={"pointer-events-none relative z-30 rounded-md border-2 border-dashed " + (preview.valid ? "border-emerald-700 bg-emerald-300/50" : "border-red-600 bg-red-300/50")} style={{gridColumn: preview.column + " / span " + preview.width, gridRow: preview.row + " / span " + preview.height}} />;
             })()}
           </div>
         </div>
