@@ -380,13 +380,13 @@ export default async function TroupeauPage({ searchParams }: PageProps) {
   });
 
   return (
-    <div className="p-4 space-y-4 max-w-6xl mx-auto pb-24">
+    <div className="px-3 py-2 space-y-2 max-w-none mx-auto pb-24">
       <TroupeauScrollRestorer />
       <TroupeauTabs />
-      <div className="flex items-center gap-3 mt-2">
+      <div className="flex items-center gap-2">
 <div className="min-w-0 flex-1">
           <h2 className="truncate text-xl font-bold text-gray-800">Animaux</h2>
-          <p className="truncate text-xs text-gray-500">Consulter et rechercher tout le troupeau</p>
+          
         </div>
         <MoreMenu
           printHref={`/troupeau?${new URLSearchParams(
@@ -417,19 +417,19 @@ export default async function TroupeauPage({ searchParams }: PageProps) {
 
       {/* Velles bientôt à 1 an : à vendre avant que le marchand ne les refuse. */}
       {vellesUrgentes.length > 0 && (
-        <section className="rounded-2xl border border-l-4 border-amber-200 border-l-amber-500 bg-amber-50 p-4 shadow-sm">
-          <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-800">
-              <Timer size={20} />
+        <details className="rounded-lg border border-red-200 border-l-4 border-l-red-600 bg-red-50 px-3 py-2 print:hidden">
+          <summary className="flex cursor-pointer list-none items-center gap-2">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-800">
+              <Timer size={16} />
             </span>
             <div className="min-w-0">
-              <h3 className="text-sm font-bold text-amber-950">
-                {vellesUrgentes.length} velle{vellesUrgentes.length > 1 ? "s" : ""} à vendre bientôt
+              <h3 className="text-sm font-bold text-red-900">
+                {vellesUrgentes.length} velle{vellesUrgentes.length > 1 ? "s" : ""} à vendre rapidement
               </h3>
-              <p className="text-xs text-amber-800">Elles approchent d’un an : au-delà, le marchand peut les refuser.</p>
-            </div>
-          </div>
-          <ul className="mt-3 flex flex-wrap gap-2">
+              <p className="text-xs text-red-800">Avant un an · première échéance J-{Math.max(0, 365 - Math.floor((today.getTime() - vellesUrgentes[0].danais.getTime()) / 86400000))}</p>
+            </div><span className="ml-auto text-xs font-semibold text-red-800">Voir les velles ▾</span>
+          </summary>
+          <ul className="mt-2 flex flex-wrap gap-2">
             {vellesUrgentes.map((v) => {
               const agejours = Math.floor((today.getTime() - v.danais.getTime()) / (1000 * 60 * 60 * 24));
               const joursRestants = 365 - agejours;
@@ -449,7 +449,7 @@ export default async function TroupeauPage({ searchParams }: PageProps) {
               );
             })}
           </ul>
-        </section>
+        </details>
       )}
 
       <TroupeauFilters
@@ -461,7 +461,7 @@ export default async function TroupeauPage({ searchParams }: PageProps) {
       {autoPrint && <TroupeauAutoPrint />}
 
       {/* Le cockpit est proposé directement dans le LAB, sur mobile et ordinateur. */}
-      <div className={deploymentEnvironment(process.env) === "lab" ? "hidden print:block" : "hidden md:block print:block"}>
+      <div className="hidden md:block print:block">
         <Suspense fallback={<div className="bg-white rounded-xl shadow p-8 text-center text-gray-400 text-sm">Chargement…</div>}>
           <TroupeauTableau
             postCalvingRestDays={postCalvingRestDays}
@@ -471,7 +471,7 @@ export default async function TroupeauPage({ searchParams }: PageProps) {
       </div>
 
       {/* Cartes sur téléphone */}
-      <div className={deploymentEnvironment(process.env) === "lab" ? "print:hidden" : "md:hidden"}>
+      <div className="md:hidden print:hidden">
         {deploymentEnvironment(process.env) === "lab"
           ? <TroupeauCockpit animaux={tableauAnimaux} postCalvingRestDays={postCalvingRestDays} />
           : <TroupeauMobileList animaux={tableauAnimaux} postCalvingRestDays={postCalvingRestDays} />}
