@@ -89,6 +89,8 @@ export default function Stabulation() {
   const [ready, setReady] = useState(false);
   const [buildingId, setBuildingId] = useState("nord");
   const [editing, setEditing] = useState(false);
+  const [capacityEdit, setCapacityEdit] = useState<string | null>(null);
+  const [capacityDraft, setCapacityDraft] = useState("");
   const [viewInVolume, setViewInVolume] = useState(false);
   const [onlyUnplaced, setOnlyUnplaced] = useState(true);
   const [query, setQuery] = useState("");
@@ -128,6 +130,18 @@ export default function Stabulation() {
     setPlan(current => ({ ...current, buildings: current.buildings.map(item =>
       item.id === building.id ? { ...item, zones: item.zones.map(box => box.id === id ? { ...box, ...changes } : box) } : item,
     ) }));
+  }
+
+  function saveCapacity(box: Zone) {
+    const value = Number(capacityDraft);
+    const occupied = count(box.id, "Vache") + count(box.id, "Génisse") + count(box.id, "Veau");
+    if (!capacityDraft.trim() || !Number.isSafeInteger(value) || value < occupied || value < 0) {
+      setNotice("La capacité doit être un nombre entier d’au moins " + occupied + " places.");
+      return;
+    }
+    editZone(box.id, { capacity: value });
+    setCapacityEdit(null);
+    setNotice("Capacité enregistrée : " + value + " places.");
   }
 
   function addZone(kind: Zone["kind"]) {
@@ -259,7 +273,7 @@ export default function Stabulation() {
           return (
             <button type="button" key={site.id} aria-pressed={site.id === building.id}
               className={button + " text-left " + (site.id === building.id ? "bg-emerald-100" : "bg-white")}
-              onClick={() => setBuildingId(site.id)}>
+              onClick={() => { setCapacityEdit(null); setBuildingId(site.id); }}>
               <strong className="block text-base">{site.name}</strong>
               {cases.reduce((sum, box) => sum + free(box), 0)} places libres · {cases.filter(box => box.bull && !count(box.id, "Taureau")).length} places taureau libres · {calves} veaux à la mère
             </button>
@@ -330,10 +344,15 @@ export default function Stabulation() {
                 {box.kind === "couloir" && <h3 className="flex h-full items-center justify-center text-xs font-black uppercase tracking-wide" style={{ writingMode: "vertical-rl" }}>Couloir central</h3>}
                 {box.kind === "case" && <>
                   {viewInVolume && <div aria-hidden="true" className="pointer-events-none absolute -left-1 -right-1 -top-2 h-1.5 rounded-full bg-[#416a66] shadow-[0_5px_0_#416a66,0_10px_0_#416a66]" />}
-                  <p className="relative z-10 rounded bg-white/70 px-1 text-[11px] font-bold leading-tight">
+                  <div className="relative z-10 rounded bg-white/70 px-1 text-[11px] font-bold leading-tight">
+                    <div className="flex items-center justify-between gap-1">
                     {count(box.id, "Vache") + count(box.id, "Génisse") + count(box.id, "Veau")} / {box.capacity}
+                    <button type="button" className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-emerald-700/30 bg-white hover:bg-emerald-100" title="Modifier la capacité" aria-label="Modifier la capacité de cette case" onClick={() => { setCapacityDraft(String(box.capacity)); setCapacityEdit(box.id); setNotice(""); }}>
+                      <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 5 4 4M4 20l4-1 13-13a2.8 2.8 0 0 0-4-4L4 15z"/></svg>
+                    </button>
+                    </div>
                     <span className="block font-medium">{free(box)} places libres{box.bull && " · Taureau " + count(box.id, "Taureau") + "/1"}</span>
-                  </p>
+                  </div>
                 </>}
                 {box.kind === "veaux" && <p className="rounded-md bg-white/65 px-2 py-1 text-xs font-bold">Coin à veaux</p>}
                 {!editing && box.kind !== "couloir" && <div className="relative z-10 mt-1 grid grid-cols-[repeat(auto-fit,minmax(36px,1fr))] content-start gap-1">
@@ -400,6 +419,18 @@ export default function Stabulation() {
       <aside className="min-w-0 space-y-2 rounded-xl border border-slate-300 bg-white p-2 lg:max-h-[calc(100dvh-180px)] lg:overflow-y-auto" onDragOver={event => { if (!editing) event.preventDefault(); }} onDrop={event => { if (!editing) { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), reserve); } }}>
       <div className="rounded-lg border-2 border-dashed border-emerald-500 bg-emerald-50 p-2 text-center text-sm font-medium">↩ Glisser ici pour remettre dans la liste</div>
       <p className="text-sm font-medium" role="status">{notice}</p>
+      {capacityEdit && (() => {
+        const box = building.zones.find(item => item.id === capacityEdit && item.kind === "case");
+        if (!box) return null;
+        return <form className="space-y-2 rounded-xl border border-emerald-500 bg-emerald-50 p-3" onSubmit={event => { event.preventDefault(); saveCapacity(box); }}>
+          <h2 className="font-semibold">Modifier la capacité du box</h2>
+          <label className="block">Nombre de places ordinaires
+            <input autoFocus className={input} type="number" min={count(box.id, "Vache") + count(box.id, "Génisse") + count(box.id, "Veau")} step={1} required value={capacityDraft} onChange={event => setCapacityDraft(event.target.value)} />
+          </label>
+          <button type="submit" className={button}>Enregistrer</button>{" "}
+          <button type="button" className={button} onClick={() => setCapacityEdit(null)}>Annuler</button>
+        </form>;
+      })()}
       {animal && <section className="space-y-2 rounded-xl border border-emerald-500 bg-white p-3" aria-label="Déplacer un animal">
         <h2 className="font-semibold">Déplacer {animal.kind.toLowerCase()} {animal.id}</h2>
         {plan.animals.some(item => item.mother === animal.id) && <p>Son veau suit le déplacement.</p>}
