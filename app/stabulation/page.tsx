@@ -535,11 +535,11 @@ export default function Stabulation() {
                     <span className="block font-medium">{free(box)} places libres{box.bull && " · Taureau " + count(box.id, "Taureau") + "/1"}</span>
                   </div>
                 </>}
-                {box.kind === "veaux" && <p className="rounded bg-white/65 px-1 text-[10px] font-medium leading-tight">Coin à veaux</p>}
-                {!editing && box.kind !== "couloir" && <div className="relative z-10 mt-1 grid grid-cols-[repeat(auto-fit,minmax(36px,1fr))] content-start gap-1">
+                {box.kind === "veaux" && (editing || !plan.animals.some(item => location(item, plan) === box.id)) && <p className="rounded bg-white/65 px-1 text-[10px] font-medium leading-tight">Coin à veaux</p>}
+                {!editing && box.kind !== "couloir" && <div className={"relative z-10 grid grid-cols-[repeat(auto-fit,minmax(36px,1fr))] content-start gap-1 " + (box.kind === "veaux" ? "mt-0" : "mt-1")}>
                   {plan.animals.filter(item => location(item, plan) === box.id).map(item =>
                     <button type="button" key={item.id}
-                      className={"min-h-5 rounded px-1 text-xs font-black shadow-sm ring-1 " + (item.kind === "Veau" ? "bg-[#f6dc91] text-[#435955] ring-[#dbc477]" : item.kind === "Taureau" ? "bg-[#58918a] text-white ring-[#3e706b]" : "bg-[#9cd2ca] text-[#184944] ring-[#78b9af]")}
+                      className={"min-h-5 rounded px-1 text-xs font-black shadow-sm ring-1 " + (item.kind === "Veau" ? "bg-[#fbbf24] text-[#422006] ring-[#b45309]" : item.kind === "Taureau" ? "bg-[#58918a] text-white ring-[#3e706b]" : "bg-[#9cd2ca] text-[#184944] ring-[#78b9af]")}
                       draggable
                       aria-label={item.kind + " " + item.id}
                       title={animalDetails(item)}
