@@ -90,7 +90,7 @@ export default function Stabulation() {
   const [buildingId, setBuildingId] = useState("nord");
   const [editing, setEditing] = useState(false);
   const [viewInVolume, setViewInVolume] = useState(false);
-  const [onlyUnplaced, setOnlyUnplaced] = useState(false);
+  const [onlyUnplaced, setOnlyUnplaced] = useState(true);
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState<string[]>([]);
   const [selected, setSelected] = useState("");
@@ -116,6 +116,8 @@ export default function Stabulation() {
   const building = plan.buildings.find(item => item.id === buildingId) ?? plan.buildings[0];
   const zones = plan.buildings.flatMap(item => item.zones);
   const unplaced = plan.animals.filter(animal => !location(animal, plan));
+  const available = plan.animals.filter(animal => !zones.some(box => box.id === location(animal, plan) && box.kind !== "couloir"));
+  const reserve = "reserve";
   const animal = plan.animals.find(item => item.id === selected);
   const count = (id: string, kind: Animal["kind"]) => plan.animals.filter(item => item.kind === kind && !item.mother && item.place === id).length;
   const free = (box: Zone) => Math.max(0, box.capacity - count(box.id, "Vache") - count(box.id, "Génisse") - count(box.id, "Veau"));
@@ -194,26 +196,40 @@ export default function Stabulation() {
 
   function move(animalId: string, target: string) {
     const moving = plan.animals.find(item => item.id === animalId);
-    if (!moving || moving.mother || moving.place === target) return;
+    if (!moving || moving.mother) return;
     const box = zones.find(item => item.id === target && item.kind === "case");
-    if (target !== pasture && !box) return;
-    if (box && moving.kind === "Taureau" && (!box.bull || count(box.id, "Taureau"))) {
-      setNotice("Cette case n’a pas de place taureau libre.");
-      return;
-    }
-    const movers = plan.animals.filter(item => (group.includes(animalId) ? group.includes(item.id) : item.id === animalId) && !item.mother && item.place !== target);
+    if (target !== pasture && target !== reserve && !box) return;
+    const movers = plan.animals.filter(item => (group.includes(animalId) ? group.includes(item.id) : item.id === animalId) && !item.mother && item.place !== (target === reserve ? undefined : target));
+    if (!movers.length) return;
     if (box && (movers.filter(item => item.kind === "Taureau").length > (box.bull ? 1 - count(box.id, "Taureau") : 0))) { setNotice("Pas assez de places taureau."); return; }
     if (box && movers.filter(item => item.kind !== "Taureau").length > free(box)) {
       setNotice("Cette case est pleine.");
       return;
     }
     setPlan(current => ({ ...current, animals: current.animals.map(item =>
-      movers.some(member => member.id === item.id) ? { ...item, place: target } : item,
+      movers.some(member => member.id === item.id) ? { ...item, place: target === reserve ? undefined : target } : item,
     ) }));
     setSelected("");
     setGroup([]);
     setDestination("");
-    setNotice(box ? "Animal déplacé dans la case sélectionnée." : "Animal placé au pré.");
+    setNotice(target === reserve ? "Animal remis dans la liste à placer." : box ? "Animal déplacé dans la case sélectionnée." : "Animal placé au pré.");
+  }
+
+  function animalDetails(item: Animal) {
+    const lines = [item.kind + " " + item.id];
+    if (item.kind === "Vache" || item.kind === "Génisse") {
+      if (item.due) {
+        const now = new Date();
+        const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+        const days = Math.round((Date.parse(item.due) - today) / 86400000);
+        lines.push("Terme prévu : " + item.due.split("-").reverse().join("/"));
+        lines.push(days < 0 ? "Terme dépassé de " + (-days) + " j" : days === 0 ? "Terme aujourd’hui" : "Vêlage prévu dans " + days + " j");
+      } else lines.push("Stade de gestation non renseigné");
+      const calves = plan.animals.filter(calf => calf.mother === item.id);
+      lines.push(...(calves.length ? calves.map(calf => "Veau non sevré : " + calf.id + (calf.age ? " · " + calf.age : "")) : ["Aucun veau non sevré associé"]));
+    }
+    if (item.kind === "Veau") lines.push(item.mother ? "Mère : " + item.mother + " · non sevré" : "Sevré", item.age || "Âge non renseigné");
+    return lines.join("\n");
   }
 
   function positionLabel(item: Animal) {
@@ -232,7 +248,7 @@ export default function Stabulation() {
           {unplaced.length ? (plan.animals.length - unplaced.length) + " animaux localisés sur " + plan.animals.length : "Tous les animaux sont localisés"}
         </p>
         <button type="button" className={button} aria-pressed={onlyUnplaced} onClick={() => setOnlyUnplaced(!onlyUnplaced)}>
-          {onlyUnplaced ? "Voir tous les animaux" : "Voir les " + unplaced.length + " à placer"}
+          {onlyUnplaced ? "Voir tous les animaux" : "Voir les " + available.length + " hors case"}
         </button>
       </header>
 
@@ -324,11 +340,11 @@ export default function Stabulation() {
                   {plan.animals.filter(item => location(item, plan) === box.id).map(item =>
                     <button type="button" key={item.id}
                       className={"min-h-5 rounded px-1 text-xs font-black shadow-sm ring-1 " + (item.kind === "Veau" ? "bg-[#f6dc91] text-[#435955] ring-[#dbc477]" : item.kind === "Taureau" ? "bg-[#58918a] text-white ring-[#3e706b]" : "bg-[#9cd2ca] text-[#184944] ring-[#78b9af]")}
-                      draggable={!item.mother}
+                      draggable
                       aria-label={item.kind + " " + item.id}
-                      title={item.mother ? "Mère " + item.mother + " · " + item.age : item.kind}
-                      onDragStart={event => event.dataTransfer.setData("text/plain", item.id)}
-                      onClick={event => event.ctrlKey && !item.mother ? setGroup(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current, item.id]) : item.mother ? setNotice("Veau " + item.id + " · " + item.age + " · mère " + item.mother) : choose(item.id)}>
+                      title={animalDetails(item)}
+                      onDragStart={event => event.dataTransfer.setData("text/plain", item.mother ?? item.id)}
+                      onClick={event => event.ctrlKey && !item.mother ? setGroup(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current, item.id]) : choose(item.mother ?? item.id)}>
                       {item.id}
                     </button>,
                   )}
@@ -381,7 +397,8 @@ export default function Stabulation() {
           ))}
         </div>}
       </section>
-      <aside className="min-w-0 space-y-2 rounded-xl border border-slate-300 bg-white p-2 lg:max-h-[calc(100dvh-180px)] lg:overflow-y-auto">
+      <aside className="min-w-0 space-y-2 rounded-xl border border-slate-300 bg-white p-2 lg:max-h-[calc(100dvh-180px)] lg:overflow-y-auto" onDragOver={event => { if (!editing) event.preventDefault(); }} onDrop={event => { if (!editing) { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), reserve); } }}>
+      <div className="rounded-lg border-2 border-dashed border-emerald-500 bg-emerald-50 p-2 text-center text-sm font-medium">↩ Glisser ici pour remettre dans la liste</div>
       <p className="text-sm font-medium" role="status">{notice}</p>
       {animal && <section className="space-y-2 rounded-xl border border-emerald-500 bg-white p-3" aria-label="Déplacer un animal">
         <h2 className="font-semibold">Déplacer {animal.kind.toLowerCase()} {animal.id}</h2>
@@ -389,6 +406,7 @@ export default function Stabulation() {
         <label className="block">Destination
           <select className={input} value={destination} onChange={event => setDestination(event.target.value)}>
             <option value="">Choisir une destination</option>
+            <option value={reserve} disabled={!animal.place}>Remettre dans la liste à placer</option>
             <option value={pasture} disabled={animal.place === pasture}>Au pré</option>
             {plan.buildings.map(site => <optgroup label={site.name} key={site.id}>
               {site.zones.filter(box => box.kind === "case").map(box =>
@@ -422,14 +440,14 @@ export default function Stabulation() {
         </div>
       </details>
       <section className="space-y-2">
-        <h2 className="text-lg font-semibold">{onlyUnplaced ? "Animaux à placer" : "Animaux"}</h2>
+        <h2 className="text-lg font-semibold">{onlyUnplaced ? "Animaux à placer" : "Tous les animaux"}</h2>
         <label className="block max-w-sm">Rechercher par boucle
           <input className={input} inputMode="numeric" value={query} onChange={event => setQuery(event.target.value)} />
         </label>
         <p className="text-xs text-slate-600">{group.length} sélectionnés · coche puis glisse un des numéros.</p>
         <button type="button" className={button} onClick={() => setGroup([])}>Effacer la sélection</button>
         {(() => {
-          const base = (onlyUnplaced ? unplaced : plan.animals).filter(item => item.id.includes(query.trim()) || plan.animals.some(calf => calf.mother === item.id && calf.id.includes(query.trim())));
+          const base = (onlyUnplaced ? available : plan.animals).filter(item => item.id.includes(query.trim()) || plan.animals.some(calf => calf.mother === item.id && calf.id.includes(query.trim())));
           const categories = [
             { name: "Femelles gestantes", items: base.filter(item => item.due && (item.kind === "Vache" || item.kind === "Génisse")).sort((a,b) => a.due!.localeCompare(b.due!)) },
             { name: "Vaches suitées non gestantes / terme inconnu", items: base.filter(item => item.kind === "Vache" && !item.due && plan.animals.some(calf => calf.mother === item.id)) },
@@ -443,12 +461,12 @@ export default function Stabulation() {
             {category.items.map(item => <div key={item.id} draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} className="cursor-grab border-t p-2 text-xs">
               <div className="flex items-center gap-2">
                 <input type="checkbox" aria-label={"Sélectionner " + item.id} checked={group.includes(item.id)} onChange={() => setGroup(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current,item.id])}/>
-                <button type="button" className="font-bold underline" onClick={() => choose(item.id)}>{item.id}</button>
+                <button type="button" className="font-bold underline" title={animalDetails(item)} onClick={() => choose(item.id)}>{item.id}</button>
                 <span>{item.kind}</span>
               </div>
               <div className="pl-5 text-slate-600">{positionLabel(item)} {item.age}</div>
               {item.due && <div className="pl-5 font-medium text-amber-800">Terme prévu : {item.due.split("-").reverse().join("/")}</div>}
-              {plan.animals.filter(calf => calf.mother === item.id).map(calf => <div key={calf.id} className="ml-5 mt-1 rounded bg-amber-50 p-1">↳ {calf.id} · Non sevré · {calf.age}</div>)}
+              {plan.animals.filter(calf => calf.mother === item.id).map(calf => <div key={calf.id} className="ml-5 mt-1 rounded bg-amber-50 p-1" title={animalDetails(calf)}>↳ {calf.id} · Non sevré · {calf.age}</div>)}
             </div>)}
           </details>);
         })()}
