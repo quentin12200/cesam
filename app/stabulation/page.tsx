@@ -149,7 +149,8 @@ export default function Stabulation() {
 
   const building = plan.buildings.find(item => item.id === buildingId) ?? plan.buildings[0];
   const zones = plan.buildings.flatMap(item => item.zones);
-  const gridRows = Math.max(10, ...building.zones.map(box => box.row + box.height - 1)) + (editing ? 2 : 0);
+  const gridRows = Math.max(10, ...building.zones.map(box => box.row + box.height - 1)) + (editing ? 4 : 0);
+  const gridColumns = Math.max(7, ...building.zones.map(box => box.column + box.width - 1)) + (editing ? 3 : 0);
   const unplaced = plan.animals.filter(animal => !location(animal, plan));
   const available = plan.animals.filter(animal => !zones.some(box => box.id === location(animal, plan) && box.kind !== "couloir"));
   const reserve = "reserve";
@@ -194,7 +195,7 @@ export default function Stabulation() {
   }
 
   function canPlace(box: Zone, column: number, row: number, width = box.width, height = box.height) {
-    return column >= 1 && row >= 1 && column + width - 1 <= 7 && row + height - 1 <= 100 &&
+    return column >= 1 && row >= 1 && column + width - 1 <= gridColumns && row + height - 1 <= 100 &&
       !building.zones.some(other => other.id !== box.id && column < other.column + other.width &&
         column + width > other.column && row < other.row + other.height && row + height > other.row);
   }
@@ -207,7 +208,7 @@ export default function Stabulation() {
     const gapX = parseFloat(css.columnGap) || 0;
     const gapY = parseFloat(css.rowGap) || 0;
     dragRef.current = { id: box.id, pointer: event.pointerId, x: event.clientX, y: event.clientY,
-      column: box.column, row: box.row, resize, width: box.width, height: box.height, stepX: (rect.width + gapX) / 7, stepY: (rect.height + gapY) / gridRows };
+      column: box.column, row: box.row, resize, width: box.width, height: box.height, stepX: (rect.width + gapX) / gridColumns, stepY: (rect.height + gapY) / gridRows };
     event.currentTarget.setPointerCapture(event.pointerId);
     setZoneMenu(null); setZoneEdit(null); setZoneDelete(null);
     setPreview({ id: box.id, column: box.column, row: box.row, width: box.width, height: box.height, valid: true });
@@ -218,11 +219,11 @@ export default function Stabulation() {
     const drag = dragRef.current;
     if (!drag || drag.id !== box.id || drag.pointer !== event.pointerId) return null;
     if (drag.resize) {
-      const width = Math.max(1, Math.min(8 - drag.column, drag.width + Math.round((event.clientX - drag.x) / drag.stepX)));
+      const width = Math.max(1, Math.min(gridColumns + 1 - drag.column, drag.width + Math.round((event.clientX - drag.x) / drag.stepX)));
       const height = Math.max(1, Math.min(gridRows - drag.row + 1, drag.height + Math.round((event.clientY - drag.y) / drag.stepY)));
       return { id: box.id, column: drag.column, row: drag.row, width, height, valid: canPlace(box, drag.column, drag.row, width, height) };
     }
-    const column = Math.max(1, Math.min(8 - box.width, drag.column + Math.round((event.clientX - drag.x) / drag.stepX)));
+    const column = Math.max(1, Math.min(gridColumns + 1 - box.width, drag.column + Math.round((event.clientX - drag.x) / drag.stepX)));
     const row = Math.max(1, Math.min(gridRows - box.height + 1, drag.row + Math.round((event.clientY - drag.y) / drag.stepY)));
     return { id: box.id, column, row, width: box.width, height: box.height, valid: canPlace(box, column, row) };
   }
@@ -459,8 +460,9 @@ export default function Stabulation() {
         </div>
         <div className="overflow-x-auto rounded-xl border border-[#c4d7cf] bg-[#edf4ed] p-2">
           <div ref={gridRef}
-            className={"relative mx-auto grid min-w-[420px] grid-cols-7 gap-1 " + (editing ? "select-none" : "transition-transform duration-300")}
+            className={"relative mx-auto grid min-w-[420px] gap-1 " + (editing ? "select-none" : "transition-transform duration-300")}
             style={{
+              gridTemplateColumns: "repeat(" + gridColumns + ", minmax(0, 1fr))",
               gridTemplateRows: "repeat(" + gridRows + ", minmax(0, 1fr))",
               height: "clamp(360px, calc(100dvh - 260px), 720px)",
               perspective: "1100px",
@@ -469,10 +471,10 @@ export default function Stabulation() {
               transformOrigin: "center center",
             }}
           >
-            {editing && Array.from({length: gridRows * 7}, (_, i) => <div key={"grid-" + i} aria-hidden="true" className="pointer-events-none rounded border border-dashed border-slate-400/40" style={{gridColumn: i % 7 + 1, gridRow: Math.floor(i / 7) + 1}} />)}
+            {editing && Array.from({length: gridRows * gridColumns}, (_, i) => <div key={"grid-" + i} aria-hidden="true" className="pointer-events-none rounded border border-dashed border-slate-400/40" style={{gridColumn: i % gridColumns + 1, gridRow: Math.floor(i / gridColumns) + 1}} />)}
             {building.zones.map(box => (
               <article key={box.id}
-                className={"relative min-w-0 min-h-0 overflow-auto rounded-md p-1 " + (editing ? "cursor-grab touch-none select-none active:cursor-grabbing " : "") + (preview?.id === box.id ? "opacity-40 " : "") + (
+                className={"relative min-w-0 min-h-0 overflow-auto rounded-md p-0.5 " + (editing ? "cursor-grab touch-none select-none active:cursor-grabbing " : "") + (preview?.id === box.id ? "opacity-40 " : "") + (
                   box.kind === "couloir" ? "border border-[#abc7c3] bg-[#bdd4d0] text-[#315d59]" :
                   box.kind === "veaux" ? "border-2 border-[#bca96b] bg-[#efe6c6] text-[#3a4e47] shadow-sm" :
                   "border-2 border-[#487570] bg-[#c4e0db] text-[#194e4a] shadow-sm"
@@ -490,25 +492,25 @@ export default function Stabulation() {
                 onDragOver={event => { if (!editing && box.kind === "case") event.preventDefault(); }}
                 onDrop={event => { if (!editing && box.kind === "case") { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), box.id); } }}
               >
-                {editing && <button type="button" className="absolute right-1 top-1 z-20 rounded border border-slate-400 bg-white px-2 py-0.5 text-sm font-bold" aria-label="Gérer cette zone" title="Gérer cette zone" onClick={() => { setZoneMenu(zoneMenu === box.id ? null : box.id); setZoneDelete(null); setZoneEdit(null); }}>⋯</button>}
+                {editing && <button type="button" className="absolute right-0.5 top-0.5 z-40 rounded border border-slate-400 bg-white px-1 text-xs font-bold" aria-label="Gérer cette zone" title="Gérer cette zone" onClick={() => { setZoneMenu(zoneMenu === box.id ? null : box.id); setZoneDelete(null); setZoneEdit(null); }}>⋯</button>}
                 {box.kind === "couloir" && <h3 className="flex h-full items-center justify-center text-xs font-black uppercase tracking-wide" style={{ writingMode: "vertical-rl" }}>Couloir central</h3>}
                 {box.kind === "case" && <>
                   {viewInVolume && <div aria-hidden="true" className="pointer-events-none absolute -left-1 -right-1 -top-2 h-1.5 rounded-full bg-[#416a66] shadow-[0_5px_0_#416a66,0_10px_0_#416a66]" />}
-                  <div className="relative z-10 rounded bg-white/70 px-1 text-[11px] font-bold leading-tight">
+                  <div className={"relative z-10 rounded bg-white/70 px-1 text-[10px] font-bold leading-tight " + (editing ? "pointer-events-none pr-6" : "")}>
                     <div className="flex items-center justify-between gap-1">
                     {count(box.id, "Vache") + count(box.id, "Génisse") + count(box.id, "Veau")} / {box.capacity}
-                    <button type="button" hidden={editing} className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-emerald-700/30 bg-white hover:bg-emerald-100" title="Modifier la capacité" aria-label="Modifier la capacité de cette case" onClick={() => { setCapacityDraft(String(box.capacity)); setCapacityEdit(box.id); setNotice(""); }}>
+                    <button type="button" className={(editing ? "hidden " : "flex ") + "h-5 w-5 shrink-0 items-center justify-center rounded border border-emerald-700/30 bg-white hover:bg-emerald-100"} title="Modifier la capacité" aria-label="Modifier la capacité de cette case" onClick={() => { setCapacityDraft(String(box.capacity)); setCapacityEdit(box.id); setNotice(""); }}>
                       <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 5 4 4M4 20l4-1 13-13a2.8 2.8 0 0 0-4-4L4 15z"/></svg>
                     </button>
                     </div>
                     <span className="block font-medium">{free(box)} places libres{box.bull && " · Taureau " + count(box.id, "Taureau") + "/1"}</span>
                   </div>
                 </>}
-                {box.kind === "veaux" && <p className="rounded-md bg-white/65 px-2 py-1 text-xs font-bold">Coin à veaux</p>}
-                {!editing && box.kind !== "couloir" && <div className="relative z-10 mt-1 grid grid-cols-[repeat(auto-fit,minmax(36px,1fr))] content-start gap-1">
+                {box.kind === "veaux" && <p className="rounded bg-white/65 px-1 text-[10px] font-medium leading-tight">Coin à veaux</p>}
+                {!editing && box.kind !== "couloir" && <div className="relative z-10 mt-0.5 flex flex-wrap content-start items-start gap-[2px]">
                   {plan.animals.filter(item => location(item, plan) === box.id).map(item =>
                     <button type="button" key={item.id}
-                      className={"min-h-5 rounded px-1 text-xs font-black shadow-sm ring-1 " + (item.kind === "Veau" ? "bg-[#f6dc91] text-[#435955] ring-[#dbc477]" : item.kind === "Taureau" ? "bg-[#58918a] text-white ring-[#3e706b]" : "bg-[#9cd2ca] text-[#184944] ring-[#78b9af]")}
+                      className={"inline-flex h-[15px] w-[29px] shrink-0 items-center justify-center rounded-[3px] p-0 text-[10px] leading-none font-semibold tabular-nums ring-1 " + (item.kind === "Veau" ? "bg-[#f6dc91] text-[#435955] ring-[#dbc477]" : item.kind === "Taureau" ? "bg-[#58918a] text-white ring-[#3e706b]" : "bg-[#9cd2ca] text-[#184944] ring-[#78b9af]")}
                       draggable
                       aria-label={item.kind + " " + item.id}
                       title={animalDetails(item)}
@@ -561,8 +563,8 @@ export default function Stabulation() {
               
               <div className="grid grid-cols-2 gap-2">
                 {([
-                  ["column", "Colonne", 8 - box.width], ["row", "Rangée", 100],
-                  ["width", "Largeur", 8 - box.column], ["height", "Hauteur", 20],
+                  ["column", "Colonne", gridColumns + 1 - box.width], ["row", "Rangée", 100],
+                  ["width", "Largeur", gridColumns + 1 - box.column], ["height", "Hauteur", 20],
                 ] as const).map(([field, label, max]) =>
                   <label key={field}>{label} <input className={input} type="number" min={1} max={max} value={box[field]}
                     onChange={event => {
