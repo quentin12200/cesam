@@ -31,8 +31,7 @@ const initial: Plan = {
       { ...zone("a", "", "case", 1, 1, 3), height: 2, bull: true },
       { ...zone("a-veaux", "", "veaux", 3, 1, 3, "a"), capacity: 0 },
       { ...zone("b-veaux", "", "veaux", 4, 1, 3, "b"), capacity: 0 },
-      { ...zone("b", "", "case", 5, 1, 3), height: 2 },
-      { ...zone("c", "", "case", 7, 1, 3), height: 2 },
+      { ...zone("b", "", "case", 5, 1, 3), height: 4, capacity: 16 },
       { ...zone("d", "", "case", 9, 1, 3), height: 2 },
       { ...zone("couloir", "Couloir central", "couloir", 1, 4, 1), height: 10 },
       { ...zone("e", "", "case", 1, 5, 3), height: 2 },
@@ -56,6 +55,25 @@ const initial: Plan = {
     { id: "3002", kind: "Veau", mother: "1002", age: "3 semaines" },
   ],
 };
+
+function mergeSavedLeftCases(saved: Plan): Plan {
+  const north = saved.buildings.find(site => site.id === "nord");
+  const second = north?.zones.find(box => box.id === "b" && box.kind === "case");
+  const third = north?.zones.find(box => box.id === "c" && box.kind === "case");
+  if (!second || !third || second.column !== third.column ||
+      second.width !== third.width || second.row + second.height !== third.row) return saved;
+  return {
+    ...saved,
+    buildings: saved.buildings.map(site => site.id === "nord" ? {
+      ...site,
+      zones: site.zones.filter(box => box.id !== "c").map(box =>
+        box.id === "b" ? { ...box, height: second.height + third.height,
+          capacity: second.capacity + third.capacity, bull: second.bull || third.bull } :
+        box.parent === "c" ? { ...box, parent: "b" } : box),
+    } : site),
+    animals: saved.animals.map(animal => animal.place === "c" ? { ...animal, place: "b" } : animal),
+  };
+}
 
 function location(animal: Animal, plan: Plan) {
   const place = animal.mother ? plan.animals.find(item => item.id === animal.mother)?.place : animal.place;
@@ -82,7 +100,7 @@ export default function Stabulation() {
   useEffect(() => {
     try {
       const saved = localStorage.getItem(storageKey);
-      if (saved) setPlan(JSON.parse(saved));
+      if (saved) setPlan(mergeSavedLeftCases(JSON.parse(saved)));
     } catch { /* The demo can run without browser storage. */ }
     setReady(true);
   }, []);
