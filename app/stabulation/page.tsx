@@ -17,7 +17,7 @@ type Zone = {
   parent: string;
 };
 
-type Building = { id: string; name: string; zones: Zone[] };
+type Building = { id: string; name: string; zones: Zone[]; kind?: "prairie" | "batiment" };
 type Animal = { id: string; kind: "Vache" | "Taureau" | "Veau" | "Génisse"; due?: string; confirmedEmpty?: boolean; finishing?: boolean; place?: string; mother?: string; age?: string };
 type Plan = { buildings: Building[]; animals: Animal[] };
 
@@ -107,7 +107,7 @@ function expandDemoHerd(saved: Plan): Plan {
   add({ id: "2003", kind: "Taureau" });
   // Dedicated fictitious finishing cows; never infer finishing from unknown gestation.
   for (let i = 0; i < 6; i++) add({ id: String(7200 + i), kind: "Vache", finishing: true });
-  return { ...saved, animals: animals.map(item => ["1150", "1151", "1152", "4212"].includes(item.id) && !item.due && !item.finishing && item.confirmedEmpty === undefined ? { ...item, confirmedEmpty: true } : item) };
+  return { ...saved, buildings: saved.buildings.some(site => site.id === pasture) || !animals.some(item => item.place === pasture) ? saved.buildings : [...saved.buildings, { id: pasture, name: "Au pré", kind: "prairie", zones: [] }], animals: animals.map(item => ["1150", "1151", "1152", "4212"].includes(item.id) && !item.due && !item.finishing && item.confirmedEmpty === undefined ? { ...item, confirmedEmpty: true } : item) };
 }
 
 function mergeSavedLeftCases(saved: Plan): Plan {
@@ -131,7 +131,7 @@ function mergeSavedLeftCases(saved: Plan): Plan {
 
 function location(animal: Animal, plan: Plan) {
   const place = animal.mother ? plan.animals.find(item => item.id === animal.mother)?.place : animal.place;
-  if (place === pasture) return place;
+  if (plan.buildings.some(site => site.kind === "prairie" && site.id === place)) return place;
   const building = plan.buildings.find(item => item.zones.some(box => box.id === place && box.kind === "case"));
   return animal.mother ? building?.zones.find(box => box.kind === "veaux" && box.parent === place)?.id ?? place : place;
 }
@@ -142,6 +142,7 @@ export default function Stabulation() {
   const [buildingId, setBuildingId] = useState("nord");
   const [buildingAction, setBuildingAction] = useState<"add" | "rename" | "delete" | null>(null);
   const [buildingDraft, setBuildingDraft] = useState("");
+  const [buildingKind, setBuildingKind] = useState<"batiment" | "prairie">("batiment");
   const [editing, setEditing] = useState(false);
   const gridRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ id: string; pointer: number; x: number; y: number; column: number; row: number; stepX: number; stepY: number; resize: boolean; width: number; height: number } | null>(null);
@@ -158,7 +159,6 @@ export default function Stabulation() {
   const [listMode, setListMode] = useState<"terme" | "suitees" | "nonSuitees">("terme");
   const [group, setGroup] = useState<string[]>([]);
   const [selected, setSelected] = useState("");
-  const [destination, setDestination] = useState("");
   const [notice, setNotice] = useState("");
   const [newNumber, setNewNumber] = useState("");
   const [newKind, setNewKind] = useState<Animal["kind"] | "Engraissement">("Vache");
@@ -183,7 +183,7 @@ export default function Stabulation() {
   const gridRows = Math.max(10, ...building.zones.map(box => box.row + box.height - 1)) + (editing ? 4 : 0);
   const gridColumns = Math.max(7, ...building.zones.map(box => box.column + box.width - 1)) + (editing ? 3 : 0);
   const unplaced = plan.animals.filter(animal => !location(animal, plan));
-  const available = plan.animals.filter(animal => !zones.some(box => box.id === location(animal, plan) && box.kind !== "couloir"));
+  const available = unplaced;
   const reserve = "reserve";
   const animal = plan.animals.find(item => item.id === selected);
   const count = (id: string, kind: Animal["kind"]) => plan.animals.filter(item => item.kind === kind && !item.mother && item.place === id).length;
@@ -195,23 +195,23 @@ export default function Stabulation() {
 
   function saveBuilding() {
     const name = buildingDraft.trim();
-    if (!name) { setNotice("Saisis un nom de stabulation."); return; }
+    if (!name) { setNotice("Saisis un nom de lieu."); return; }
     if (buildingAction === "add") {
-      const site: Building = { id: crypto.randomUUID(), name, zones: [] };
+      const site: Building = { id: crypto.randomUUID(), name, kind: buildingKind, zones: [] };
       setPlan(current => ({ ...current, buildings: [...current.buildings, site] }));
       setBuildingId(site.id);
       setCapacityEdit(null);
-      setEditing(true);
+      setEditing(buildingKind === "batiment");
     } else if (buildingAction === "rename") {
       setPlan(current => ({ ...current, buildings: current.buildings.map(site => site.id === building.id ? { ...site, name } : site) }));
     }
     setBuildingAction(null);
-    setNotice("Stabulation enregistrée.");
+    setNotice("Lieu enregistré.");
   }
 
   function deleteBuilding() {
-    if (plan.buildings.length <= 1) { setNotice("Conserve au moins une stabulation. Tu peux ajouter la nouvelle avant de supprimer celle-ci."); return; }
-    const ids = new Set(building.zones.map(box => box.id));
+    if (plan.buildings.length <= 1) { setNotice("Conserve au moins un lieu. Tu peux ajouter la nouvelle avant de supprimer celle-ci."); return; }
+    const ids = new Set([building.id, ...building.zones.map(box => box.id)]);
     const remaining = plan.buildings.filter(site => site.id !== building.id);
     setPlan(current => ({ ...current, buildings: remaining,
       animals: current.animals.map(item => item.place && ids.has(item.place) ? { ...item, place: undefined } : item)
@@ -219,12 +219,12 @@ export default function Stabulation() {
     setBuildingId(remaining[0].id);
     setCapacityEdit(null);
     setSelected("");
-    setDestination("");
+    
     setGroup([]);
     setOnlyUnplaced(true);
     setEditing(false);
     setBuildingAction(null);
-    setNotice("Stabulation supprimée. Ses animaux ont été remis dans la liste à placer.");
+    setNotice("Lieu supprimé. Ses animaux ont été remis dans la liste à placer.");
   }
 
   function canPlace(box: Zone, column: number, row: number, width = box.width, height = box.height) {
@@ -311,7 +311,7 @@ export default function Stabulation() {
     const ids = new Set([box.id, ...building.zones.filter(item => item.kind === "veaux" && item.parent === box.id).map(item => item.id)]);
     setPlan(current => ({ ...current, buildings: current.buildings.map(site => site.id === building.id ? { ...site, zones: site.zones.filter(item => !ids.has(item.id)) } : site),
       animals: current.animals.map(item => item.place && ids.has(item.place) ? { ...item, place: undefined } : item) }));
-    setZoneDelete(null); setZoneMenu(null); setZoneEdit(null); setCapacityEdit(null); setSelected(""); setGroup([]); setDestination("");
+    setZoneDelete(null); setZoneMenu(null); setZoneEdit(null); setCapacityEdit(null); setSelected(""); setGroup([]); 
     setNotice(box.kind === "veaux" ? "Coin à veaux supprimé. Les veaux restent avec leur mère." : "Zone supprimée. Les animaux concernés restent dans le troupeau et reviennent dans la liste à placer.");
   }
 
@@ -399,7 +399,7 @@ export default function Stabulation() {
 
   function choose(animalId: string) {
     setSelected(animalId);
-    setDestination("");
+    
     setNotice("");
   }
 
@@ -407,7 +407,7 @@ export default function Stabulation() {
     const moving = plan.animals.find(item => item.id === animalId);
     if (!moving || moving.mother) return;
     const box = zones.find(item => item.id === target && item.kind === "case");
-    if (target !== pasture && target !== reserve && !box) return;
+    if (target !== reserve && !box && !plan.buildings.some(site => site.kind === "prairie" && site.id === target)) return;
     const movers = plan.animals.filter(item => (group.includes(animalId) ? group.includes(item.id) : item.id === animalId) && !item.mother && item.place !== (target === reserve ? undefined : target));
     if (!movers.length) return;
     if (box && (movers.filter(item => item.kind === "Taureau").length > (box.bull ? 1 - count(box.id, "Taureau") : 0))) { setNotice("Pas assez de places taureau."); return; }
@@ -420,7 +420,7 @@ export default function Stabulation() {
     ) }));
     setSelected("");
     setGroup([]);
-    setDestination("");
+    
     setNotice(target === reserve ? "Animal remis dans la liste à placer." : box ? "Animal déplacé dans la case sélectionnée." : "Animal placé au pré.");
   }
 
@@ -444,45 +444,46 @@ export default function Stabulation() {
 
   function positionLabel(item: Animal) {
     const id = location(item, plan);
-    const site = plan.buildings.find(site => site.zones.some(box => box.id === id));
-    return id === pasture ? "Au pré" : site ? site.name + " · " + (site.zones.find(box => box.id === id)?.kind === "veaux" ? "Coin à veaux" : "Case " + (site.zones.filter(box => box.kind === "case").findIndex(box => box.id === id) + 1)) : "À placer";
+    const site = plan.buildings.find(site => site.id === id || site.zones.some(box => box.id === id));
+    return site ? site.name : "À placer";
   }
 
   return (
     <main className="mx-auto max-w-none space-y-2 px-3 py-2 text-slate-900">
       <Link href="/" className="text-sm underline">Retour à CESAM</Link>
       <header className="space-y-2">
-        <h1 className="text-xl font-semibold">Mes bâtiments</h1>
+        <h1 className="text-xl font-semibold">Mes lieux de vie</h1>
         <p className="text-sm">Essai Labo · animaux fictifs · plan enregistré sur cet appareil</p>
         <p className="text-lg font-medium" aria-live="polite">
           {unplaced.length ? (plan.animals.length - unplaced.length) + " animaux localisés sur " + plan.animals.length : "Tous les animaux sont localisés"}
         </p>
         <button type="button" className={button} aria-pressed={onlyUnplaced} onClick={() => setOnlyUnplaced(!onlyUnplaced)}>
-          {onlyUnplaced ? "Voir tous les animaux" : "Voir les " + available.length + " hors case"}
+          {onlyUnplaced ? "Voir tous les animaux" : "Voir les " + available.length + " à placer"}
         </button>
       </header>
 
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">Stabulations</h2>
+        <h2 className="text-sm font-semibold">Lieux de vie</h2>
         <details className="relative z-30">
-          <summary className="cursor-pointer list-none rounded-lg border border-slate-300 bg-white px-3 py-1 text-sm font-medium hover:bg-slate-100" aria-label="Gérer les stabulations">⋯ Gérer</summary>
+          <summary className="cursor-pointer list-none rounded-lg border border-slate-300 bg-white px-3 py-1 text-sm font-medium hover:bg-slate-100" aria-label="Gérer les lieux de vie">⋯ Gérer</summary>
           <div className="absolute right-0 mt-1 w-56 rounded-lg border border-slate-300 bg-white p-1 shadow-lg">
-            <button type="button" className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-slate-100" onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); setBuildingDraft(""); setBuildingAction("add"); }}>＋ Ajouter une stabulation</button>
+            <button type="button" className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-slate-100" onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); setBuildingDraft(""); setBuildingKind("batiment"); setBuildingAction("add"); }}>＋ Ajouter un lieu</button>
             <button type="button" className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-slate-100" onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); setBuildingDraft(building.name); setBuildingAction("rename"); }}>✎ Renommer la sélection</button>
             <button type="button" disabled={plan.buildings.length <= 1} className="block w-full rounded px-3 py-2 text-left text-sm text-red-700 hover:bg-red-50 disabled:opacity-40" onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); setBuildingAction("delete"); }}>Supprimer la sélection</button>
           </div>
         </details>
       </div>
       {(buildingAction === "add" || buildingAction === "rename") && <form className="flex flex-wrap items-end gap-2 rounded-lg border border-emerald-500 bg-emerald-50 p-2" onSubmit={event => { event.preventDefault(); saveBuilding(); }}>
-        <label className="min-w-[220px] flex-1 text-sm font-medium">{buildingAction === "add" ? "Nom de la nouvelle stabulation" : "Renommer " + building.name}
+        <label className="min-w-[220px] flex-1 text-sm font-medium">{buildingAction === "add" ? "Nom du nouveau lieu" : "Renommer " + building.name}
           <input autoFocus className={input} value={buildingDraft} required onChange={event => setBuildingDraft(event.target.value)} />
         </label>
+        {buildingAction === "add" && <label className="text-sm font-medium">Type de lieu<select className={input} value={buildingKind} onChange={event => setBuildingKind(event.target.value as typeof buildingKind)}><option value="batiment">Bâtiment</option><option value="prairie">Prairie</option></select></label>}
         <button type="submit" className={button} disabled={!buildingDraft.trim()}>Enregistrer</button>
         <button type="button" className={button} onClick={() => setBuildingAction(null)}>Annuler</button>
       </form>}
       {buildingAction === "delete" && <section className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm" role="alert">
         <p className="font-semibold">Supprimer « {building.name} » ?</p>
-        <p>Le plan et les box seront supprimés. Les {plan.animals.filter(item => building.zones.some(box => box.id === location(item, plan))).length} animaux présents seront remis dans la liste à placer, sans être supprimés.</p>
+        <p>Le lieu sera supprimé. Les {plan.animals.filter(item => location(item, plan) === building.id || building.zones.some(box => box.id === location(item, plan))).length} animaux présents seront remis dans la liste à placer, sans être supprimés.</p>
         <div className="mt-2 flex gap-2"><button type="button" className={button + " text-red-700"} onClick={deleteBuilding}>Confirmer la suppression</button><button type="button" className={button} onClick={() => setBuildingAction(null)}>Annuler</button></div>
       </section>}
       <div className="grid gap-3 sm:grid-cols-2">
@@ -492,16 +493,22 @@ export default function Stabulation() {
           return (
             <button type="button" key={site.id} aria-pressed={site.id === building.id}
               className={button + " text-left " + (site.id === building.id ? "bg-emerald-100" : "bg-white")}
-              onClick={() => { setCapacityEdit(null); setBuildingAction(null); setZoneMenu(null); setZoneEdit(null); setZoneDelete(null); setBuildingId(site.id); }}>
+              onClick={() => { setCapacityEdit(null); setBuildingAction(null); setZoneMenu(null); setZoneEdit(null); setZoneDelete(null); setEditing(false); setBuildingId(site.id); }} onDragOver={event => { if (!editing && site.kind === "prairie") event.preventDefault(); }} onDrop={event => { if (!editing && site.kind === "prairie") { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), site.id); } }}>
               <strong className="block text-base">{site.name}</strong>
-              {cases.reduce((sum, box) => sum + free(box), 0)} places libres · {cases.filter(box => box.bull && !count(box.id, "Taureau") && free(box) > 0).length} places taureau libres · {calves} veaux à la mère
+              {site.kind === "prairie" ? "Prairie · " + plan.animals.filter(item => location(item, plan) === site.id).length + " animaux" : cases.reduce((sum, box) => sum + free(box), 0) + " places libres · " + calves + " veaux à la mère"}
             </button>
           );
         })}
       </div>
 
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
-      <section className="min-w-0 space-y-2" aria-label="Plan">
+      <section className="min-w-0 space-y-2" aria-label="Lieu sélectionné">
+      {building.kind === "prairie" ? <div className="min-h-[240px] rounded-xl border border-emerald-300 bg-emerald-50 p-4" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), building.id); }}>
+        <h2 className="text-lg font-bold">{building.name} · {plan.animals.filter(item => location(item, plan) === building.id).length} animaux</h2><p className="mb-3 text-sm text-slate-600">Glisse les animaux ici.</p>
+        <div className="flex flex-wrap gap-2">{plan.animals.filter(item => location(item, plan) === building.id && !item.mother).map(item => <div key={item.id} className="rounded border border-emerald-200 bg-white p-1"><button type="button" draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} onClick={event => event.ctrlKey ? setGroup(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current,item.id]) : choose(item.id)} title={animalDetails(item)} className={"rounded px-2 py-1 text-xs font-bold ring-1 " + categoryInfo[animalCategory(item)].color}>{item.id}</button>{plan.animals.filter(calf => calf.mother === item.id).map(calf => <div key={calf.id} className="mt-1 text-xs text-slate-700">↳ {calf.id}</div>)}</div>)}</div>
+        {animal && <button type="button" className={button + " mt-3"} onClick={() => move(animal.id, building.id)}>Placer {animal.id} ici</button>}
+      </div> : <>
+
         <div className="flex flex-wrap gap-2">
           {editing && <>
             <button type="button" className={button} onClick={() => addZone("case")}>Ajouter une case</button>
@@ -540,6 +547,7 @@ export default function Stabulation() {
                   gridColumn: box.column + " / span " + box.width,
                   gridRow: box.row + " / span " + box.height,
                 }}
+                onClick={event => { if (!editing && animal && box.kind === "case" && !(event.target as HTMLElement).closest("button")) move(animal.id, box.id); }}
                 onPointerDown={event => startZoneDrag(event, box)}
                 onPointerMove={event => { const next = dragPosition(event, box); if (next) setPreview(next); }}
                 onPointerUp={event => finishZoneDrag(event, box)}
@@ -663,6 +671,7 @@ export default function Stabulation() {
             </fieldset>
           ))}
         </div></div>}
+      </>}
       </section>
       <aside className="min-w-0 space-y-2 rounded-xl border border-slate-300 bg-white p-2 lg:max-h-[calc(100dvh-180px)] lg:overflow-y-auto" onDragOver={event => { if (!editing) event.preventDefault(); }} onDrop={event => { if (!editing) { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), reserve); } }}>
       <div className="rounded-lg border-2 border-dashed border-emerald-500 bg-emerald-50 p-2 text-center text-sm font-medium">↩ Glisser ici pour remettre dans la liste</div>
@@ -681,26 +690,7 @@ export default function Stabulation() {
           <button type="button" className={button} onClick={() => setCapacityEdit(null)}>Annuler</button>
         </form>;
       })()}
-      {animal && <section className="space-y-2 rounded-xl border border-emerald-500 bg-white p-3" aria-label="Déplacer un animal">
-        <h2 className="font-semibold">Déplacer {animal.kind.toLowerCase()} {animal.id}</h2>
-        {plan.animals.some(item => item.mother === animal.id) && <p>Son veau suit le déplacement.</p>}
-        <label className="block">Destination
-          <select className={input} value={destination} onChange={event => setDestination(event.target.value)}>
-            <option value="">Choisir une destination</option>
-            <option value={reserve} disabled={!animal.place}>Remettre dans la liste à placer</option>
-            <option value={pasture} disabled={animal.place === pasture}>Au pré</option>
-            {plan.buildings.map(site => <optgroup label={site.name} key={site.id}>
-              {site.zones.filter(box => box.kind === "case").map(box =>
-                <option key={box.id} value={box.id} disabled={animal.place === box.id || (animal.kind === "Taureau" ? !box.bull || count(box.id, "Taureau") > 0 || free(box) === 0 : free(box) === 0)}>
-                  {box.name || "Case " + (site.zones.filter(item => item.kind === "case").indexOf(box) + 1)} · {animal.kind === "Taureau" ? Number(box.bull && !count(box.id, "Taureau") && free(box) > 0) + " place taureau libre" : free(box) + " places libres"}
-                </option>,
-              )}
-            </optgroup>)}
-          </select>
-        </label>
-        <button type="button" className={button} disabled={!destination} onClick={() => move(animal.id, destination)}>Valider le déplacement</button>{" "}
-        <button type="button" className={button} onClick={() => choose("")}>Annuler</button>
-      </section>}
+      {animal && <div className="flex flex-wrap items-center gap-2 rounded border border-slate-200 p-2 text-xs"><strong>{animal.id}</strong>{animal.place && <button type="button" className={button} onClick={() => move(animal.id, reserve)}>Remettre à placer</button>}<button type="button" className={button} onClick={() => choose("")}>Désélectionner</button></div>}
 
       <details className="space-y-2"><summary className="cursor-pointer font-semibold">Ajouter un animal fictif</summary>
         <div className="grid gap-2">
