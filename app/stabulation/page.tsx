@@ -556,10 +556,10 @@ export default function Stabulation() {
                 onDragOver={event => { if (!editing && box.kind === "case") event.preventDefault(); }}
                 onDrop={event => { if (!editing && box.kind === "case") { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), box.id); } }}
               >
-                {editing && <button type="button" className="absolute right-0.5 top-0.5 z-40 rounded border border-slate-400 bg-white px-1 text-xs font-bold" aria-label="Gérer cette zone" title="Gérer cette zone" aria-expanded={zoneMenu === box.id} onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); const width = Math.min(240, window.innerWidth - 16); const height = 230; setZoneMenuPosition({ left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)), top: rect.bottom + height + 8 <= window.innerHeight ? rect.bottom + 4 : Math.max(8, rect.top - height) }); setZoneMenu(zoneMenu === box.id ? null : box.id); setZoneDelete(null); setZoneEdit(null); }}>⋯</button>}
+                {editing && <button type="button" className="absolute left-0.5 top-0.5 z-40 flex h-5 w-6 items-center justify-center rounded border border-slate-400 bg-white text-xs font-bold" aria-label="Gérer cette zone" title="Gérer cette zone" aria-expanded={zoneMenu === box.id} onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); const width = Math.min(240, window.innerWidth - 16); const height = 230; setZoneMenuPosition({ left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)), top: rect.bottom + height + 8 <= window.innerHeight ? rect.bottom + 4 : Math.max(8, rect.top - height) }); setZoneMenu(zoneMenu === box.id ? null : box.id); setZoneDelete(null); setZoneEdit(null); }}>⋯</button>}
                 {box.kind === "couloir" && <h3 className="flex h-full items-center justify-center text-xs font-black uppercase tracking-wide" style={{ writingMode: "vertical-rl" }}>Couloir central</h3>}
                 {box.kind === "case" && <>
-                  <div className={"relative z-10 rounded bg-white/70 px-1 text-[10px] font-bold leading-tight " + (editing ? "pointer-events-none pr-6" : "")}>
+                  <div className={"relative z-10 rounded bg-white/70 px-1 text-[10px] font-bold leading-tight " + (editing ? "pointer-events-none pl-7 pr-6" : "")}>
                     <div className="flex items-center justify-between gap-1">
                     <span>{occupiedTotal(box)} / {totalCapacity(box)} {box.bull && <span title="Peut accueillir un taureau" aria-label="Peut accueillir un taureau">♉</span>}</span>
                     <button type="button" className={(editing ? "hidden " : "flex ") + "h-5 w-5 shrink-0 items-center justify-center rounded border border-emerald-700/30 bg-white hover:bg-emerald-100"} title="Modifier la capacité" aria-label="Modifier la capacité de cette case" onClick={() => { setCapacityDraft(String(box.capacity)); setBullDraft(box.bull); setCapacityEdit(box.id); setNotice(""); }}>
@@ -569,7 +569,7 @@ export default function Stabulation() {
                     <span className="block font-medium">{free(box)} places libres</span>
                   </div>
                 </>}
-                {box.kind === "veaux" && (editing || !plan.animals.some(item => location(item, plan) === box.id)) && <p className="rounded bg-white/65 px-1 text-[10px] font-medium leading-tight">Coin à veaux</p>}
+                {box.kind === "veaux" && (editing || !plan.animals.some(item => location(item, plan) === box.id)) && <p className={"rounded bg-white/65 px-1 text-[10px] font-medium leading-tight " + (editing ? "pointer-events-none pl-7 pr-7" : "")}>Coin à veaux</p>}
                 {!editing && box.kind !== "couloir" && <div className={"relative z-10 grid grid-cols-[repeat(auto-fit,minmax(36px,1fr))] content-start gap-1 " + (box.kind === "veaux" ? "mt-0" : "mt-1")}>
                   {plan.animals.filter(item => location(item, plan) === box.id).map(item =>
                     <button type="button" key={item.id}
@@ -583,7 +583,7 @@ export default function Stabulation() {
                     </button>,
                   )}
                 </div>}
-                {editing && <div data-resize title="Tirer pour modifier la largeur et la longueur" aria-hidden="true" className="absolute bottom-0 right-0 z-30 flex h-6 w-6 cursor-nwse-resize touch-none items-end justify-end rounded-tl border border-slate-500 bg-white/90 p-1 text-slate-700"><svg className="pointer-events-none" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 13L13 3M8 13L13 8M12 13L13 12"/></svg></div>}
+                {editing && <div data-resize title="Tirer pour modifier la largeur et la longueur" aria-hidden="true" className="absolute bottom-0 right-0 z-50 flex h-5 w-6 cursor-nwse-resize touch-none items-end justify-end rounded-tl border border-slate-500 bg-white/90 p-1 text-slate-700"><svg className="pointer-events-none" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 13L13 3M8 13L13 8M12 13L13 12"/></svg></div>}
               </article>
             ))}
             {editing && preview?.layout?.filter(zone => zone.id !== preview.id).map(zone => {
