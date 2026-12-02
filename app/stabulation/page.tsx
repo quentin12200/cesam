@@ -17,27 +17,34 @@ type Zone = {
 };
 
 type Building = { id: string; name: string; zones: Zone[] };
-type Animal = { id: string; kind: "Vache" | "Taureau" | "Veau" | "Génisse"; due?: string; finishing?: boolean; place?: string; mother?: string; age?: string };
+type Animal = { id: string; kind: "Vache" | "Taureau" | "Veau" | "Génisse"; due?: string; confirmedEmpty?: boolean; finishing?: boolean; place?: string; mother?: string; age?: string };
 type Plan = { buildings: Building[]; animals: Animal[] };
 
-type AnimalCategory = "gestantes" | "suitees" | "engraissement" | "reproduction" | "genisses" | "nonSevres" | "sevres" | "taureaux";
+type AnimalCategory = "depassees" | "imminentes" | "gestantes" | "confirmation" | "vides" | "engraissement" | "nonSevres" | "sevres" | "taureaux";
 const categoryInfo: Record<AnimalCategory, {label: string; color: string}> = {
-  gestantes: {label: "Femelles gestantes", color: "bg-emerald-200 text-emerald-950 ring-emerald-500"},
-  suitees: {label: "Vaches suitées · terme inconnu", color: "bg-sky-200 text-sky-950 ring-sky-500"},
-  engraissement: {label: "Vaches à l’engraissement", color: "bg-orange-200 text-orange-950 ring-orange-500"},
-  reproduction: {label: "Autres vaches · terme inconnu", color: "bg-slate-200 text-slate-900 ring-slate-500"},
-  genisses: {label: "Génisses · terme inconnu", color: "bg-violet-200 text-violet-950 ring-violet-500"},
-  nonSevres: {label: "Veaux non sevrés", color: "bg-yellow-300 text-yellow-950 ring-yellow-600"},
-  sevres: {label: "Veaux sevrés", color: "bg-pink-200 text-pink-950 ring-pink-500"},
-  taureaux: {label: "Taureaux", color: "bg-indigo-700 text-white ring-indigo-900"},
+  depassees: {label: "Termes dépassés", color: "bg-red-200 text-red-950 ring-red-500"},
+  imminentes: {label: "Vêlages imminents (0–7 j)", color: "bg-orange-200 text-orange-950 ring-orange-500"},
+  gestantes: {label: "Femelles gestantes", color: "bg-emerald-100 text-emerald-950 ring-emerald-400"},
+  confirmation: {label: "Gestation à confirmer", color: "bg-sky-100 text-sky-950 ring-sky-300"},
+  vides: {label: "Femelles confirmées vides", color: "bg-slate-200 text-slate-900 ring-slate-400"},
+  engraissement: {label: "Vaches à l’engraissement", color: "bg-stone-200 text-stone-900 ring-stone-400"},
+  nonSevres: {label: "Veaux non sevrés", color: "bg-amber-50 text-stone-900 ring-amber-200"},
+  sevres: {label: "Veaux sevrés", color: "bg-pink-100 text-pink-950 ring-pink-300"},
+  taureaux: {label: "Taureaux", color: "bg-indigo-100 text-indigo-950 ring-indigo-400"},
 };
-function animalCategory(item: Animal, animals: Animal[]): AnimalCategory {
+function daysUntilDue(due: string) {
+  const now = new Date();
+  return Math.round((Date.parse(due) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+}
+function animalCategory(item: Animal): AnimalCategory {
   if (item.kind === "Taureau") return "taureaux";
   if (item.kind === "Veau") return item.mother ? "nonSevres" : "sevres";
   if (item.kind === "Vache" && item.finishing) return "engraissement";
-  if (item.due) return "gestantes";
-  if (item.kind === "Génisse") return "genisses";
-  return animals.some(calf => calf.mother === item.id) ? "suitees" : "reproduction";
+  if (item.due && Number.isFinite(Date.parse(item.due))) {
+    const days = daysUntilDue(item.due);
+    return days < 0 ? "depassees" : days <= 7 ? "imminentes" : "gestantes";
+  }
+  return item.confirmedEmpty ? "vides" : "confirmation";
 }
 const pasture = "pre";
 const storageKey = "cesam-stabulation-demo-v2";
@@ -99,7 +106,7 @@ function expandDemoHerd(saved: Plan): Plan {
   add({ id: "2003", kind: "Taureau" });
   // Dedicated fictitious finishing cows; never infer finishing from unknown gestation.
   for (let i = 0; i < 6; i++) add({ id: String(7200 + i), kind: "Vache", finishing: true });
-  return { ...saved, animals };
+  return { ...saved, animals: animals.map(item => ["1150", "1151", "1152", "4212"].includes(item.id) && !item.due && !item.finishing && item.confirmedEmpty === undefined ? { ...item, confirmedEmpty: true } : item) };
 }
 
 function mergeSavedLeftCases(saved: Plan): Plan {
@@ -416,7 +423,7 @@ export default function Stabulation() {
   }
 
   function animalDetails(item: Animal) {
-    const lines = [item.kind + " " + item.id, categoryInfo[animalCategory(item, plan.animals)].label];
+    const lines = [item.kind + " " + item.id, categoryInfo[animalCategory(item)].label];
     if (item.kind === "Vache" || item.kind === "Génisse") {
       if (item.finishing) lines.push("Destination : engraissement");
       else if (item.due) {
@@ -425,7 +432,7 @@ export default function Stabulation() {
         const days = Math.round((Date.parse(item.due) - today) / 86400000);
         lines.push("Terme prévu : " + item.due.split("-").reverse().join("/"));
         lines.push(days < 0 ? "Terme dépassé de " + (-days) + " j" : days === 0 ? "Terme aujourd’hui" : "Vêlage prévu dans " + days + " j");
-      } else lines.push("Stade de gestation non renseigné");
+      } else lines.push(item.confirmedEmpty ? "Diagnostic : non gestante" : "Diagnostic de gestation à confirmer");
       const calves = plan.animals.filter(calf => calf.mother === item.id);
       lines.push(...(calves.length ? calves.map(calf => "Veau non sevré : " + calf.id + (calf.age ? " · " + calf.age : "")) : ["Aucun veau non sevré associé"]));
     }
@@ -566,7 +573,7 @@ export default function Stabulation() {
                 {!editing && box.kind !== "couloir" && <div className={"relative z-10 grid grid-cols-[repeat(auto-fit,minmax(36px,1fr))] content-start gap-1 " + (box.kind === "veaux" ? "mt-0" : "mt-1")}>
                   {plan.animals.filter(item => location(item, plan) === box.id).map(item =>
                     <button type="button" key={item.id}
-                      className={"min-h-5 rounded px-1 text-xs font-black shadow-sm ring-1 " + categoryInfo[animalCategory(item, plan.animals)].color}
+                      className={"min-h-5 rounded px-1 text-xs font-black shadow-sm ring-1 " + categoryInfo[animalCategory(item)].color}
                       draggable
                       aria-label={item.kind + " " + item.id}
                       title={animalDetails(item)}
@@ -730,18 +737,18 @@ export default function Stabulation() {
         <button type="button" className={button} onClick={() => setGroup([])}>Effacer la sélection</button>
         {(() => {
           const base = (onlyUnplaced ? available : plan.animals).filter(item => item.id.includes(query.trim()) || plan.animals.some(calf => calf.mother === item.id && calf.id.includes(query.trim())));
-          const order: AnimalCategory[] = ["gestantes", "suitees", "engraissement", "reproduction", "genisses", "sevres", "taureaux"];
-          const categories = order.map(key => ({ key, ...categoryInfo[key], items: base.filter(item => animalCategory(item, plan.animals) === key).sort((a,b) => key === "gestantes" ? (a.due || "").localeCompare(b.due || "") || a.id.localeCompare(b.id) : a.id.localeCompare(b.id)) }));
-          return categories.map(category => <details key={category.key} open={category.key === "gestantes" || category.key === "engraissement"} className="rounded border border-slate-200">
+          const order: AnimalCategory[] = ["depassees", "imminentes", "gestantes", "confirmation", "vides", "engraissement", "sevres", "taureaux"];
+          const categories = order.map(key => ({ key, ...categoryInfo[key], items: base.filter(item => animalCategory(item) === key).sort((a,b) => ["depassees", "imminentes", "gestantes"].includes(key) ? (a.due || "").localeCompare(b.due || "") || a.id.localeCompare(b.id) : a.id.localeCompare(b.id)) }));
+          return categories.filter(category => category.items.length > 0).map(category => <details key={category.key} open={["depassees", "imminentes", "gestantes"].includes(category.key)} className="rounded border border-slate-200">
             <summary className={"cursor-pointer rounded p-2 text-sm font-semibold " + category.color}>{category.label} ({category.items.length})</summary>
             {category.items.map(item => <div key={item.id} draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} className="cursor-grab border-t p-2 text-xs">
               <div className="flex items-center gap-2">
                 <input type="checkbox" aria-label={"Sélectionner " + item.id} checked={group.includes(item.id)} onChange={() => setGroup(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current,item.id])}/>
-                <button type="button" className={"rounded px-1.5 py-0.5 font-bold ring-1 " + categoryInfo[animalCategory(item, plan.animals)].color} title={animalDetails(item)} onClick={() => choose(item.id)}>{item.id}</button>
-                <span>{item.kind}</span>
+                <button type="button" className={"rounded px-1.5 py-0.5 font-bold ring-1 " + categoryInfo[animalCategory(item)].color} title={animalDetails(item)} onClick={() => choose(item.id)}>{item.id}</button>
+                <span>{item.kind}{plan.animals.some(calf => calf.mother === item.id) ? " · suitée" : ""}</span>
               </div>
               <div className="pl-5 text-slate-600">{positionLabel(item)} {item.age}</div>
-              {item.due && <div className="pl-5 font-medium text-amber-800">Terme prévu : {item.due.split("-").reverse().join("/")}</div>}
+              {item.due && <div className="pl-5 font-medium text-slate-700">Terme prévu : {item.due.split("-").reverse().join("/")}</div>}
               {plan.animals.filter(calf => calf.mother === item.id).map(calf => <div key={calf.id} className={"ml-5 mt-1 rounded p-1 " + categoryInfo.nonSevres.color} title={animalDetails(calf)}>↳ {calf.id} · Non sevré · {calf.age}</div>)}
             </div>)}
           </details>);
