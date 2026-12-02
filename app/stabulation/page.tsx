@@ -91,6 +91,9 @@ export default function Stabulation() {
   const [buildingAction, setBuildingAction] = useState<"add" | "rename" | "delete" | null>(null);
   const [buildingDraft, setBuildingDraft] = useState("");
   const [editing, setEditing] = useState(false);
+  const [zoneMenu, setZoneMenu] = useState<string | null>(null);
+  const [zoneDelete, setZoneDelete] = useState<string | null>(null);
+  const [zoneEdit, setZoneEdit] = useState<string | null>(null);
   const [capacityEdit, setCapacityEdit] = useState<string | null>(null);
   const [capacityDraft, setCapacityDraft] = useState("");
   const [viewInVolume, setViewInVolume] = useState(false);
@@ -166,6 +169,25 @@ export default function Stabulation() {
     setPlan(current => ({ ...current, buildings: current.buildings.map(item =>
       item.id === building.id ? { ...item, zones: item.zones.map(box => box.id === id ? { ...box, ...changes } : box) } : item,
     ) }));
+  }
+
+  function deleteZone(box: Zone) {
+    const ids = new Set([box.id, ...building.zones.filter(item => item.kind === "veaux" && item.parent === box.id).map(item => item.id)]);
+    setPlan(current => ({ ...current, buildings: current.buildings.map(site => site.id === building.id ? { ...site, zones: site.zones.filter(item => !ids.has(item.id)) } : site),
+      animals: current.animals.map(item => item.place && ids.has(item.place) ? { ...item, place: undefined } : item) }));
+    setZoneDelete(null); setZoneMenu(null); setZoneEdit(null); setCapacityEdit(null); setSelected(""); setGroup([]); setDestination("");
+    setNotice(box.kind === "veaux" ? "Coin à veaux supprimé. Les veaux restent avec leur mère." : "Zone supprimée. Les animaux concernés restent dans le troupeau et reviennent dans la liste à placer.");
+  }
+
+  function splitCase(box: Zone) {
+    if (box.kind !== "case" || box.height < 2) return;
+    const firstHeight = Math.ceil(box.height / 2);
+    const occupied = count(box.id, "Vache") + count(box.id, "Génisse") + count(box.id, "Veau");
+    const firstCapacity = Math.max(occupied, Math.ceil(box.capacity * firstHeight / box.height));
+    const second: Zone = { ...box, id: crypto.randomUUID(), row: box.row + firstHeight, height: box.height - firstHeight, capacity: box.capacity - firstCapacity, bull: false };
+    setPlan(current => ({ ...current, buildings: current.buildings.map(site => site.id === building.id ? { ...site, zones: site.zones.flatMap(item => item.id === box.id ? [{ ...item, height: firstHeight, capacity: firstCapacity }, second] : [item]) } : site) }));
+    setZoneMenu(null); setZoneEdit(null);
+    setNotice("Case séparée. Les animaux et coins à veaux restent associés à la première case ; ajuste les capacités si nécessaire.");
   }
 
   function saveCapacity(box: Zone) {
@@ -332,7 +354,7 @@ export default function Stabulation() {
           return (
             <button type="button" key={site.id} aria-pressed={site.id === building.id}
               className={button + " text-left " + (site.id === building.id ? "bg-emerald-100" : "bg-white")}
-              onClick={() => { setCapacityEdit(null); setBuildingAction(null); setBuildingId(site.id); }}>
+              onClick={() => { setCapacityEdit(null); setBuildingAction(null); setZoneMenu(null); setZoneEdit(null); setZoneDelete(null); setBuildingId(site.id); }}>
               <strong className="block text-base">{site.name}</strong>
               {cases.reduce((sum, box) => sum + free(box), 0)} places libres · {cases.filter(box => box.bull && !count(box.id, "Taureau")).length} places taureau libres · {calves} veaux à la mère
             </button>
@@ -343,7 +365,7 @@ export default function Stabulation() {
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
       <section className="min-w-0 space-y-2" aria-label="Plan">
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={button} aria-pressed={editing} onClick={() => setEditing(!editing)}>
+          <button type="button" className={button} aria-pressed={editing} onClick={() => { setEditing(!editing); setZoneMenu(null); setZoneEdit(null); setZoneDelete(null); }}>
             {editing ? "Terminer la modification" : "Modifier le plan"}
           </button>
           {editing && <>
@@ -389,13 +411,14 @@ export default function Stabulation() {
                 onDragOver={event => { if (!editing && box.kind === "case") event.preventDefault(); }}
                 onDrop={event => { if (!editing && box.kind === "case") { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), box.id); } }}
               >
+                {editing && <button type="button" className="absolute right-1 top-1 z-20 rounded border border-slate-400 bg-white px-2 py-0.5 text-sm font-bold" aria-label="Gérer cette zone" title="Gérer cette zone" onClick={() => { setZoneMenu(zoneMenu === box.id ? null : box.id); setZoneDelete(null); setZoneEdit(null); }}>⋯</button>}
                 {box.kind === "couloir" && <h3 className="flex h-full items-center justify-center text-xs font-black uppercase tracking-wide" style={{ writingMode: "vertical-rl" }}>Couloir central</h3>}
                 {box.kind === "case" && <>
                   {viewInVolume && <div aria-hidden="true" className="pointer-events-none absolute -left-1 -right-1 -top-2 h-1.5 rounded-full bg-[#416a66] shadow-[0_5px_0_#416a66,0_10px_0_#416a66]" />}
                   <div className="relative z-10 rounded bg-white/70 px-1 text-[11px] font-bold leading-tight">
                     <div className="flex items-center justify-between gap-1">
                     {count(box.id, "Vache") + count(box.id, "Génisse") + count(box.id, "Veau")} / {box.capacity}
-                    <button type="button" className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-emerald-700/30 bg-white hover:bg-emerald-100" title="Modifier la capacité" aria-label="Modifier la capacité de cette case" onClick={() => { setCapacityDraft(String(box.capacity)); setCapacityEdit(box.id); setNotice(""); }}>
+                    <button type="button" hidden={editing} className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-emerald-700/30 bg-white hover:bg-emerald-100" title="Modifier la capacité" aria-label="Modifier la capacité de cette case" onClick={() => { setCapacityDraft(String(box.capacity)); setCapacityEdit(box.id); setNotice(""); }}>
                       <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 5 4 4M4 20l4-1 13-13a2.8 2.8 0 0 0-4-4L4 15z"/></svg>
                     </button>
                     </div>
@@ -421,15 +444,40 @@ export default function Stabulation() {
             ))}
           </div>
         </div>
-        {editing && <div className="grid gap-3 sm:grid-cols-2">
-          {building.zones.map(box => (
+        {editing && zoneMenu && (() => {
+          const box = building.zones.find(item => item.id === zoneMenu);
+          if (!box) return null;
+          const next = building.zones.find(item => item.kind === "case" && item.column === box.column && item.width === box.width && item.row === box.row + box.height && !(item.bull && box.bull));
+          return <div className="rounded-lg border border-slate-300 bg-white p-3 text-sm space-y-2">
+            <p className="font-semibold">{box.kind === "veaux" ? "Coin à veaux" : box.kind === "couloir" ? "Couloir" : "Box sélectionné"}</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={button} onClick={() => { setZoneEdit(box.id); setZoneMenu(null); }}>Modifier</button>
+              {box.kind === "case" && next && <button type="button" className={button} onClick={() => { mergeCases(box.id, next.id); setZoneMenu(null); }}>Fusionner avec le box suivant</button>}
+              {box.kind === "case" && box.height >= 2 && <button type="button" className={button} onClick={() => splitCase(box)}>Séparer en deux</button>}
+              <button type="button" className={button + " text-red-700"} onClick={() => { setZoneDelete(box.id); setZoneMenu(null); }}>Supprimer</button>
+              <button type="button" className={button} onClick={() => setZoneMenu(null)}>Fermer</button>
+            </div>
+          </div>;
+        })()}
+        {editing && zoneDelete && (() => {
+          const box = building.zones.find(item => item.id === zoneDelete);
+          if (!box) return null;
+          return <div className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm space-y-2" role="alert">
+            <p className="font-semibold">{box.kind === "veaux" ? "Supprimer ce coin à veaux ?" : "Supprimer cette zone ?"}</p>
+            <p>{box.kind === "veaux" ? "Les veaux resteront associés à leur mère." : "Les animaux concernés retourneront dans la liste à placer. Les éventuels coins à veaux attenants seront aussi supprimés."}</p>
+            <button type="button" className={button + " text-red-700"} onClick={() => deleteZone(box)}>Confirmer</button>{" "}
+            <button type="button" className={button} onClick={() => setZoneDelete(null)}>Annuler</button>
+          </div>;
+        })()}
+        {editing && zoneEdit && <div className="grid gap-3 sm:grid-cols-2">
+          {building.zones.filter(box => box.id === zoneEdit).map(box => (
             <fieldset key={box.id} className="space-y-2 rounded-lg border border-slate-300 p-3">
               <legend className="px-1 font-medium">{box.kind === "case" ? "Case " + (building.zones.filter(item => item.kind === "case").indexOf(box) + 1) : box.kind === "veaux" ? "Coin à veaux" : box.name}</legend>
               
               <div className="grid grid-cols-2 gap-2">
                 {([
-                  ["column", "Colonne", 7 - box.width], ["row", "Rangée", 100],
-                  ["width", "Largeur", 7 - box.column], ["height", "Hauteur", 20],
+                  ["column", "Colonne", 8 - box.width], ["row", "Rangée", 100],
+                  ["width", "Largeur", 8 - box.column], ["height", "Hauteur", 20],
                 ] as const).map(([field, label, max]) =>
                   <label key={field}>{label} <input className={input} type="number" min={1} max={max} value={box[field]}
                     onChange={event => {
@@ -460,6 +508,7 @@ export default function Stabulation() {
                     .map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
                 </select>
               </label>}
+            <button type="button" className={button} onClick={() => setZoneEdit(null)}>Terminer</button>
             </fieldset>
           ))}
         </div>}
