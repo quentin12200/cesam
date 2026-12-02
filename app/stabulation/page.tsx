@@ -4,6 +4,41 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
+
+function CalfMascot() {
+  const [jump, setJump] = useState(false);
+  return <div className="cesam-calf-track" aria-label="Mascotte décorative">
+    <style>{`
+      .cesam-calf-track {position:relative;height:64px;overflow:hidden;pointer-events:none}
+      .cesam-calf-walk {position:absolute;bottom:3px;left:0;animation:cesam-calf-cross 65s linear infinite;pointer-events:auto;background:transparent;border:0;padding:0;cursor:pointer}
+      .cesam-calf-walk:hover,.cesam-calf-walk:focus-visible {animation-play-state:paused}
+      .cesam-calf-leg {transform-box:fill-box;transform-origin:50% 0%;animation:cesam-calf-step .42s ease-in-out infinite alternate}
+      .cesam-calf-tail {transform-origin:24px 26px;animation:cesam-calf-tail .8s ease-in-out infinite alternate}
+      @keyframes cesam-calf-cross {0%,100% {transform:translateX(-100px);visibility:hidden} 2% {visibility:visible} 22% {transform:translateX(calc(min(70vw, 650px) - 85px));visibility:visible} 26%,96% {transform:translateX(calc(min(70vw, 650px) - 85px));visibility:hidden}}
+      @keyframes cesam-calf-step {from {transform:rotate(-12deg)} to {transform:rotate(12deg)}}
+      @keyframes cesam-calf-tail {from {transform:rotate(-8deg)} to {transform:rotate(18deg)}}
+      @keyframes cesam-calf-hop {0%,100% {transform:translateY(0)} 50% {transform:translateY(-14px)}}
+      @media(prefers-reduced-motion:reduce) {.cesam-calf-track {display:none}}
+    `}</style>
+    <button type="button" className="cesam-calf-walk" aria-label="Faire bondir le petit veau" onClick={() => setJump(true)}>
+      <svg width="90" height="57" viewBox="0 0 100 64" aria-hidden="true" onAnimationEnd={() => setJump(false)} style={{animation:jump ? "cesam-calf-hop .55s ease-in-out" : undefined}}>
+        <g fill="none" stroke="#94704b" strokeWidth="3" strokeLinecap="round"><path className="cesam-calf-tail" d="M24 26 Q10 19 12 36 L9 39"/></g>
+        <g stroke="#99714d" strokeWidth="1.3" fill="#d8b58a">
+          <path className="cesam-calf-leg" d="M28 39 L27 55 Q30 59 34 55 L36 39Z"/>
+          <path className="cesam-calf-leg" style={{animationDelay:"-.42s"}} d="M59 39 L60 55 Q64 59 67 55 L67 38Z"/>
+          <path d="M23 27 Q30 17 50 20 Q65 19 73 29 L72 38 Q56 47 30 41 Q20 39 23 27Z" fill="#e9c89b"/>
+          <path className="cesam-calf-leg" style={{animationDelay:"-.21s"}} d="M36 39 L36 58 L43 58 L44 39Z" fill="#e9c89b"/>
+          <path className="cesam-calf-leg" d="M64 37 L68 58 L75 58 L73 37Z" fill="#e9c89b"/>
+          <path d="M65 30 Q63 15 76 14 Q90 12 92 28 L96 36 Q94 45 82 43 Q68 41 65 30Z" fill="#efd1aa"/>
+          <path d="M71 19 Q57 8 57 18 Q60 27 71 23 M85 18 Q97 9 98 17 Q97 25 88 24" fill="#d9a67d"/>
+          <ellipse cx="88" cy="36" rx="9" ry="6" fill="#e6b2a0"/>
+        </g>
+        <circle cx="82" cy="25" r="2.1" fill="#45382d"/><circle cx="91" cy="36" r="1.1" fill="#805b50"/>
+      </svg>
+    </button>
+  </div>;
+}
+
 type Zone = {
   id: string;
   name: string;
@@ -751,6 +786,7 @@ export default function Stabulation() {
       </section>
       </aside>
       </div>
+      <CalfMascot />
     </main>
   );
 }
