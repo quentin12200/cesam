@@ -207,28 +207,33 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
         column + width > other.column && row < other.row + other.height && row + height > other.row);
   }
 
-  // Insert/remove grid space at the resized zone's trailing edges.
-  // Shift downstream zones together; extend zones crossing the insertion line
-  // (notably the central corridor), keeping IDs, capacities and animals intact.
+  // Enlarge into free space first. Push only actual collisions, in the
+  // direction of growth; never shift a whole row or the central corridor.
   function resizeLayout(box: Zone, width: number, height: number): Zone[] | null {
-    const right = box.column + box.width;
-    const bottom = box.row + box.height;
-    const dx = width - box.width;
-    const dy = height - box.height;
-    const next = building.zones.map(other => {
-      if (other.id === box.id) return { ...other, width, height };
-      let { column, row, width: w, height: h } = other;
-      if (dx > 0) {
-        if (column >= right) column += dx;
-        else if (column + w > right) w += dx;
-      }
-      if (dy > 0) {
-        if (row >= bottom) row += dy;
-        else if (row + h > bottom) h += dy;
-      }
-      return { ...other, column, row, width: w, height: h };
-    });
+    const next = building.zones.map(other => other.id === box.id ? { ...other, width, height } : { ...other });
+    const resized = next.find(other => other.id === box.id)!;
     const overlap = (a: Zone, b: Zone) => a.column < b.column + b.width && a.column + a.width > b.column && a.row < b.row + b.height && a.row + a.height > b.row;
+    const push = (source: Zone, axis: "row" | "column", visited: Set<string>): boolean => {
+      const size = axis === "row" ? "height" : "width";
+      for (const other of next) {
+        if (other.id === source.id || !overlap(source, other)) continue;
+        if (other.id === box.id || other.kind === "couloir" || visited.has(other.id) || other[axis] < source[axis]) return false;
+        other[axis] = source[axis] + source[size];
+        if (other[axis] + other[size] - 1 > 100 || !push(other, axis, new Set([...visited, other.id]))) return false;
+      }
+      return true;
+    };
+    for (const other of next) {
+      if (other.id === box.id || !overlap(resized, other)) continue;
+      if (other.kind === "couloir") return null;
+      const below = height > box.height && other.row >= box.row + box.height;
+      const right = width > box.width && other.column >= box.column + box.width;
+      if (!below && !right) return null;
+      const axis = below ? "row" : "column";
+      const size = axis === "row" ? "height" : "width";
+      other[axis] = resized[axis] + resized[size];
+      if (!push(other, axis, new Set([box.id, other.id]))) return null;
+    }
     if (next.some((a,i) => a.column + a.width - 1 > 100 || a.row + a.height - 1 > 100 || next.slice(i + 1).some(b => overlap(a,b)))) return null;
     return next;
   }
