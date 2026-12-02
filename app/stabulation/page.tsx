@@ -116,7 +116,7 @@ export default function Stabulation() {
   const [editing, setEditing] = useState(false);
   const gridRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ id: string; pointer: number; x: number; y: number; column: number; row: number; stepX: number; stepY: number; resize: boolean; width: number; height: number } | null>(null);
-  const [preview, setPreview] = useState<{ id: string; column: number; row: number; width: number; height: number; valid: boolean } | null>(null);
+  const [preview, setPreview] = useState<{ id: string; column: number; row: number; width: number; height: number; valid: boolean; layout?: Zone[] } | null>(null);
   const [zoneMenu, setZoneMenu] = useState<string | null>(null);
   const [zoneDelete, setZoneDelete] = useState<string | null>(null);
   const [zoneEdit, setZoneEdit] = useState<string | null>(null);
@@ -200,6 +200,32 @@ export default function Stabulation() {
         column + width > other.column && row < other.row + other.height && row + height > other.row);
   }
 
+  // Insert/remove grid space at the resized zone's trailing edges.
+  // Shift downstream zones together; extend zones crossing the insertion line
+  // (notably the central corridor), keeping IDs, capacities and animals intact.
+  function resizeLayout(box: Zone, width: number, height: number): Zone[] | null {
+    const right = box.column + box.width;
+    const bottom = box.row + box.height;
+    const dx = width - box.width;
+    const dy = height - box.height;
+    const next = building.zones.map(other => {
+      if (other.id === box.id) return { ...other, width, height };
+      let { column, row, width: w, height: h } = other;
+      if (dx > 0) {
+        if (column >= right) column += dx;
+        else if (column + w > right) w += dx;
+      }
+      if (dy > 0) {
+        if (row >= bottom) row += dy;
+        else if (row + h > bottom) h += dy;
+      }
+      return { ...other, column, row, width: w, height: h };
+    });
+    const overlap = (a: Zone, b: Zone) => a.column < b.column + b.width && a.column + a.width > b.column && a.row < b.row + b.height && a.row + a.height > b.row;
+    if (next.some((a,i) => a.column + a.width - 1 > 100 || a.row + a.height - 1 > 100 || next.slice(i + 1).some(b => overlap(a,b)))) return null;
+    return next;
+  }
+
   function startZoneDrag(event: ReactPointerEvent<HTMLElement>, box: Zone) {
     if (!editing || event.button !== 0 || !gridRef.current || (event.target as HTMLElement).closest("button,input,select")) return;
     const resize = !!(event.target as HTMLElement).closest("[data-resize]");
@@ -221,11 +247,12 @@ export default function Stabulation() {
     if (drag.resize) {
       const width = Math.max(1, Math.min(gridColumns + 1 - drag.column, drag.width + Math.round((event.clientX - drag.x) / drag.stepX)));
       const height = Math.max(1, Math.min(gridRows - drag.row + 1, drag.height + Math.round((event.clientY - drag.y) / drag.stepY)));
-      return { id: box.id, column: drag.column, row: drag.row, width, height, valid: canPlace(box, drag.column, drag.row, width, height) };
+      const layout = resizeLayout(box, width, height);
+      return { id: box.id, column: drag.column, row: drag.row, width, height, valid: !!layout, layout: layout ?? undefined };
     }
     const column = Math.max(1, Math.min(gridColumns + 1 - box.width, drag.column + Math.round((event.clientX - drag.x) / drag.stepX)));
     const row = Math.max(1, Math.min(gridRows - box.height + 1, drag.row + Math.round((event.clientY - drag.y) / drag.stepY)));
-    return { id: box.id, column, row, width: box.width, height: box.height, valid: canPlace(box, column, row) };
+    return { id: box.id, column, row, width: box.width, height: box.height, valid: canPlace(box, column, row), layout: undefined as Zone[] | undefined };
   }
 
   function finishZoneDrag(event: ReactPointerEvent<HTMLElement>, box: Zone) {
@@ -235,7 +262,9 @@ export default function Stabulation() {
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
     if (next.column === box.column && next.row === box.row && next.width === box.width && next.height === box.height) return;
     if (!next.valid) { setNotice("Cet emplacement est déjà occupé. Essaie une zone libre."); return; }
-    editZone(box.id, { column: next.column, row: next.row, width: next.width, height: next.height });
+    if (next.layout) {
+      setPlan(current => ({ ...current, buildings: current.buildings.map(site => site.id === building.id ? { ...site, zones: next.layout! } : site) }));
+    } else editZone(box.id, { column: next.column, row: next.row, width: next.width, height: next.height });
     setNotice("Zone modifiée. Les capacités, animaux et associations restent inchangés.");
   }
 
@@ -451,7 +480,7 @@ export default function Stabulation() {
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 className="text-xl font-bold text-emerald-950">Plan de la stabulation</h2>
-            <p className="text-sm text-slate-600">{editing ? "Glisse une zone pour la déplacer, ou tire son coin inférieur droit pour la redimensionner." : "Glisse les numéros dans les cases. Coche plusieurs animaux pour les déplacer ensemble."}</p>
+            <p className="text-sm text-slate-600">{editing ? "Glisse une zone pour la déplacer. En agrandissant son coin inférieur droit, les zones suivantes se décalent automatiquement." : "Glisse les numéros dans les cases. Coche plusieurs animaux pour les déplacer ensemble."}</p>
           </div>
           <button type="button" className={button} disabled={editing} aria-pressed={!viewInVolume}
             onClick={() => setViewInVolume(current => !current)}>
@@ -524,6 +553,11 @@ export default function Stabulation() {
                 {editing && <div data-resize title="Tirer pour modifier la largeur et la longueur" aria-hidden="true" className="absolute bottom-0 right-0 z-30 flex h-6 w-6 cursor-nwse-resize touch-none items-end justify-end rounded-tl border border-slate-500 bg-white/90 p-1 text-slate-700"><svg className="pointer-events-none" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 13L13 3M8 13L13 8M12 13L13 12"/></svg></div>}
               </article>
             ))}
+            {editing && preview?.layout?.filter(zone => zone.id !== preview.id).map(zone => {
+              const original = building.zones.find(item => item.id === zone.id);
+              if (!original || (original.column === zone.column && original.row === zone.row && original.width === zone.width && original.height === zone.height)) return null;
+              return <div key={"shift-" + zone.id} aria-hidden="true" className="pointer-events-none relative z-20 rounded border border-dashed border-emerald-600 bg-emerald-200/30" style={{gridColumn: zone.column + " / span " + zone.width, gridRow: zone.row + " / span " + zone.height}} />;
+            })}
             {editing && preview && (() => {
               const box = building.zones.find(item => item.id === preview.id);
               if (!box) return null;
