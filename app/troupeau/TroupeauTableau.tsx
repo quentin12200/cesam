@@ -245,7 +245,7 @@ export default function TroupeauTableau({ animaux, postCalvingRestDays }: Props)
     <div className="troupeau-print-view bg-white rounded-xl shadow overflow-hidden print:overflow-visible print:shadow-none">
       <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-3 py-2 print:hidden">
         <div className="flex flex-wrap items-center gap-3"><span className="text-xs text-gray-500">{animaux.length} animaux dans la vue</span><label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-green-800"><input type="checkbox" checked={multiSort} onChange={(event) => toggleMultiSort(event.target.checked)} className="accent-green-700" />Multi-tri</label>{multiSort && <span className="text-[11px] text-gray-500">① Cliquer sur un titre · ② Cliquer sur +</span>}</div>
-        <div className="flex items-center gap-2"><button type="button" onClick={() => setPrintOptionsOpen((open) => !open)} className="rounded-lg border px-3 py-1.5 text-xs">Colonnes à imprimer</button><button type="button" onClick={() => window.print()} className="rounded-lg border border-green-700 px-3 py-1.5 text-xs font-semibold text-green-800 hover:bg-green-50">Imprimer la vue</button></div>
+        <div className="flex items-center gap-2"><button type="button" onClick={() => setPrintOptionsOpen((open) => !open)} className="rounded-lg border px-2 py-1.5 text-xs">Colonnes à imprimer</button><button type="button" onClick={() => window.print()} className="rounded-lg border border-green-700 px-2 py-1.5 text-xs font-semibold text-green-800 hover:bg-green-50">Imprimer la vue</button></div>
       </div>
       {printOptionsOpen && <div className="flex flex-wrap gap-3 border-b p-3 text-xs print:hidden">{([{ key: "nom", label: "Nom" }, { key: "age", label: "Âge de la vache" }, { key: "categorie", label: "Catégorie" }] as const).map(({ key, label }) => <label key={key} className="flex items-center gap-1"><input type="checkbox" checked={printColumns[key]} onChange={(event) => setPrintColumns((current) => ({ ...current, [key]: event.target.checked }))} />{label}</label>)}</div>}
       <div className="hidden print:block print:mb-3"><h1 className="text-lg font-bold">CESAM — Troupeau</h1><p className="text-xs">{animaux.length} animaux · {format(new Date(), "dd/MM/yyyy")}</p></div>
@@ -329,9 +329,9 @@ export default function TroupeauTableau({ animaux, postCalvingRestDays }: Props)
         .troupeau-print-view details { display: none !important; }
         .troupeau-print-view h1 { margin: 0 !important; }
       }`}</style>
-      <div className="w-full overflow-x-auto print:overflow-visible">
-        <table className="w-full table-fixed text-[11px] lg:text-xs print:min-w-0 print:text-[9px]">
-          <thead>
+      <div className="w-full overflow-auto max-h-[70vh] print:max-h-none print:overflow-visible">
+        <table className="w-full table-fixed min-w-[1060px] text-[11px] lg:text-xs print:min-w-0 print:text-[9px]">
+          <thead className="sticky top-0 z-10 print:static">
             <tr className="bg-green-800 text-[11px] font-semibold uppercase tracking-wide text-white select-none">
               <th className="w-10 px-1 py-1.5 text-center print:hidden">
                 <input
@@ -351,18 +351,18 @@ export default function TroupeauTableau({ animaux, postCalvingRestDays }: Props)
                   currentTri={currentTri}
                 />
               </th>
-              <th className={`px-3 py-2.5 text-left font-semibold ${printColumns.nom ? "" : "print:hidden"}`}><span className="print-heading hidden">Nom</span><SortHeader label="Nom" buildFilterUrl={buildFilterUrl} triAsc="nom_asc" triDesc="nom_desc" currentTri={currentTri} /></th>
-              <th className={`px-3 py-2.5 text-left font-semibold ${printColumns.age ? "" : "print:hidden"}`}>
+              <th className={`px-2 py-1.5 text-left font-semibold ${printColumns.nom ? "" : "print:hidden"}`}><span className="print-heading hidden">Nom</span><SortHeader label="Nom" buildFilterUrl={buildFilterUrl} triAsc="nom_asc" triDesc="nom_desc" currentTri={currentTri} /></th>
+              <th className={`px-2 py-1.5 text-left font-semibold ${printColumns.age ? "" : "print:hidden"}`}>
                 <span className="print-heading hidden">Âge</span><SortHeader label="Âge" buildFilterUrl={buildFilterUrl} triAsc="age_asc" triDesc="age_desc" currentTri={currentTri} />
               </th>
-               <th className="px-2 py-2.5 text-left font-semibold print:hidden"><SortHeader label="Sexe" buildFilterUrl={buildFilterUrl} triAsc="sexe_asc" triDesc="sexe_desc" currentTri={currentTri} /></th>
-              <th className={`px-3 py-2.5 text-left font-semibold ${printColumns.poids ? "" : "print:hidden"}`}>Dernier poids</th>
-              <th className={`px-3 py-2.5 text-left font-semibold ${printColumns.categorie ? "" : "print:hidden"}`}><span className="print-heading hidden">Catégorie</span><SortHeader label="Catégorie" buildFilterUrl={buildFilterUrl} triAsc="categorie_asc" triDesc="categorie_desc" currentTri={currentTri} /></th>
-              <th className="px-3 py-2.5 text-left font-semibold"><span className="print-heading hidden">Vêlage prévu</span><span className="inline-flex items-center gap-1"><SortHeader label="Vêlage prévu" buildFilterUrl={buildFilterUrl} triAsc="repro_asc" triDesc="repro_desc" currentTri={currentTri} /></span></th>
-              <th className="px-3 py-2.5 text-left font-semibold"><span className="print-heading hidden">Dernier vêlage</span><SortHeader label="Dernier vêlage" buildFilterUrl={buildFilterUrl} triAsc="velage_asc" triDesc="velage_desc" currentTri={currentTri} /></th>
-              <th className="px-3 py-2.5 text-left font-semibold"><span className="print-heading hidden">Veau / Sevrage</span><SortHeader label="Veau / Sevrage" buildFilterUrl={buildFilterUrl} triAsc="veau_asc" triDesc="veau_desc" currentTri={currentTri} /></th>
-              <th className="w-20 px-2 py-2.5 text-center print:hidden">Actions</th>
-              <th className="px-2 py-2.5 text-left font-semibold print:hidden">Parenté</th>
+               <th className="px-2 py-1.5 text-left font-semibold print:hidden"><SortHeader label="Sexe" buildFilterUrl={buildFilterUrl} triAsc="sexe_asc" triDesc="sexe_desc" currentTri={currentTri} /></th>
+              <th className={`px-2 py-1.5 text-left font-semibold ${printColumns.poids ? "" : "print:hidden"}`}>Dernier poids</th>
+              <th className={`px-2 py-1.5 text-left font-semibold ${printColumns.categorie ? "" : "print:hidden"}`}><span className="print-heading hidden">Catégorie</span><SortHeader label="Catégorie" buildFilterUrl={buildFilterUrl} triAsc="categorie_asc" triDesc="categorie_desc" currentTri={currentTri} /></th>
+              <th className="px-2 py-1.5 text-left font-semibold"><span className="print-heading hidden">Vêlage prévu</span><span className="inline-flex items-center gap-1"><SortHeader label="Vêlage prévu" buildFilterUrl={buildFilterUrl} triAsc="repro_asc" triDesc="repro_desc" currentTri={currentTri} /></span></th>
+              <th className="px-2 py-1.5 text-left font-semibold"><span className="print-heading hidden">Dernier vêlage</span><SortHeader label="Dernier vêlage" buildFilterUrl={buildFilterUrl} triAsc="velage_asc" triDesc="velage_desc" currentTri={currentTri} /></th>
+              <th className="px-2 py-1.5 text-left font-semibold"><span className="print-heading hidden">Veau / Sevrage</span><SortHeader label="Veau / Sevrage" buildFilterUrl={buildFilterUrl} triAsc="veau_asc" triDesc="veau_desc" currentTri={currentTri} /></th>
+              <th className="w-20 px-2 py-1.5 text-center print:hidden">Actions</th>
+              <th className="px-2 py-1.5 text-left font-semibold print:hidden">Parenté</th>
             </tr>
           </thead>
           <tbody>
@@ -417,7 +417,7 @@ export default function TroupeauTableau({ animaux, postCalvingRestDays }: Props)
                     i % 2 === 1 ? "bg-slate-100/70" : ""
                   }`}
                 >
-                  <td className={`border-l-4 px-2 py-2.5 text-center print:hidden ${etat ? REPRO_LISERE[etat] : "border-l-transparent"}`} onClick={(event) => event.stopPropagation()}>
+                  <td className={`border-l-4 px-2 py-1.5 text-center print:hidden ${etat ? REPRO_LISERE[etat] : "border-l-transparent"}`} onClick={(event) => event.stopPropagation()}>
                     {selectable && (
                       <input
                         type="checkbox"
@@ -428,19 +428,19 @@ export default function TroupeauTableau({ animaux, postCalvingRestDays }: Props)
                       />
                     )}
                   </td>
-                  <td className="px-3 py-2.5 font-mono text-sm font-extrabold text-green-800 whitespace-nowrap">
+                  <td className="px-2 py-1.5 font-mono text-sm font-extrabold text-green-800 whitespace-nowrap">
                     {animal.nutrav}
                   </td>
-                  <td className={`px-3 py-2.5 text-gray-800 max-w-[75px] truncate ${printColumns.nom ? "" : "print:hidden"}`}>
+                  <td className={`px-2 py-1.5 text-gray-800 max-w-[75px] truncate ${printColumns.nom ? "" : "print:hidden"}`}>
                     {animal.nobovi ?? (
                       <span className="text-gray-400 italic">—</span>
                     )}
                   </td>
-                  <td className={`px-3 py-2.5 text-gray-600 whitespace-nowrap ${printColumns.age ? "" : "print:hidden"}`}>
+                  <td className={`px-2 py-1.5 text-gray-600 whitespace-nowrap ${printColumns.age ? "" : "print:hidden"}`}>
                     {formatAgeCompact(danais)}
                   </td>
-                  <td className="px-2 py-2.5 text-gray-600 print:hidden">{animal.sexbov === "F" ? "F" : "M"}</td>
-                  <td className={`px-3 py-2.5 text-gray-700 whitespace-nowrap ${printColumns.poids ? "" : "print:hidden"}`}>
+                  <td className="px-2 py-1.5 text-gray-600 print:hidden">{animal.sexbov === "F" ? "F" : "M"}</td>
+                  <td className={`px-2 py-1.5 text-gray-700 whitespace-nowrap ${printColumns.poids ? "" : "print:hidden"}`}>
                     {animal.dernierPoids !== null ? (
                       <div>
                         <span className="font-semibold">{animal.dernierPoids} kg</span>
@@ -455,7 +455,7 @@ export default function TroupeauTableau({ animaux, postCalvingRestDays }: Props)
                       </div>
                     ) : <span className="text-gray-200">—</span>}
                   </td>
-                  <td className={`px-3 py-2.5 whitespace-nowrap ${printColumns.categorie ? "" : "print:hidden"}`}>
+                  <td className={`px-2 py-1.5 whitespace-nowrap ${printColumns.categorie ? "" : "print:hidden"}`}>
                     <span
                       className={`text-[10px] font-medium px-1 py-0.5 rounded ${catColor}`}
                     >
@@ -470,7 +470,7 @@ export default function TroupeauTableau({ animaux, postCalvingRestDays }: Props)
                   </td>
                   <td className="px-2 py-2 align-middle">
                     {etat ? (
-                      <div className="print-repro-layout flex min-w-0 flex-col gap-1">
+                      <div className="print-repro-layout flex min-w-0 flex-col gap-0.5">
                         <div className="print-repro-badges flex items-center gap-1.5 whitespace-nowrap">
                           <span className={`print-repro-status inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold whitespace-nowrap ${REPRO_COLORS[etat] ?? getBadgeClass(etat)}`}>{ReproIcon && <ReproIcon size={12} strokeWidth={2.25} aria-hidden="true" />}{ETAT_LABEL[etat] ?? etat}</span>
                           {animal.aEchographier && etat !== "JAUNE" && (
@@ -495,7 +495,7 @@ export default function TroupeauTableau({ animaux, postCalvingRestDays }: Props)
                     )}
                   </td>
                   <td className="px-1 py-1.5 whitespace-nowrap font-semibold tabular-nums text-gray-900">{animal.velageDate ? <span>{format(new Date(animal.velageDate), "dd/MM/yyyy")}{animal.dernierVeauMortNe && <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">Mort-né</span>}{animal.dernierVeauMort && <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">Mort</span>}</span> : "—"}</td>
-                   <td className="px-3 py-2.5 text-xs" onClick={(event) => event.stopPropagation()}>
+                   <td className="px-2 py-1.5 text-xs" onClick={(event) => event.stopPropagation()}>
                     {animal.activeCalves.length > 0 ? (
                       <div className="calf-list flex flex-wrap items-center gap-x-2 gap-y-1">
                         {animal.activeCalves.map((calf) => (
@@ -516,7 +516,7 @@ export default function TroupeauTableau({ animaux, postCalvingRestDays }: Props)
                       <span className="whitespace-nowrap font-semibold text-blue-700">🍼 {motherWeaning.statusLabel}</span>
                     ) : null}
                   </td>
-                  <td className="px-2 py-2.5 print:hidden" onClick={(event) => event.stopPropagation()}>
+                  <td className="px-2 py-1.5 print:hidden" onClick={(event) => event.stopPropagation()}>
                     <TroupeauLigneActions animal={animal} />
                   </td>
                    <td className="px-2 py-2 text-xs print:hidden" onClick={(event) => event.stopPropagation()}>
