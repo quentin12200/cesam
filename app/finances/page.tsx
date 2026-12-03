@@ -5,6 +5,8 @@ import Link from "next/link";
 import { TrendingUp, Package, Euro, Plus, BarChart2 } from "lucide-react";
 import EconomyYearSelector from "./EconomyYearSelector";
 import SortieForm from "./SortieForm";
+import PrixGroupes from "./PrixGroupes";
+import { missingPriceMode } from "@/lib/grouped-sale";
 import AnnulerSortieButton from "./AnnulerSortieButton";
 import EditSortieDrawer from "./EditSortieDrawer";
 import CoutAlimentation from "./CoutAlimentation";
@@ -221,7 +223,8 @@ export default async function FinancesPage({ searchParams }: PageProps) {
   if (sp.onglet === "performances") return <PerformancesOverview />;
 
   const annee = sp.annee ? parseInt(sp.annee) : ANNEE_COURANTE;
-  const showForm = sp.nouvelle === "1";
+  const groupSale = sp.nouvelle === "groupe";
+  const showForm = sp.nouvelle === "1" || groupSale;
 
   const [data, animaux] = await Promise.all([
     getFinancesData(annee),
@@ -244,9 +247,17 @@ export default async function FinancesPage({ searchParams }: PageProps) {
 
   return (
     <div className="p-4 space-y-4 max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto">
-      <div className="flex items-center gap-3 mt-2">
+      <div className="flex flex-wrap items-center gap-2 mt-2">
         <h2 className="text-xl font-bold text-gray-800 flex-1">Finances</h2>
         {!showForm && (
+          <>
+          <Link
+            href={`/finances?annee=${annee}&nouvelle=groupe`}
+            className="flex min-h-11 items-center gap-1.5 bg-green-700 text-white text-sm font-medium px-3 py-2 rounded-lg shadow"
+          >
+            <Plus size={16} />
+            Vente groupée
+          </Link>
           <Link
             href={`/finances?annee=${annee}&nouvelle=1`}
             className="flex items-center gap-1.5 bg-green-700 text-white text-sm font-medium px-3 py-2 rounded-lg shadow"
@@ -254,6 +265,7 @@ export default async function FinancesPage({ searchParams }: PageProps) {
             <Plus size={16} />
             Sortie
           </Link>
+          </>
         )}
       </div>
 
@@ -277,7 +289,13 @@ export default async function FinancesPage({ searchParams }: PageProps) {
       <CoutAlimentation />
 
       {/* Formulaire nouvelle sortie */}
-      {showForm && <SortieForm animaux={animaux} annee={annee} initialAnimalId={sp.animal} />}
+      {showForm && <SortieForm
+        key={groupSale ? "groupe" : "simple"}
+        animaux={animaux}
+        annee={annee}
+        initialAnimalId={sp.animal}
+        initialAnimalIds={groupSale ? [] : undefined}
+      />}
 
       {/* CA Total */}
       <div
@@ -468,6 +486,11 @@ export default async function FinancesPage({ searchParams }: PageProps) {
             <h3 className="font-semibold text-gray-800 mb-2">
               Sorties {annee} ({totalCount})
             </h3>
+            <PrixGroupes key={annee} ventes={data.sorties.flatMap((sortie) => {
+              const mode = missingPriceMode(sortie);
+              return mode ? [{ id: sortie.id, mode, numero: sortie.animal.nutrav, nom: sortie.animal.nobovi,
+                date: sortie.date.toISOString(), acheteur: sortie.acheteur }] : [];
+            })} />
             {totalCount === 0 ? (
               <p className="text-sm text-gray-400 text-center py-4">Aucune sortie enregistrée pour {annee}</p>
             ) : (
@@ -475,10 +498,10 @@ export default async function FinancesPage({ searchParams }: PageProps) {
                 {items.map((item) => {
                   if (item.kind === "sortie") {
                     const sortie = item.data;
-                    const poidsAffiche = sortie.modeVente === "VIF"
+                    const poidsAffiche = (sortie.modeVente ?? (sortie.type === "ELEVAGE" ? "VIF" : "CARCASSE")) === "VIF"
                       ? (sortie.poidsVifVente ?? sortie.poids)
                       : (sortie.poidsCarcasse ?? sortie.poids);
-                    const prixAffiche = sortie.modeVente === "VIF"
+                    const prixAffiche = (sortie.modeVente ?? (sortie.type === "ELEVAGE" ? "VIF" : "CARCASSE")) === "VIF"
                       ? (sortie.prixKgVif ?? sortie.prixKilo)
                       : (sortie.prixKgCarcasse ?? sortie.prixKilo);
                     const totalAffiche = sortie.prixDefinitifHT ?? sortie.prixPrevuHT;

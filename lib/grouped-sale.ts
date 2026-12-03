@@ -80,3 +80,42 @@ export function buildExitPatch(
   data.updatedAt = new Date();
   return data;
 }
+
+type SalePriceRecord = {
+  type: string;
+  modeVente: string | null;
+  prixKilo: number | null;
+  prixKgVif: number | null;
+  prixKgCarcasse: number | null;
+};
+
+export function missingPriceMode(sale: SalePriceRecord): "VIF" | "CARCASSE" | null {
+  if (sale.type !== "ELEVAGE" && sale.type !== "BOUCHERIE") return null;
+  const mode = sale.modeVente ?? (sale.type === "ELEVAGE" ? "VIF" : "CARCASSE");
+  if (mode !== "VIF" && mode !== "CARCASSE") return null;
+  if (sale.prixKilo !== null || (mode === "VIF" ? sale.prixKgVif : sale.prixKgCarcasse) !== null) return null;
+  return mode;
+}
+
+export function parseSaleUnitPrice(value: string): number | null {
+  const clean = value.trim().replace(",", ".");
+  if (!/^\d+(?:\.\d{1,2})?$/.test(clean)) return null;
+  const price = Number(clean);
+  return Number.isFinite(price) && price > 0 && price <= Number.MAX_SAFE_INTEGER / 100 ? price : null;
+}
+
+export function missingPricePatch(sale: SalePriceRecord & {
+  poids: number | null;
+  poidsVifVente: number | null;
+  poidsCarcasse: number | null;
+  prixPrevuHT: number | null;
+}, mode: "VIF" | "CARCASSE", price: number) {
+  if (missingPriceMode(sale) !== mode) return null;
+  const weight = (mode === "VIF" ? sale.poidsVifVente : sale.poidsCarcasse) ?? sale.poids;
+  const cents = weight === null ? 0 : Math.round(weight * price * 100);
+  return {
+    prixKilo: price,
+    ...(mode === "VIF" ? { prixKgVif: price } : { prixKgCarcasse: price }),
+    ...(sale.prixPrevuHT === null && cents > 0 && Number.isSafeInteger(cents) ? { prixPrevuHT: cents / 100 } : {}),
+  };
+}

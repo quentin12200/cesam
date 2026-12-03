@@ -107,7 +107,7 @@ export default function SortieEditorModal({ title, initial, animalLabel, animals
   const [causeOptions, setCauseOptions] = useState<string[]>([]);
   const [newCause, setNewCause] = useState("");
   const [animalIds, setAnimalIds] = useState(() => uniqueAnimalIds(initialAnimalIds));
-  const [animalWeights, setAnimalWeights] = useState<Record<string, string>>(() => Object.fromEntries(
+  const [liveWeights, setLiveWeights] = useState<Record<string, string>>(() => Object.fromEntries(
     (animals ?? []).map((animal) => [animal.id, nombreInitial(animal.poidsVif)]),
   ));
   const [date, setDate] = useState(initial.date);
@@ -115,6 +115,9 @@ export default function SortieEditorModal({ title, initial, animalLabel, animals
   const [categorieSortie, setCategorieSortie] = useState<SortieCategorie>((initial.categorieSortie as SortieCategorie) || "VEAU");
   const [sexeSortie, setSexeSortie] = useState(initial.sexeSortie ?? "F");
   const [modeVente, setModeVente] = useState<ModeVente>((initial.modeVente as ModeVente) || "VIF");
+  const [carcassWeights, setCarcassWeights] = useState<Record<string, string>>({});
+  const animalWeights = modeVente === "VIF" ? liveWeights : carcassWeights;
+  const setAnimalWeights = modeVente === "VIF" ? setLiveWeights : setCarcassWeights;
   const [acheteur, setAcheteur] = useState(initial.acheteur ?? "");
   const [poidsVifVente, setPoidsVifVente] = useState(nombreInitial(initial.poidsVifVente));
   const [prixKgVif, setPrixKgVif] = useState(nombreInitial(initial.prixKgVif));
@@ -158,7 +161,7 @@ export default function SortieEditorModal({ title, initial, animalLabel, animals
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if ((multiSelect ? animalIds.length === 0 : animals && !animalId) || !date || (!multiSelect && (!categorieSortie || !sexeSortie))) {
-      setError("Animal, date, catégorie et sexe sont obligatoires");
+      setError(multiSelect ? "Sélectionne au moins un animal et une date." : "Animal, date, catégorie et sexe sont obligatoires");
       return;
     }
     if (nature === "MORT" && !causeMortalite) {
@@ -250,7 +253,7 @@ export default function SortieEditorModal({ title, initial, animalLabel, animals
                       </label>
                       {selected && (
                         <label className="ml-8 mt-1 flex items-center gap-2 text-xs text-gray-600">
-                          Poids (kg)
+                          {modeVente === "VIF" ? "Poids vif (kg)" : "Poids carcasse (kg)"}
                           <input
                             type="number"
                             min="0"
@@ -279,7 +282,7 @@ export default function SortieEditorModal({ title, initial, animalLabel, animals
 
           {nature === "VENTE" && <><div><label className="block text-sm font-medium text-gray-700 mb-1">Mode de vente</label><div className="grid grid-cols-2 gap-2">{([['VIF','Vif'],['CARCASSE','Carcasse']] as const).map(([value,label]) => <button key={value} type="button" onClick={() => setModeVente(value)} className={`min-h-12 rounded-lg border text-sm font-medium ${modeVente === value ? "border-green-600 bg-green-50 text-green-800" : "border-gray-200 text-gray-600"}`}>{label}</button>)}</div></div>
             <div className={multiSelect ? "grid grid-cols-1" : "grid grid-cols-2 gap-3"}>{multiSelect
-              ? <div><label className="block text-sm font-medium text-gray-700 mb-1">Prix / kg (€)</label><input type="number" min="0" step="0.01" value={prixActif} onChange={(e) => modeVente === "VIF" ? setPrixKgVif(e.target.value) : setPrixKgCarcasse(e.target.value)} className={champ} /></div>
+              ? <div><label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="prix-kg-groupe">Prix commun (€/kg, facultatif)</label><input id="prix-kg-groupe" type="number" min="0" step="0.01" value={prixActif} onChange={(e) => modeVente === "VIF" ? setPrixKgVif(e.target.value) : setPrixKgCarcasse(e.target.value)} className={champ} /></div>
               : modeVente === "VIF" ? <><div><label className="block text-sm font-medium text-gray-700 mb-1">Poids vif (kg)</label><input type="number" min="0" step="0.1" value={poidsVifVente} onChange={(e) => setPoidsVifVente(e.target.value)} className={champ} /></div><div><label className="block text-sm font-medium text-gray-700 mb-1">Prix / kg vif (€)</label><input type="number" min="0" step="0.01" value={prixKgVif} onChange={(e) => setPrixKgVif(e.target.value)} className={champ} /></div></> : <><div><label className="block text-sm font-medium text-gray-700 mb-1">Poids carcasse (kg)</label><input type="number" min="0" step="0.1" value={poidsCarcasse} onChange={(e) => setPoidsCarcasse(e.target.value)} className={champ} /></div><div><label className="block text-sm font-medium text-gray-700 mb-1">Prix / kg carcasse (€)</label><input type="number" min="0" step="0.01" value={prixKgCarcasse} onChange={(e) => setPrixKgCarcasse(e.target.value)} className={champ} /></div></>}</div>
           </>}
 
