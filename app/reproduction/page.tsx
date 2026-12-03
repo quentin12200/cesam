@@ -360,6 +360,7 @@ function ReproductionContent() {
 
   // ── Séance d’échographies ──
   const [echoSessionCows, setEchoSessionCows] = useState<EchoSessionCow[]>([]);
+  const [lastSavedEchoDate, setLastSavedEchoDate] = useState<string | null>(null);
 
   // ── Groupage form state ──
   const [showGroupageForm, setShowGroupageForm] = useState(false);
@@ -771,7 +772,7 @@ function ReproductionContent() {
       </div>
 
       {/* Actions de travail */}
-      <EchoRecap bulls={taureaux} />
+      <EchoRecap bulls={taureaux} lastSavedDate={lastSavedEchoDate} />
       <div className="flex flex-wrap gap-2">
         {vachesAvecEtat.some((vache) => vache.aEchographier) && (
           <button
@@ -1451,7 +1452,8 @@ function ReproductionContent() {
           vaches={echoSessionCows}
           taureaux={taureaux}
           onClose={() => setEchoSessionCows([])}
-          onDone={async (count, actionsCount) => {
+          onDone={async (count, actionsCount, savedDate) => {
+            if (count > 0) setLastSavedEchoDate(savedDate);
             window.dispatchEvent(new Event("cesam-echo-saved"));
             setEchoSessionCows([]);
             setSelectedAnimalIds([]);
@@ -1474,7 +1476,7 @@ export default function ReproductionPage() {
 }
 
 type RecapRow = {id:string;animalId:string;saillieId:string|null;number:string;name:string|null;result:string;days:number|null;date:string|null;bull:string|null;bullId:string|null;observation:string|null;actions:string};
-function EchoRecap({bulls}:{bulls:Taureau[]}) {
+function EchoRecap({ bulls, lastSavedDate }: { bulls: Taureau[]; lastSavedDate: string | null }) {
  const [day,setDay]=useState(()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(new Date()));
  const [open,setOpen]=useState(false),[rows,setRows]=useState<RecapRow[]>([]),[status,setStatus]=useState(""),[notice,setNotice]=useState("");
  const [sort,setSort]=useState<keyof RecapRow>("number"),[descending,setDescending]=useState(false);
@@ -1502,7 +1504,14 @@ function EchoRecap({bulls}:{bulls:Taureau[]}) {
   catch{setNotice("Correction non confirmée. Vérifiez avant de réessayer.");}finally{setSaving(false);}
  }
  return <div className="w-full min-w-0">
- <button type="button" className="min-h-11 rounded-xl bg-white border px-3 font-bold" onClick={()=>void load(day)}>Échographies réalisées</button>
+ <div className="flex flex-wrap gap-2">
+   <button type="button" className="min-h-11 rounded-xl bg-white border px-3 font-bold" onClick={()=>void load(day)}>Échographies réalisées</button>
+   {lastSavedDate && (
+     <button type="button" disabled={saving || Boolean(edit)} className="min-h-11 rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-sm font-bold text-emerald-900 disabled:opacity-50" onClick={() => void load(lastSavedDate)}>
+       Voir les échographies du {lastSavedDate.split("-").reverse().join("/")}
+     </button>
+   )}
+ </div>
  {open&&<section className="mt-2 rounded-xl bg-white p-3 border">
  <div className="flex flex-wrap gap-2 items-center"><h3 className="font-bold">Compte rendu des échographies</h3><input aria-label="Date des échographies" type="date" value={day} disabled={saving} onChange={e=>{setEdit(null);void load(e.target.value);}}/><button onClick={()=>void load(day)} disabled={saving}>Actualiser</button><button disabled={saving} onClick={()=>{setOpen(false);setEdit(null);}}>Fermer</button></div>
  {notice&&<p role="status">{notice}</p>}

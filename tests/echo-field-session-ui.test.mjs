@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 
-const [page, session, route, home, animalPage] = await Promise.all([
+const [page, session, route, home, animalPage, extras] = await Promise.all([
   readFile(new URL("../app/reproduction/page.tsx", import.meta.url), "utf8"),
   readFile(new URL("../app/reproduction/EchoFieldSessionModal.tsx", import.meta.url), "utf8"),
   readFile(new URL("../app/api/echographies/batch/route.ts", import.meta.url), "utf8"),
   readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
   readFile(new URL("../app/troupeau/[nutrav]/page.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../lib/echo-session-extras.ts", import.meta.url), "utf8"),
 ]);
 
 test("la vue À écho ouvre une séance et permet réellement la sélection multiple", () => {
@@ -29,9 +30,12 @@ test("la séance utilise une date commune avec calendrier et une saisie rapide p
 });
 
 test("les précisions et suites terrain sont enregistrées avec le batch", () => {
-  for (const label of ["Cyclée", "Métrite", "Metrabol à prévoir", "Bolus à prévoir", "Note facultative"]) {
-    assert.match(session, new RegExp(label));
+  for (const label of ["Cyclée", "Métrite", "Métrabole à prévoir", "Bolus à prévoir"]) {
+    assert.match(extras, new RegExp(label));
   }
+  assert.match(session, /ECHO_OBSERVATIONS/);
+  assert.match(session, /ECHO_ACTIONS/);
+  assert.match(session, /Note facultative/);
   assert.match(session, /\/api\/echographies\/batch/);
   assert.match(route, /prisma\.\$transaction/);
   assert.match(route, /evenementSanitaire\.create/);
@@ -47,4 +51,17 @@ test("les actions issues des échographies remontent avec les numéros sur l’a
 
 test("la fiche vache affiche la remarque d’échographie réellement enregistrée", () => {
   assert.match(animalPage, /observationEcho \?\? currentBreeding\?\.gestation\?\.sousResultat/);
+});
+
+test("le bouton après enregistrement ouvre le compte rendu à la date enregistrée", () => {
+  assert.match(session, /onDone\(data\.count \?\? completedCows\.length, data\.actionsCount \?\? actionCount, payload\.date\)/);
+  assert.match(page, /onDone=\{async \(count, actionsCount, savedDate\) => \{\s*if \(count > 0\) setLastSavedEchoDate\(savedDate\)/);
+  assert.match(page, /<EchoRecap bulls=\{taureaux\} lastSavedDate=\{lastSavedEchoDate\}/);
+  assert.match(page, /onClick=\{\(\) => void load\(lastSavedDate\)\}>\s*Voir les échographies du/);
+});
+
+test("la séance de terrain conserve le tri par numéro et sa recherche rapide", () => {
+  assert.match(session, /left\.nutrav\.localeCompare\(right\.nutrav, "fr", \{ numeric: true \}\)/);
+  assert.match(session, /const displayedCows = sortedCows\.filter/);
+  assert.match(session, /vache\.nutrav\.toLocaleLowerCase\("fr"\)\.includes\(normalizedQuery\)/);
 });

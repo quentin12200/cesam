@@ -37,7 +37,7 @@ interface Props {
   taureaux?: {id:string; nopere:string|null; nupere:string; present?:boolean}[];
   fixture?: { catalogue: EchoEvent[]; actions?: EchoEvent[]; save: (payload:unknown)=>Promise<{count:number;actionsCount:number}> };
   onClose: () => void;
-  onDone: (count: number, actionsCount: number) => void;
+  onDone: (count: number, actionsCount: number, savedDate: string) => void;
 }
 
 
@@ -130,7 +130,7 @@ export default function EchoFieldSessionModal({ vaches, taureaux = [], fixture, 
           date,
           resultats: completedCows.map(vache=>({animalId:vache.id,saillieId:vache.saillieId,...drafts[vache.id],remarque:drafts[vache.id].remarque.trim()||undefined})),
       };
-      if(fixture){const data=await fixture.save(payload);onDone(data.count,data.actionsCount);return;}
+      if(fixture){const data=await fixture.save(payload);onDone(data.count,data.actionsCount,payload.date);return;}
       const response = await fetch("/api/echographies/batch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -138,7 +138,7 @@ export default function EchoFieldSessionModal({ vaches, taureaux = [], fixture, 
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(data?.error ?? "L’enregistrement a échoué");
-      onDone(data.count ?? completedCows.length, data.actionsCount ?? actionCount);
+      onDone(data.count ?? completedCows.length, data.actionsCount ?? actionCount, payload.date);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "L’enregistrement a échoué");
     } finally {
