@@ -417,17 +417,17 @@ export default async function TroupeauPage({ searchParams }: PageProps) {
 
       {/* Velles bientôt à 1 an : à vendre avant que le marchand ne les refuse. */}
       {vellesUrgentes.length > 0 && (
-        <details className="rounded-lg border border-red-200 border-l-4 border-l-red-600 bg-red-50 px-3 py-2 print:hidden">
+        <details className="rounded-lg border border-amber-200 border-l-4 border-l-amber-600 bg-amber-50 px-3 py-2 print:hidden">
           <summary className="flex cursor-pointer list-none items-center gap-2">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-800">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-800">
               <Timer size={16} />
             </span>
             <div className="min-w-0">
-              <h3 className="text-sm font-bold text-red-900">
-                {vellesUrgentes.length} velle{vellesUrgentes.length > 1 ? "s" : ""} à vendre rapidement
+              <h3 className="text-sm font-bold text-amber-900">
+                {vellesUrgentes.length} velle{vellesUrgentes.length > 1 ? "s" : ""} à vendre bientôt
               </h3>
-              <p className="text-xs text-red-800">Avant un an · première échéance J-{Math.max(0, 365 - Math.floor((today.getTime() - vellesUrgentes[0].danais.getTime()) / 86400000))}</p>
-            </div><span className="ml-auto text-xs font-semibold text-red-800">Voir les velles ▾</span>
+              <p className="text-xs text-amber-800">Avant un an · première échéance J-{Math.max(0, 365 - Math.floor((today.getTime() - vellesUrgentes[0].danais.getTime()) / 86400000))}</p>
+            </div><span className="ml-auto text-xs font-semibold text-amber-800">Voir les velles ▾</span>
           </summary>
           <ul className="mt-2 flex flex-wrap gap-2">
             {vellesUrgentes.map((v) => {
