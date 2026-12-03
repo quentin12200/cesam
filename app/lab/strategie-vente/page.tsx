@@ -1,37 +1,55 @@
 "use client";
 import {useState} from "react";
 import Link from "next/link";
-const initial={poids:"350",prix:"6",gmq:"1.5",cout:"2",nombre:"20"};
-const examples=[{id:1,w:"375",p:"5.80"},{id:2,w:"421",p:"5.20"},{id:3,w:"450",p:"5.00"},{id:4,w:"475",p:"4.80"},{id:5,w:"500",p:"4.60"}];
+const initial={start:"350",end:"550",gmq:"1.5",cost:"2",count:"20"};
+const examples=[{id:1,to:"399",price:"6"},{id:2,to:"450",price:"5.20"},{id:3,to:"550",price:"5"}];
+const colors=["#467ba8","#458b80","#9276a9","#a16a38","#64748b"];
 const euro=(n:number)=>n.toLocaleString("fr-FR",{style:"currency",currency:"EUR"});
 const num=(n:number)=>n.toLocaleString("fr-FR",{maximumFractionDigits:2});
 const signed=(n:number)=>(n>0?"+":"")+euro(n);
-const inputClass="mt-1 w-full min-h-11 rounded-lg border p-2";
-const finite=(x:string)=>x.trim()!==""&&Number.isFinite(Number(x));
+const finite=(s:string)=>s.trim()!==""&&Number.isFinite(Number(s));
+const inputClass="mt-1 min-h-11 w-full rounded-lg border p-2";
 export default function StrategieVentePage(){
  const [v,setV]=useState(initial);
- const [scenarios,setScenarios]=useState(examples);
- const [nextId,setNextId]=useState(6);
- const {poids,prix,gmq,cout,nombre}=Object.fromEntries(Object.entries(v).map(([k,x])=>[k,Number(x)])) as Record<keyof typeof initial,number>;
- const valid=Object.values(v).every(finite)&&poids>0&&prix>0&&gmq>0&&cout>=0&&Number.isInteger(nombre)&&nombre>0&&scenarios.every(s=>finite(s.w)&&finite(s.p)&&Number(s.w)>=poids&&Number(s.p)>0);
- const base=poids*prix;
- const rows=valid?[{id:0,w:poids,p:prix,days:0,cost:0,net:base},...scenarios.map(s=>{const w=Number(s.w),p=Number(s.p),days=(w-poids)/gmq,cost=days*cout;return {id:s.id,w,p,days,cost,net:w*p-cost};})].sort((a,b)=>a.w-b.w):[];
- const best=rows.reduce<typeof rows[number]|null>((b,r)=>!b||r.net>b.net+.000001||(Math.abs(r.net-b.net)<.000001&&r.days<b.days)?r:b,null);
- const high=Math.max(1,...rows.map(r=>Math.abs(r.net-base)));
- const field=(key:keyof typeof initial,label:string)=><label className="block text-sm font-medium">{label}<input type="number" step="any" min={0} className={inputClass} value={v[key]} onChange={e=>setV(old=>({...old,[key]:e.target.value}))}/></label>;
- return <main className="mx-auto max-w-4xl space-y-4 px-3 py-4 pb-24">
+ const [tiers,setTiers]=useState(examples);
+ const [nextId,setNextId]=useState(4);
+ const {start,end,gmq,cost,count}=Object.fromEntries(Object.entries(v).map(([k,x])=>[k,Number(x)])) as Record<keyof typeof initial,number>;
+ const ranges=tiers.map((t,i)=>({id:t.id,lo:i===0?start:Number(tiers[i-1].to),hi:i===tiers.length-1?end:Number(t.to),rate:Number(t.price),color:colors[i%colors.length]}));
+ const valid=Object.values(v).every(finite)&&Number.isInteger(start)&&Number.isInteger(end)&&start>0&&end>=start&&gmq>0&&cost>=0&&Number.isInteger(count)&&count>0&&tiers.length>0&&tiers.every((t,i)=>finite(t.price)&&Number(t.price)>0&&(i===tiers.length-1||finite(t.to)))&&ranges.every((t,i)=>Number.isInteger(t.hi)&&t.hi>t.lo&&t.hi<=end&&(i===0||t.lo===ranges[i-1].hi));
+ const base=start*(ranges[0]?.rate??0);
+ const calc=(w:number,rate:number)=>w*rate-(w-start)/gmq*cost;
+ const points=valid?ranges.flatMap((t,i)=>[t.lo,t.hi-(i===ranges.length-1?0:1)].map(w=>({w,net:calc(w,t.rate),rate:t.rate,group:i}))):[];
+ const best=points.reduce<typeof points[number]|null>((b,p)=>!b||p.net>b.net+1e-8||(Math.abs(p.net-b.net)<1e-8&&p.w<b.w)?p:b,null);
+ const minY=Math.min(base,...points.map(p=>p.net)),maxY=Math.max(base,...points.map(p=>p.net));
+ const x=(w:number)=>52+ (w-start)/Math.max(1,end-start)*600;
+ const y=(n:number)=>180-(n-minY)/Math.max(1,maxY-minY)*145;
+ const field=(k:keyof typeof initial,label:string)=><label className="block text-sm font-medium">{label}<input type="number" step="any" min={0} value={v[k]} onChange={e=>setV(old=>({...old,[k]:e.target.value}))} className={inputClass}/></label>;
+ const changeBoundary=(id:number,value:string)=>setTiers(old=>old.map(t=>t.id===id?{...t,to:value}:t));
+ const remove=(i:number)=>setTiers(old=>old.length<=1?old:old.filter((_,j)=>j!==i));
+ const add=()=>{const last=ranges[ranges.length-1];if(!valid||last.hi-last.lo<2)return;const boundary=Math.floor((last.lo+last.hi)/2);setTiers(old=>[...old.slice(0,-1),{...old[old.length-1],to:String(boundary)},{id:nextId,to:v.end,price:old[old.length-1].price}]);setNextId(n=>n+1)};
+ return <main className="mx-auto max-w-5xl space-y-4 px-3 py-4 pb-24">
  <Link href="/lab" prefetch={false} className="inline-flex min-h-11 items-center font-bold underline">← Retour au Lab</Link>
- <header className="rounded-2xl bg-blue-800 p-4 text-white"><p className="text-xs font-bold">LAB · SIMULATION MANUELLE</p><h1 className="text-2xl font-black">Stratégie de vente des veaux</h1><p>À quel poids est-ce que je gagne le plus d’argent ?</p></header>
- <section className="space-y-3 rounded-xl border p-4"><h2 className="text-lg font-bold">1. Mon offre aujourd’hui</h2><div className="grid grid-cols-2 gap-3">{field("poids","Poids actuel (kg)")}{field("prix","Prix proposé (€/kg)")}</div>
- <details className="rounded-lg border p-3"><summary className="cursor-pointer font-bold">Paramètres d’élevage</summary><p className="text-sm">{v.gmq} kg/j · {v.cout} €/jour · {v.nombre} veaux</p><div className="grid grid-cols-2 gap-3">{field("gmq","Croissance (kg/j)")}{field("cout","Coût supplémentaire (€/j)")}{field("nombre","Nombre de veaux")}</div></details></section>
- <section className="space-y-3 rounded-xl border p-4"><h2 className="text-lg font-bold">2. Mes possibilités de vente</h2><p className="text-sm">Modifie chaque poids et son prix. Les prix autres que les exemples de 350 kg et 421 kg sont fictifs.</p>
- {scenarios.map(s=><div key={s.id} className="flex items-end gap-2"><label className="min-w-0 flex-1 text-sm">Poids (kg)<input className={inputClass} type="number" min={0} step="any" value={s.w} onChange={e=>setScenarios(old=>old.map(x=>x.id===s.id?{...x,w:e.target.value}:x))}/></label><label className="min-w-0 flex-1 text-sm">Prix (€/kg)<input className={inputClass} type="number" min={0} step="0.01" value={s.p} onChange={e=>setScenarios(old=>old.map(x=>x.id===s.id?{...x,p:e.target.value}:x))}/></label><button aria-label="Supprimer le scénario" className="min-h-11 rounded-lg border px-3" onClick={()=>setScenarios(old=>old.filter(x=>x.id!==s.id))}>×</button></div>)}
- <button className="rounded-lg border px-3 py-2 font-bold" onClick={()=>{setScenarios(old=>[...old,{id:nextId,w:String(Math.max(Number(v.poids)||0,...old.map(s=>Number(s.w)||0))+25),p:""}]);setNextId(n=>n+1)}}>+ Ajouter un poids de vente</button>
- <button className="ml-3 text-sm underline" onClick={()=>{setV(initial);setScenarios(examples);setNextId(6)}}>Réinitialiser</button></section>
- {!valid?<p role="alert" className="rounded-xl border p-4">Vérifie les champs : chaque poids futur doit être au moins égal au poids actuel, les prix et la croissance doivent être positifs, le coût non négatif et le nombre de veaux entier positif.</p>:<section aria-live="polite" className="space-y-4 rounded-xl border p-4"><h2 className="text-lg font-bold">3. Où est-ce que je gagne le plus ?</h2>
- {best&&<div className="rounded-lg bg-green-50 p-4 text-green-900"><p className="font-bold">{best.id===0?"Vendre aujourd’hui":"Meilleur scénario : "+num(best.w)+" kg à "+euro(best.p)+"/kg"}</p><p className="text-2xl font-black">{euro(best.net)} / veau</p><p>{signed(best.net-base)} par veau par rapport à aujourd’hui · {signed((best.net-base)*nombre)} pour le lot</p><p>{num(best.days)} jours supplémentaires</p></div>}
- <p className="text-sm font-bold">Gain ou perte par rapport à aujourd’hui</p><p className="text-xs">À gauche : perte · À droite : gain</p>
- {rows.map(r=><div key={r.id} className="space-y-1"><div className="flex justify-between gap-2 text-sm"><strong>{num(r.w)} kg{r.id===0?" (aujourd’hui)":""} · {euro(r.p)}/kg</strong><strong className={r.net>=base?"text-green-700":"text-red-700"}>{signed(r.net-base)}</strong></div><div className="relative flex h-5 overflow-hidden rounded bg-gray-100"><div className="flex w-1/2 justify-end border-r border-gray-400">{r.net<base&&<div className="h-full bg-red-400" style={{width:100*(base-r.net)/high+"%"}}/>}</div><div className="w-1/2">{r.net>base&&<div className="h-full bg-green-600" style={{width:100*(r.net-base)/high+"%"}}/>}</div></div><details className="text-xs"><summary className="cursor-pointer">Vente nette : {euro(r.net)} · {num(r.days)} jours</summary><p>Vente brute : {euro(r.w*r.p)} · Coût supplémentaire : {euro(r.cost)}</p></details></div>)}
- <p className="text-xs">Meilleur scénario parmi les offres saisies uniquement. Vente nette = prix de vente moins frais supplémentaires depuis aujourd’hui. Hors autres charges, risques et valeur des places libérées. Aucune donnée animale lue ou enregistrée.</p></section>}
+ <header className="rounded-2xl bg-blue-800 p-4 text-white"><p className="text-xs font-bold">LAB · SIMULATION MANUELLE</p><h1 className="text-2xl font-black">Stratégie de vente des veaux</h1><p>Quel poids me rapporte le plus ?</p></header>
+ <section className="space-y-3 rounded-xl border p-4"><h2 className="text-lg font-bold">1. Ma frise de prix</h2><p className="text-sm">Indique le poids actuel, le poids maximum et les tarifs du marchand. Chaque tarif s’applique à tout le poids du veau. Exemples fictifs.</p>
+ <div className="grid grid-cols-2 gap-3">{field("start","Poids actuel (kg)")}{field("end","Poids maximum (kg)")}</div>
+ {valid&&<div className="flex overflow-hidden rounded-lg" aria-label="Frise tarifaire">{ranges.map((t,i)=><div key={t.id} style={{flex:t.hi-t.lo,background:t.color}} className="min-w-0 overflow-hidden px-1 py-4 text-center text-white"><p className="font-bold">{euro(t.rate)}</p><p className="text-xs">{t.lo}–{t.hi-(i===ranges.length-1?0:1)} kg</p></div>)}</div>}
+ <div className="space-y-3">{tiers.map((t,i)=><div key={t.id} className="space-y-2 rounded-lg border p-3"><div className="flex items-center justify-between gap-2"><p className="font-bold"><span className="mr-2 inline-block h-3 w-3 rounded-full" style={{background:colors[i%colors.length]}}/>Palier {i+1} · à partir de {i===0?v.start:tiers[i-1].to} kg</p><button disabled={tiers.length===1} onClick={()=>remove(i)} className="rounded border px-3 py-2 disabled:opacity-40" aria-label={"Supprimer le palier "+(i+1)}>×</button></div><div className="grid grid-cols-2 gap-3"><label className="text-sm">Changement de tarif à (kg)<input className={inputClass} type="number" step="1" value={i===tiers.length-1?v.end:t.to} onChange={e=>i===tiers.length-1?setV(old=>({...old,end:e.target.value})):changeBoundary(t.id,e.target.value)}/></label><label className="text-sm">Prix (€/kg)<input className={inputClass} type="number" min="0" step="0.01" value={t.price} onChange={e=>setTiers(old=>old.map(p=>p.id===t.id?{...p,price:e.target.value}:p))}/></label></div>
+ {valid&&i<tiers.length-1&&<input aria-label={"Déplacer la limite du palier "+(i+1)} className="w-full accent-blue-700" type="range" min={ranges[i].lo+1} max={ranges[i+1].hi-1} step="1" value={Number(t.to)} onChange={e=>changeBoundary(t.id,e.target.value)}/>}</div>)}</div>
+ <button disabled={!valid||ranges[ranges.length-1].hi-ranges[ranges.length-1].lo<2} onClick={add} className="rounded-lg border px-3 py-2 font-bold disabled:opacity-40">+ Ajouter une tranche</button>
+ <details className="rounded-lg border p-3"><summary className="cursor-pointer font-bold">Mes paramètres d’élevage</summary><p className="text-sm">{v.gmq} kg/j · {v.cost} €/j · {v.count} veaux</p><div className="grid grid-cols-2 gap-3">{field("gmq","Croissance (kg/j)")}{field("cost","Coût supplémentaire (€/j)")}{field("count","Nombre de veaux")}</div></details>
+ <button className="text-sm underline" onClick={()=>{setV(initial);setTiers(examples);setNextId(4)}}>Réinitialiser les exemples</button></section>
+ {!valid?<p role="alert" className="rounded-xl border p-4">Vérifie les poids entiers, les limites croissantes, les tarifs positifs et les paramètres d’élevage.</p>:<section className="space-y-4 rounded-xl border p-4" aria-live="polite"><h2 className="text-lg font-bold">2. Quand est-ce que je gagne le plus ?</h2>
+ {best&&<div className="rounded-lg bg-green-50 p-4 text-green-900"><p className="font-bold">Meilleur poids simulé : {best.w} kg à {euro(best.rate)}/kg</p><p className="text-2xl font-black">{euro(best.net)} / veau</p><p>{signed(best.net-base)} de plus par veau par rapport à aujourd’hui · {signed((best.net-base)*count)} pour le lot</p><p>{num((best.w-start)/gmq)} jours supplémentaires</p></div>}
+ <p className="text-sm font-bold">Valeur de vente après déduction des frais supplémentaires</p>
+ <svg role="img" aria-label="Graphique de la valeur nette par poids avec chutes aux changements de tarif" viewBox="0 0 680 225" className="w-full">
+ {ranges.map(t=><rect key={t.id} x={x(t.lo)} y="20" width={x(t.hi)-x(t.lo)} height="160" fill={t.color} opacity=".10"/>)}
+ {[0,.5,1].map(f=>{const n=minY+(maxY-minY)*f;return <g key={f}><line x1="52" x2="652" y1={y(n)} y2={y(n)} stroke="currentColor" opacity=".15"/><text x="47" y={y(n)+4} textAnchor="end" fontSize="11" fill="currentColor">{Math.round(n)} €</text></g>})}
+ {points.map((p,i)=>i===0?null:<line key={i} x1={x(points[i-1].w)} x2={x(p.w)} y1={y(points[i-1].net)} y2={y(p.net)} stroke={p.group===points[i-1].group?ranges[p.group].color:"#dc6666"} strokeWidth="3" strokeDasharray={p.group===points[i-1].group?undefined:"5 3"}/>)}
+ {best&&<circle cx={x(best.w)} cy={y(best.net)} r="6" fill="#249568" stroke="white" strokeWidth="2"/>}
+ {[start,...ranges.map(t=>t.hi)].map((w,i)=><text key={i} x={x(w)} y={199+(i%2)*12} textAnchor="middle" fontSize="11" fill="currentColor">{w} kg</text>)}
+ </svg>
+ <p className="text-sm">Les pointillés rouges indiquent les changements de tarif. Le point vert indique le meilleur poids parmi les kilos entiers simulés.</p>
+ <details className="rounded-lg border p-3"><summary className="cursor-pointer font-bold">Détail par palier</summary>{ranges.map((t,i)=>{const a=t.lo,b=t.hi-(i===ranges.length-1?0:1);const w=calc(b,t.rate)>calc(a,t.rate)?b:a;return <div key={t.id} className="mt-2 border-t pt-2 text-sm"><strong>{a}–{b} kg · {euro(t.rate)}/kg</strong><p>Meilleur poids : {w} kg · {signed(calc(w,t.rate)-base)} / veau · {num((w-start)/gmq)} jours</p></div>})}</details>
+ <p className="text-xs">Simulation à tarifs, croissance et coût constants par tranche. Les poids sont entiers. Hors autres charges, risques et valeur des places libérées. Aucune donnée animale lue ou enregistrée.</p></section>}
  </main>;
 }
