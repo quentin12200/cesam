@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { auditSuccessTarget } from "@/lib/father-audit-navigation";
+import { auditSuccessTarget, isFatherAuditReturnTo } from "@/lib/father-audit-navigation";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ORIGIN_CONFIRMATION_KEY,
@@ -33,7 +33,8 @@ export function useOriginNavigation() {
     const target = safeReturnTo(new URLSearchParams(window.location.search).get("returnTo")) ?? fallback ?? null;
     if (!target) return false;
     markScrollRestoration();
-    router.push(target);
+    if (isFatherAuditReturnTo(target)) window.location.replace(target);
+    else router.push(target);
     return true;
   }
 
@@ -44,7 +45,9 @@ export function useOriginNavigation() {
     if (!target) return false;
     window.sessionStorage.setItem(ORIGIN_CONFIRMATION_KEY, message);
     markScrollRestoration();
-    window.location.assign(target);
+    // A completed audit edit must not remain in the browser's back history.
+    if (isFatherAuditReturnTo(origin)) window.location.replace(target);
+    else window.location.assign(target);
     return true;
   }
 

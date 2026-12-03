@@ -13,6 +13,12 @@ export function fatherAuditEditHref(id:string,origin:string,ids:string[]){
  const destinations=auditReturnHref(origin,ids,id);
  return "/velage?"+new URLSearchParams({modifier:id,...destinations}).toString();
 }
+export function isFatherAuditReturnTo(value: string | null) {
+  const safe = safeReturnTo(value);
+  if (!safe) return false;
+  const url = new URL(safe, "https://cesam.local");
+  return url.pathname === AUDIT_PATH && /^#filiation-[^#]+$/.test(url.hash);
+}
 export function auditSuccessTarget(origin:string|null,target:string|null){
  const a=safeReturnTo(origin),b=safeReturnTo(target);
  if(!a||!b)return null;

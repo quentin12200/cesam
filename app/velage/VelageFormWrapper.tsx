@@ -6,6 +6,7 @@ import { getMomentActuel } from "@/lib/evenements-sanitaires";
 import { normaliserNutrav } from "@/lib/identification";
 import { useRouter } from "next/navigation";
 import { useOriginNavigation } from "@/lib/use-origin-navigation";
+import { isFatherAuditReturnTo } from "@/lib/father-audit-navigation";
 
 type Qualificatif = "NORMAL" | "DIFFICILE" | "AVORTEMENT" | "MORT_NEE";
 type Veau = { detailId?: string | null; animalId?: string | null; nutrav: string; nunati: string; sexe: "M" | "F" | ""; nom: string; statut: "VIVANT" | "MORT_NE" };
@@ -44,9 +45,10 @@ interface Props { initialOpen?: boolean; initialMere?: string; initialDate?: str
 
 export default function VelageFormWrapper({ initialOpen = false, initialMere = "", initialDate, initialSexe = "", initialVelage = null, prochainesAVeler = [], capteurs = [], numeroVeauPropose, numeroNationalPropose, identificationsProposees, numerosUtilises, numerosNationauxUtilises, lotBoucles }: Props) {
   const router = useRouter();
-  const { closeToOrigin, completeToOrigin } = useOriginNavigation();
+  const { closeToOrigin, completeToOrigin, returnTo } = useOriginNavigation();
   const today = new Date().toISOString().split("T")[0];
   const editing = initialVelage !== null;
+  const fromFatherAudit = editing && isFatherAuditReturnTo(returnTo);
   const [open, setOpen] = useState(initialOpen || editing), [mere, setMere] = useState(initialVelage?.vacheNutrav ?? initialMere);
   const [mereNom, setMereNom] = useState<string | null>(initialVelage?.vacheNom ?? null), [date, setDate] = useState(initialVelage?.date.slice(0, 10) ?? initialDate ?? today);
   const [veaux, setVeaux] = useState<Veau[]>(initialVelage?.veaux ?? [{ ...vide(), sexe: initialSexe, nutrav: numeroVeauPropose, nunati: numeroNationalPropose }]);
@@ -260,7 +262,8 @@ export default function VelageFormWrapper({ initialOpen = false, initialMere = "
         <div className="grid grid-cols-2 gap-3"><div><label className="block text-sm font-medium mb-1">Père (nom ou numéro)</label><input value={pereNom} onChange={(e) => { pereSaisi.current = true; setPereNom(e.target.value); setPereTaureauId(""); setPereAuto(false); }} className="w-full border rounded-lg px-3 py-2.5" placeholder="Ex. PEP" />{pereTaureauId ? <p className="text-xs text-emerald-700">Père relié à sa fiche</p> : pereNom && <p className="text-xs text-amber-700">Sélectionnez une fiche pour enregistrer la filiation.</p>}{pereNom && !pereTaureauId && <div className="max-h-40 overflow-auto border rounded-lg">{candidatsPere.map(t => <button key={t.id} type="button" className="block min-h-11 w-full text-left px-3 py-3 text-sm border-b active:bg-green-50" onClick={() => choisirPere(t)}>{t.nopere || "Sans nom"} · {t.nupere}</button>)}</div>}{!pereTaureauId && <button type="button" className="min-h-11 text-xs underline mt-1" onClick={() => setNouveauPere(v => !v)}>+ Nouveau taureau</button>}{nouveauPere && <div className="space-y-1"><input aria-label="Numéro national du nouveau père" placeholder="Numéro national (facultatif)" value={nouveauNumero} onChange={e => setNouveauNumero(e.target.value)} className="w-full border rounded p-2 text-sm" /><button type="button" disabled={creationPereEnCours} onClick={() => void creerPere()} className="min-h-11 text-sm bg-green-700 text-white rounded px-3 py-2">Créer, compléter plus tard si besoin</button></div>}{pereErreur && <p className="text-xs text-red-600">{pereErreur}</p>}{pereAuto && <p className="text-xs text-emerald-500">Prérempli — vérifier la fiche</p>}</div><div><label className="block text-sm font-medium mb-1">Capteur (optionnel)</label><select value={capteur} onChange={(e) => setCapteur(e.target.value)} className="w-full border rounded-lg px-3 py-2.5"><option value="">Aucun</option>{capteurs.map((c) => <option key={c.numero} value={c.numero}>Capteur {c.numero}{c.actif && c.animalNutrav ? ` — ${c.animalNutrav}` : ""}</option>)}</select></div></div>
         <div className="grid grid-cols-2 gap-3"><div><label className="block text-sm font-medium mb-1">Moment (optionnel)</label><select value={moment} onChange={(e) => setMoment(e.target.value)} className="w-full border rounded-lg px-3 py-2.5"><option value="">Non renseigné</option><option value="Matin">Matin</option><option value="Soir">Soir</option></select></div><div><label className="block text-sm font-medium mb-1">Remarques</label><textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="w-full border rounded-lg px-3 py-2.5" /></div></div>
         {editing && changementsSensibles.length > 0 && <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2"><p className="text-sm font-semibold text-amber-950">Vous allez modifier :</p><ul className="mt-1 list-disc pl-5 text-xs leading-5 text-amber-900">{[...new Set(changementsSensibles)].map((changement) => <li key={changement}>{changement}</li>)}</ul></div>}
-        <button disabled={saving} className="w-full bg-pink-500 text-white py-3 rounded-xl font-semibold disabled:opacity-50">{saving ? "Enregistrement…" : editing ? "Enregistrer les modifications" : "Enregistrer le vêlage"}</button>
+        <button disabled={saving} className="w-full bg-pink-500 text-white py-3 rounded-xl font-semibold disabled:opacity-50">{saving ? "Enregistrement…" : fromFatherAudit ? "Enregistrer et revenir au contrôle" : editing ? "Enregistrer les modifications" : "Enregistrer le vêlage"}</button>
+        {fromFatherAudit && <button type="button" disabled={saving} onClick={fermer} className="w-full min-h-11 rounded-xl border border-gray-300 text-sm font-medium text-gray-700">Revenir au contrôle sans enregistrer</button>}
       </form></div></div>}
   </>;
 }
