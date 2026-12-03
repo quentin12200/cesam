@@ -57,7 +57,8 @@ test("le bouton après enregistrement ouvre le compte rendu à la date enregistr
   assert.match(session, /onDone\(data\.count \?\? completedCows\.length, data\.actionsCount \?\? actionCount, payload\.date\)/);
   assert.match(page, /onDone=\{async \(count, actionsCount, savedDate\) => \{\s*if \(count > 0\) setLastSavedEchoDate\(savedDate\)/);
   assert.match(page, /<EchoRecap bulls=\{taureaux\} lastSavedDate=\{lastSavedEchoDate\}/);
-  assert.match(page, /onClick=\{\(\) => void load\(lastSavedDate\)\}>\s*Voir les échographies du/);
+  assert.match(page, /onClick=\{\(\) => selectHistoryDay\(lastSavedDate\)\}>\s*Voir les échographies du/);
+  assert.match(page, /function selectHistoryDay\(date: string\)[\s\S]*void load\(date\)/);
 });
 
 test("la séance de terrain conserve le tri par numéro et sa recherche rapide", () => {

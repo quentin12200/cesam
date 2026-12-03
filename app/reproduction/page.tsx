@@ -1,5 +1,6 @@
 "use client";
 
+import type { EchoHistoryDay } from "@/lib/echo-history";
 import { effectiveManualReproduction } from "@/lib/calving-reproduction-reset";
 
 import { useEffect, useRef, useState, Suspense } from "react";
@@ -1479,16 +1480,38 @@ type RecapRow = {id:string;animalId:string;saillieId:string|null;number:string;n
 function EchoRecap({ bulls, lastSavedDate }: { bulls: Taureau[]; lastSavedDate: string | null }) {
  const [day,setDay]=useState(()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(new Date()));
  const [open,setOpen]=useState(false),[rows,setRows]=useState<RecapRow[]>([]),[status,setStatus]=useState(""),[notice,setNotice]=useState("");
+ const [historyOpen, setHistoryOpen] = useState(false);
+ const [history, setHistory] = useState<EchoHistoryDay[]>([]);
+ const [historyStatus, setHistoryStatus] = useState<"loading" | "ready" | "error">("loading");
+ const historyRequestId = useRef(0);
  const [sort,setSort]=useState<keyof RecapRow>("number"),[descending,setDescending]=useState(false);
  const [edit,setEdit]=useState<RecapRow|null>(null),[saving,setSaving]=useState(false);
  const [durationUnit,setDurationUnit]=useState<"jours"|"mois">("jours");
  const [durationValue,setDurationValue]=useState("");
  const requestId=useRef(0);
- useEffect(()=>{const refresh=()=>{if(open&&!edit&&!saving)void load(day);};window.addEventListener("cesam-echo-saved",refresh);return()=>window.removeEventListener("cesam-echo-saved",refresh);},[open,day,edit,saving]);
+ useEffect(()=>{const refresh=()=>{if(open&&!edit&&!saving)void load(day);if(historyOpen)void loadHistory();};window.addEventListener("cesam-echo-saved",refresh);return()=>window.removeEventListener("cesam-echo-saved",refresh);},[open,day,edit,saving,historyOpen]);
  async function load(date:string) {
   if(!date)return; const token=++requestId.current;setDay(date);setOpen(true);setStatus("Chargement…");setRows([]);
   try {const response=await fetch("/api/echographies?date="+encodeURIComponent(date),{cache:"no-store"});if(!response.ok)throw Error();const result=await response.json();if(token===requestId.current){setRows(result);setStatus("");}}
   catch {if(token===requestId.current)setStatus("Impossible de charger la liste. Réessayez.");}
+ }
+ async function loadHistory() {
+  const token = ++historyRequestId.current;
+  setHistoryStatus("loading");
+  try {
+   const response = await fetch("/api/echographies?historique=1", { cache: "no-store" });
+   if (!response.ok) throw Error();
+   const days: EchoHistoryDay[] = await response.json();
+   if (token === historyRequestId.current) { setHistory(days); setHistoryStatus("ready"); }
+  } catch {
+   if (token === historyRequestId.current) setHistoryStatus("error");
+  }
+ }
+ function selectHistoryDay(date: string) {
+  if (!date) return;
+  setHistoryOpen(false);
+  setNotice("");
+  void load(date);
  }
  const columns:[keyof RecapRow,string][]=[["number","Numéro"],["name","Nom"],["date","Date"],["result","Résultat"],["days","Durée (j)"],["bull","Taureau"],["observation","Observations"],["actions","Actions programmées"]];
  const sorted=[...rows].sort((a,b)=>String(a[sort]??"").localeCompare(String(b[sort]??""),"fr",{numeric:true})*(descending?-1:1));
@@ -1505,13 +1528,47 @@ function EchoRecap({ bulls, lastSavedDate }: { bulls: Taureau[]; lastSavedDate: 
  }
  return <div className="w-full min-w-0">
  <div className="flex flex-wrap gap-2">
-   <button type="button" className="min-h-11 rounded-xl bg-white border px-3 font-bold" onClick={()=>void load(day)}>Échographies réalisées</button>
+   <button type="button" aria-expanded={historyOpen} disabled={saving || Boolean(edit)} className="min-h-11 rounded-xl bg-white border px-3 font-bold disabled:opacity-50" onClick={() => {
+     if (!historyOpen) { setOpen(false); void loadHistory(); }
+     setHistoryOpen(!historyOpen);
+   }}>Échographies réalisées</button>
    {lastSavedDate && (
-     <button type="button" disabled={saving || Boolean(edit)} className="min-h-11 rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-sm font-bold text-emerald-900 disabled:opacity-50" onClick={() => void load(lastSavedDate)}>
+     <button type="button" disabled={saving || Boolean(edit)} className="min-h-11 rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-sm font-bold text-emerald-900 disabled:opacity-50" onClick={() => selectHistoryDay(lastSavedDate)}>
        Voir les échographies du {lastSavedDate.split("-").reverse().join("/")}
      </button>
    )}
  </div>
+ {historyOpen && (
+   <section aria-label="Historique des échographies" className="mt-2 space-y-3 rounded-xl border bg-white p-3">
+     <h3 className="font-bold">Derniers jours d’échographies</h3>
+     {historyStatus === "loading" && <p role="status">Chargement…</p>}
+     {historyStatus === "error" && (
+       <div><p role="status">Impossible de charger l’historique.</p><button type="button" className="min-h-11 underline" onClick={() => void loadHistory()}>Réessayer</button></div>
+     )}
+     {historyStatus === "ready" && (history.length > 0 ? (
+       <ul className="space-y-2">
+         {history.map(({ date, total, pleines, vides }) => (
+           <li key={date}>
+             <button type="button" className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-700" onClick={() => selectHistoryDay(date)}>
+               <span className="font-bold text-slate-900">{date.split("-").reverse().join("/")}</span>
+               <span className="text-sm text-slate-700">{total} {total === 1 ? "écho" : "échos"} · {pleines} {pleines === 1 ? "pleine" : "pleines"} · {vides} {vides === 1 ? "vide" : "vides"}</span>
+             </button>
+           </li>
+         ))}
+       </ul>
+     ) : <p>Aucune échographie sur les 12 derniers mois.</p>)}
+     <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
+       event.preventDefault();
+       const date = new FormData(event.currentTarget).get("date");
+       if (typeof date === "string") selectHistoryDay(date);
+     }}>
+       <label className="grid gap-1 text-sm font-medium">Choisir une autre date
+         <input name="date" type="date" required className="min-h-11 rounded-lg border px-2" />
+       </label>
+       <button type="submit" className="min-h-11 rounded-lg border px-3 text-sm font-medium">Ouvrir cette date</button>
+     </form>
+   </section>
+ )}
  {open&&<section className="mt-2 rounded-xl bg-white p-3 border">
  <div className="flex flex-wrap gap-2 items-center"><h3 className="font-bold">Compte rendu des échographies</h3><input aria-label="Date des échographies" type="date" value={day} disabled={saving} onChange={e=>{setEdit(null);void load(e.target.value);}}/><button onClick={()=>void load(day)} disabled={saving}>Actualiser</button><button disabled={saving} onClick={()=>{setOpen(false);setEdit(null);}}>Fermer</button></div>
  {notice&&<p role="status">{notice}</p>}
