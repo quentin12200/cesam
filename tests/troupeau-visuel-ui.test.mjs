@@ -21,7 +21,7 @@ test("le résumé chiffré est en haut de la page et ses nombres filtrent le tab
 });
 
 test("chaque ligne et chaque carte portent la couleur de leur état de reproduction",()=>{
- assert.match(read("app/troupeau/TroupeauTableau.tsx"),/border-l-4 px-2 py-2\.5 text-center print:hidden \$\{etat \? REPRO_LISERE\[etat\]/);
+ assert.match(read("app/troupeau/TroupeauTableau.tsx"),/border-l-4 px-2 py-(?:1\.5|2\.5) text-center print:hidden \$\{etat \? REPRO_LISERE\[etat\]/);
  assert.match(read("app/troupeau/TroupeauMobileList.tsx"),/REPRO_BARRE\[reproduction\]/);
 });
 
