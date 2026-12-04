@@ -229,7 +229,9 @@ export default async function FinancesPage({ searchParams }: PageProps) {
 
   const annee = sp.annee ? parseInt(sp.annee) : ANNEE_COURANTE;
   const groupSale = sp.nouvelle === "groupe";
-  const showForm = sp.nouvelle === "1" || groupSale;
+  const mortality = sp.nouvelle === "mort";
+  const chooseExit = sp.nouvelle === "choix";
+  const showForm = sp.nouvelle === "1" || groupSale || mortality;
 
   const [data, animaux] = await Promise.all([
     getFinancesData(annee),
@@ -254,26 +256,18 @@ export default async function FinancesPage({ searchParams }: PageProps) {
     <div className="p-4 space-y-4 max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto">
       <div className="flex flex-wrap items-center gap-2 mt-2">
         <h2 className="text-xl font-bold text-gray-800 flex-1">Finances</h2>
-        {!showForm && (
-          <>
-          <Link
-            href={`/finances?annee=${annee}&nouvelle=groupe`}
-            className="flex min-h-11 items-center gap-1.5 bg-green-700 text-white text-sm font-medium px-3 py-2 rounded-lg shadow"
-          >
-            <Plus size={16} />
-            Nouvelle vente
+        {!showForm && !chooseExit && (
+          <Link href={`/finances?annee=${annee}&nouvelle=choix`} className="flex min-h-11 items-center gap-1.5 bg-green-700 text-white text-sm font-medium px-3 py-2 rounded-lg shadow">
+            <Plus size={16} /> Enregistrer une sortie
           </Link>
-          <Link
-            href={`/finances?annee=${annee}&nouvelle=1`}
-            className="flex min-h-11 items-center gap-1.5 border border-gray-300 bg-white text-gray-700 text-sm font-medium px-3 py-2 rounded-lg"
-          >
-            <Plus size={16} />
-            Autre sortie
-          </Link>
-          </>
         )}
       </div>
 
+      {chooseExit && <section className="space-y-3 rounded-xl border bg-white p-4" aria-labelledby="titre-sortie">
+        <div className="flex items-center justify-between gap-2"><h3 id="titre-sortie" className="font-bold">Enregistrer une sortie</h3><Link href={`/finances?annee=${annee}`} className="text-sm underline">Annuler</Link></div>
+        <Link href={`/finances?annee=${annee}&nouvelle=groupe`} className="block rounded-lg border border-green-200 p-3 hover:bg-green-50"><strong className="block text-green-800">Vente →</strong><span className="text-sm text-gray-600">Un ou plusieurs animaux, poids, prix et ticket de vente.</span></Link>
+        <Link href={`/finances?annee=${annee}&nouvelle=mort`} className="block rounded-lg border border-gray-200 p-3 hover:bg-gray-50"><strong className="block text-gray-800">Mortalité →</strong><span className="text-sm text-gray-600">Animal, date, cause du décès et observations.</span></Link>
+      </section>}
       <FinancesTabs active="economie" />
 
       <div className="flex items-end gap-2">
@@ -296,10 +290,11 @@ export default async function FinancesPage({ searchParams }: PageProps) {
 
       {/* Formulaire nouvelle sortie */}
       {showForm && <SortieForm
-        key={groupSale ? "groupe" : "simple"}
+        key={groupSale ? "groupe" : mortality ? "mort" : "simple"}
         animaux={animaux}
         annee={annee}
         initialAnimalId={sp.animal}
+        initialNature={mortality ? "MORT" : "VENTE"}
         initialAnimalIds={groupSale ? [] : undefined}
       />}
 
