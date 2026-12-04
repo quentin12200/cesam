@@ -117,11 +117,13 @@ async function getFinancesData(annee: number) {
   const maxMonthlyCA = Math.max(...monthlyCA.map((m) => m.ca), 1);
 
   // Top buyers
-  const buyerMap = new Map<string, { count: number; total: number }>();
+  const buyerMap = new Map<string, { name: string; count: number; total: number }>();
+  const buyerKey = (name: string) => name.trim().replace(/\s+/g, " ").normalize("NFC").toLocaleLowerCase("fr");
   for (const s of sorties) {
     if (s.acheteur) {
-      const existing = buyerMap.get(s.acheteur) ?? { count: 0, total: 0 };
-      buyerMap.set(s.acheteur, {
+      const existing = buyerMap.get(buyerKey(s.acheteur)) ?? { name: s.acheteur.trim(), count: 0, total: 0 };
+      buyerMap.set(buyerKey(s.acheteur), {
+        name: existing.name,
         count: existing.count + 1,
         total: existing.total + (s.prixDefinitifHT ?? s.prixPrevuHT ?? 0),
       });
@@ -129,8 +131,9 @@ async function getFinancesData(annee: number) {
   }
   for (const v of ventesHistoriquesFinancieres) {
     if (v.acheteur) {
-      const existing = buyerMap.get(v.acheteur) ?? { count: 0, total: 0 };
-      buyerMap.set(v.acheteur, {
+      const existing = buyerMap.get(buyerKey(v.acheteur)) ?? { name: v.acheteur.trim(), count: 0, total: 0 };
+      buyerMap.set(buyerKey(v.acheteur), {
+        name: existing.name,
         count: existing.count + 1,
         total: existing.total + (v.total ?? 0),
       });
@@ -139,7 +142,7 @@ async function getFinancesData(annee: number) {
   const topBuyers = [...buyerMap.entries()]
     .sort((a, b) => b[1].total - a[1].total)
     .slice(0, 5)
-    .map(([name, stats]) => ({ name, ...stats }));
+    .map(([, stats]) => stats);
 
   // CA by animal category
   const caVeauxVif = ventesElevage
@@ -258,14 +261,14 @@ export default async function FinancesPage({ searchParams }: PageProps) {
             className="flex min-h-11 items-center gap-1.5 bg-green-700 text-white text-sm font-medium px-3 py-2 rounded-lg shadow"
           >
             <Plus size={16} />
-            Vente groupée
+            Nouvelle vente
           </Link>
           <Link
             href={`/finances?annee=${annee}&nouvelle=1`}
-            className="flex items-center gap-1.5 bg-green-700 text-white text-sm font-medium px-3 py-2 rounded-lg shadow"
+            className="flex min-h-11 items-center gap-1.5 border border-gray-300 bg-white text-gray-700 text-sm font-medium px-3 py-2 rounded-lg"
           >
             <Plus size={16} />
-            Sortie
+            Autre sortie
           </Link>
           </>
         )}
@@ -290,7 +293,6 @@ export default async function FinancesPage({ searchParams }: PageProps) {
 
       <TicketsVente key={annee} tickets={groupSaleTickets(data.sorties)} />
 
-      <CoutAlimentation />
 
       {/* Formulaire nouvelle sortie */}
       {showForm && <SortieForm
@@ -309,9 +311,10 @@ export default async function FinancesPage({ searchParams }: PageProps) {
       >
         <div className="flex items-center gap-2 mb-1">
           <Euro size={18} />
-          <span className="text-sm font-medium opacity-90">Chiffre d&apos;affaires {annee}</span>
+          <span className="text-sm font-medium opacity-90">Chiffre d&apos;affaires renseigné {annee}</span>
         </div>
         <div className="text-3xl font-bold">{formatEuro(data.caTotal)}</div>
+        <p className="mt-1 text-xs text-white/90">Montants connus, définitifs ou prévus ; les ventes sans montant ne sont pas incluses.</p>
         <div className="flex gap-4 mt-3 text-sm opacity-80">
           <div>
             <div className="font-semibold text-white">{formatEuro(data.caVeaux)}</div>
@@ -325,6 +328,9 @@ export default async function FinancesPage({ searchParams }: PageProps) {
         </div>
       </div>
 
+      <Link href="/lab/strategie-vente" className="block rounded-xl border border-gray-200 bg-white p-3 font-semibold text-green-800">Stratégie de vente des veaux →</Link>
+      <details className="rounded-xl border bg-white p-3"><summary className="cursor-pointer font-semibold text-gray-800">Coût de l’alimentation</summary><div className="mt-3"><CoutAlimentation /></div></details>
+      <details className="rounded-xl border bg-white p-3"><summary className="cursor-pointer font-semibold text-gray-800">Statistiques des ventes et sorties</summary><div className="mt-3 space-y-3">
       {/* Stats par catégorie */}
       <div className="grid grid-cols-2 gap-3">
         <div className="bg-white rounded-xl shadow p-3">
@@ -472,6 +478,7 @@ export default async function FinancesPage({ searchParams }: PageProps) {
         </div>
       )}
 
+      </div></details>
       {/* Historique individuel : conserve les autres types de sortie et les actions d’annulation. */}
       {(() => {
         type SortieItem =
