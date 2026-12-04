@@ -123,6 +123,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
   const [zoneMenuPosition, setZoneMenuPosition] = useState({ left: 0, top: 0 });
   const [onlyUnplaced, setOnlyUnplaced] = useState(true);
   const [query, setQuery] = useState("");
+  const [widePlan, setWidePlan] = useState(false);
   const [listMode, setListMode] = useState<"terme" | "suitees" | "nonSuitees">("terme");
   const [group, setGroup] = useState<string[]>([]);
   const [selected, setSelected] = useState("");
@@ -525,7 +526,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
         </div>}
         {notice && <p role="status" className="text-sm font-medium text-slate-700">{notice}</p>}
       </div>
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+      <div className={"grid gap-2 lg:items-start " + (widePlan && !capacityEdit ? "lg:grid-cols-1" : "lg:grid-cols-[minmax(0,1fr)_280px]")}>
       <section className={"min-w-0 space-y-2 " + (mobileView === "plan" ? "" : "hidden lg:block")} aria-label="Lieu sélectionné">
       {building.kind === "prairie" ? <div className="min-h-[240px] rounded-xl border border-emerald-300 bg-emerald-50 p-4" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), building.id); }}>
         <h2 className="text-lg font-bold">{building.name} · {plan.animals.filter(item => location(item, plan) === building.id).length} animaux</h2><p className="mb-3 text-sm text-slate-600">Glisse les animaux ici.</p>
@@ -546,9 +547,9 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
             <details className="mt-1 text-xs"><summary className="cursor-pointer text-slate-600">Légende</summary><div className="mt-1 flex flex-wrap gap-1">{Object.entries(categoryInfo).map(([key, info]) => <span key={key} className={"rounded px-1.5 py-0.5 ring-1 " + info.color}>{info.label}</span>)}</div></details>
             {editing && <p className="text-xs text-slate-600">Glisse une zone ou tire son coin inférieur droit pour la redimensionner.</p>}
           </div>
-          <button type="button" className={button} aria-pressed={editing} onClick={() => { setEditing(!editing); setZoneMenu(null); setZoneEdit(null); setZoneDelete(null); setPreview(null); dragRef.current = null; }}>
+          <div className="flex flex-wrap gap-1"><button type="button" className={button + " hidden lg:inline-flex"} aria-pressed={widePlan} onClick={() => setWidePlan(value => !value)}>{widePlan ? "Afficher la liste" : "Agrandir le plan"}</button><button type="button" className={button} aria-pressed={editing} onClick={() => { setEditing(!editing); setZoneMenu(null); setZoneEdit(null); setZoneDelete(null); setPreview(null); dragRef.current = null; }}>
             {editing ? "Terminer la modification" : "Modifier le plan"}
-          </button>
+          </button></div>
         </div>
         <div ref={planScrollRef} className="overflow-x-auto rounded-xl border border-[#c4d7cf] bg-[#edf4ed] p-2">
           <div ref={gridRef}
@@ -699,7 +700,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
         </div></div>}
       </>}
       </section>
-      <aside ref={asideRef} className={"min-w-0 space-y-2 rounded-xl border border-slate-300 bg-white p-2 lg:max-h-[calc(100dvh-180px)] lg:overflow-y-auto " + (mobileView === "animals" || capacityEdit ? "" : "hidden lg:block")} onDragOver={event => { if (!editing) event.preventDefault(); }} onDrop={event => { if (!editing) { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), reserve); } }}>
+      <aside ref={asideRef} className={"min-w-0 space-y-2 rounded-xl border border-slate-300 bg-white p-2 lg:max-h-[calc(100dvh-180px)] lg:overflow-y-auto " + (mobileView === "animals" || capacityEdit ? "" : "hidden lg:block") + (widePlan && !capacityEdit ? " lg:!hidden" : "")} onDragOver={event => { if (!editing) event.preventDefault(); }} onDrop={event => { if (!editing) { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), reserve); } }}>
       <div className="hidden rounded-lg border-2 border-dashed border-emerald-500 bg-emerald-50 p-2 text-center text-sm font-medium lg:block">↩ Glisser ici pour remettre dans la liste</div>
       <p className="text-sm font-medium" role="status">{notice}</p>
       {capacityEdit && (() => {
@@ -731,8 +732,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
             <option value="nonSuitees">Femelles non suitées</option>
           </select>
         </label>
-        <p className="text-xs text-slate-600">{group.length} sélectionnés · coche plusieurs animaux pour les déplacer ensemble.</p>
-        <button type="button" className={button} onClick={() => setGroup([])}>Effacer la sélection</button>
+        {group.length > 0 && <div className="sticky top-0 z-20 flex items-center justify-between gap-1 rounded bg-emerald-50 p-1 text-xs"><span>{group.length} sélectionnés</span><button type="button" className={button} onClick={() => setGroup([])}>Effacer</button></div>}
         {(() => {
           const base = (onlyUnplaced ? available : plan.animals).filter(item => item.id.includes(query.trim()) || plan.animals.some(calf => calf.mother === item.id && calf.id.includes(query.trim()))).filter(item => {
             if (listMode === "terme") return true;
@@ -745,15 +745,16 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
           if (!categories.some(category => category.items.length > 0)) return <p className="text-sm text-slate-600">Aucun animal correspondant.</p>;
           return categories.filter(category => category.items.length > 0).map(category => <details key={listMode + category.key} data-animal-category={category.key} open={listMode !== "terme" || ["depassees", "imminentes", "gestantes"].includes(category.key)} className="rounded border border-slate-200">
             <summary className={"cursor-pointer rounded p-2 text-sm font-semibold " + category.color}>{category.label} ({category.items.length})</summary>
-            {category.items.map(item => <div key={item.id} draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} className="cursor-grab border-t p-2 text-xs">
+            <label className="flex items-center gap-2 px-2 py-1 text-xs"><input type="checkbox" checked={category.items.every(item => group.includes(item.id))} onChange={event => { const ids = category.items.map(item => item.id); setGroup(current => event.target.checked ? Array.from(new Set([...current, ...ids])) : current.filter(id => !ids.includes(id))); }}/>Tout sélectionner</label>
+            {category.items.map(item => <div key={item.id} draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} className="cursor-grab border-t p-2 text-xs lg:px-1.5 lg:py-1">
               <div className="flex items-center gap-2">
                 <input type="checkbox" aria-label={"Sélectionner " + item.id} checked={group.includes(item.id)} onChange={() => setGroup(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current,item.id])}/>
                 <button type="button" className={"min-h-10 touch-manipulation rounded px-3 py-1 font-bold ring-1 lg:min-h-0 lg:px-1.5 lg:py-0.5 " + categoryInfo[animalCategory(item)].color + (selected === item.id || group.includes(item.id) ? " outline outline-2 outline-emerald-800" : "")} title={animalDetails(item)} onDoubleClick={() => openAnimal(item.id)} onClick={() => { setGroup(current => current.includes(item.id) ? current : []); choose(item.id); }}>{item.id}</button>
-                <span>{item.kind}</span>{plan.animals.some(calf => calf.mother === item.id) && <span className="rounded border border-amber-300 bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-950">Suitée</span>}
+                <span>{item.kind}</span>
               </div>
-              <div className="pl-5 text-slate-600">{positionLabel(item)} {item.age}</div>
+              {(!onlyUnplaced || item.age) && <div className="pl-5 text-slate-600">{!onlyUnplaced && positionLabel(item)} {item.age}</div>}
               {item.due && <div className="pl-5 font-medium text-slate-700">Terme prévu : {item.due.split("-").reverse().join("/")}</div>}
-              {plan.animals.filter(calf => calf.mother === item.id).map(calf => <div key={calf.id} className="ml-5 mt-1 flex flex-wrap items-center gap-1 rounded border-l-2 border-amber-500 bg-amber-100 px-2 py-1 text-amber-950" title={animalDetails(calf)}><span aria-hidden="true">↳</span><button type="button" onDoubleClick={() => openAnimal(calf.id)} className="font-semibold">Veau {calf.id}</button><span>· {calf.age || "Âge inconnu"}</span></div>)}
+              {plan.animals.filter(calf => calf.mother === item.id).map(calf => <div key={calf.id} className="ml-5 mt-1 flex flex-wrap items-center gap-1 rounded border-l-2 border-amber-500 bg-amber-100 px-2 py-1 text-amber-950" title={animalDetails(calf)}><span aria-hidden="true">↳</span><button type="button" onDoubleClick={() => openAnimal(calf.id)} className="font-semibold">{calf.id}</button><span>· {calf.age || "Âge inconnu"}</span></div>)}
             </div>)}
           </details>);
         })()}
