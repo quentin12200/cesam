@@ -18,9 +18,10 @@ interface Props {
   initialAnimalId?: string;
   initialAnimalIds?: string[];
   returnTo?: string;
+  initialNature?: "VENTE" | "MORT";
 }
 
-export default function SortieForm({ animaux, annee, initialAnimalId, initialAnimalIds, returnTo }: Props) {
+export default function SortieForm({ animaux, annee, initialAnimalId, initialAnimalIds, returnTo, initialNature = "VENTE" }: Props) {
   const router = useRouter();
 
   function fermer() {
@@ -45,15 +46,15 @@ export default function SortieForm({ animaux, annee, initialAnimalId, initialAni
 
   return (
     <SortieEditorModal
-      title={initialAnimalIds ? "Vendre / sortir des animaux" : "Enregistrer une sortie"}
+      title={initialAnimalIds ? "Enregistrer une vente" : initialNature === "MORT" ? "Déclarer une mortalité" : "Enregistrer une sortie"}
       animalLabel={animalSelectionne ? `${animalSelectionne.nutrav} — ${animalSelectionne.nobovi ?? "Sans nom"}` : undefined}
       animals={animaux}
       initialAnimalIds={initialAnimalIds}
-      submitLabel={initialAnimalIds ? "Enregistrer la vente groupée" : undefined}
+      submitLabel={initialAnimalIds ? "Enregistrer la vente" : undefined}
       initial={{
         animalId: initialAnimalId,
         date: new Date().toISOString().slice(0, 10),
-        nature: "VENTE",
+        nature: initialNature,
       }}
       onClose={fermer}
       onSubmit={enregistrer}
