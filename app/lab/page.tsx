@@ -31,6 +31,7 @@ export default function CesamLabPage() {
       <Link href="/prototype-espace-travail" prefetch={false} className="min-h-11 rounded-xl border bg-white p-3 text-sm font-bold">Prototype espace de travail</Link>
       <Link href="/prototype-accueil-v3" prefetch={false} className="min-h-11 rounded-xl border bg-white p-3 text-sm font-bold">Prototype accueil V3</Link>
       <Link href="/stabulation" prefetch={false} className="min-h-11 rounded-xl border border-blue-200 bg-white p-3 text-sm font-bold text-blue-900">Stabulation interactive · placer les animaux</Link>
+      <Link href="/lab/tickets-vente" prefetch={false} className="min-h-11 rounded-xl border border-blue-200 bg-white p-3 text-sm font-bold text-blue-900">Tickets de vente · maquette</Link>
       <Link href="/lab/strategie-vente" prefetch={false} className="min-h-11 rounded-xl border border-blue-200 bg-white p-3 text-sm font-bold text-blue-900">Stratégie de vente des veaux · simulateur</Link>
     </nav>
     <LabExplorer animaux={animaux} echeances={echeances} />
