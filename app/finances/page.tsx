@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
-import { TrendingUp, Package, Euro, Plus, BarChart2 } from "lucide-react";
+import { TrendingUp, Package, Euro, Plus, BarChart2, ChevronDown } from "lucide-react";
 import EconomyYearSelector from "./EconomyYearSelector";
 import SortieForm from "./SortieForm";
 import TicketsVente from "./TicketsVente";
@@ -256,18 +256,19 @@ export default async function FinancesPage({ searchParams }: PageProps) {
     <div className="p-4 space-y-4 max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto">
       <div className="flex flex-wrap items-center gap-2 mt-2">
         <h2 className="text-xl font-bold text-gray-800 flex-1">Finances</h2>
-        {!showForm && !chooseExit && (
-          <Link href={`/finances?annee=${annee}&nouvelle=choix`} className="flex min-h-11 items-center gap-1.5 bg-green-700 text-white text-sm font-medium px-3 py-2 rounded-lg shadow">
-            <Plus size={16} /> Enregistrer une sortie
-          </Link>
+        {!showForm && (
+          <details open={chooseExit || undefined} className="relative z-20">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-lg bg-green-700 px-3 py-2 text-sm font-medium text-white shadow [&::-webkit-details-marker]:hidden">
+              <Plus size={16} /> Enregistrer une sortie <ChevronDown size={16} />
+            </summary>
+            <div className="absolute right-0 top-full mt-1 min-w-40 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg">
+              <Link href={`/finances?annee=${annee}&nouvelle=groupe`} className="block min-h-11 px-4 py-3 text-sm font-medium text-gray-800 hover:bg-green-50">Vente</Link>
+              <Link href={`/finances?annee=${annee}&nouvelle=mort`} className="block min-h-11 border-t border-gray-100 px-4 py-3 text-sm font-medium text-gray-800 hover:bg-gray-50">Mort</Link>
+            </div>
+          </details>
         )}
       </div>
 
-      {chooseExit && <section className="space-y-3 rounded-xl border bg-white p-4" aria-labelledby="titre-sortie">
-        <div className="flex items-center justify-between gap-2"><h3 id="titre-sortie" className="font-bold">Enregistrer une sortie</h3><Link href={`/finances?annee=${annee}`} className="text-sm underline">Annuler</Link></div>
-        <Link href={`/finances?annee=${annee}&nouvelle=groupe`} className="block rounded-lg border border-green-200 p-3 hover:bg-green-50"><strong className="block text-green-800">Vente →</strong><span className="text-sm text-gray-600">Un ou plusieurs animaux, poids, prix et ticket de vente.</span></Link>
-        <Link href={`/finances?annee=${annee}&nouvelle=mort`} className="block rounded-lg border border-gray-200 p-3 hover:bg-gray-50"><strong className="block text-gray-800">Mortalité →</strong><span className="text-sm text-gray-600">Animal, date, cause du décès et observations.</span></Link>
-      </section>}
       <FinancesTabs active="economie" />
 
       <div className="flex items-end gap-2">
