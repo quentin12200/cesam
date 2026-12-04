@@ -14,6 +14,7 @@ import {
   HeartHandshake,
   HeartPulse,
   LayoutGrid,
+  LogOut,
   Network,
   Pill,
   Plus,
@@ -59,6 +60,7 @@ type NoterAction =
   | { kind: "lien"; href: string; label: string; hint: string; icon: Icon; className: string };
 
 const NOTER_ACTIONS: NoterAction[] = [
+  { kind: "lien", href: "/finances?nouvelle=choix", label: "Une sortie", hint: "Vente ou mortalité", icon: LogOut, className: "border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100" },
   { kind: "animal", action: "chaleur", label: "Une chaleur", hint: "Vache vue en chaleur", icon: ACTION_VISUALS.chaleur.icon, className: ACTION_VISUALS.chaleur.className },
   { kind: "animal", action: "saillie", label: "Une saillie ou IA", hint: "Taureau ou insémination", icon: ACTION_VISUALS.saillieIA.icon, className: ACTION_VISUALS.saillieIA.className },
   { kind: "animal", action: "evenement", label: "Un soin ou un souci", hint: "Traitement, boiterie, observation", icon: ACTION_VISUALS.evenementSanitaire.icon, className: ACTION_VISUALS.evenementSanitaire.className },
