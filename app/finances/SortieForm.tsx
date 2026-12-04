@@ -8,6 +8,7 @@ interface Animal {
   nutrav: string;
   nobovi: string | null;
   sexbov: string;
+  danais?: Date | string | null;
   categorie: string | null;
   poidsVif?: number | null;
 }
