@@ -106,6 +106,7 @@ export default function SortieEditorModal({ title, initial, animalLabel, animals
   const selectedFields = useRef<HTMLElement>(null);
   const [animalId, setAnimalId] = useState(initial.animalId ?? "");
   const [animalSearch, setAnimalSearch] = useState("");
+  const [animalListOpen, setAnimalListOpen] = useState(true);
   const [causeOptions, setCauseOptions] = useState<string[]>([]);
   const [causeSearch, setCauseSearch] = useState(initial.causeMortalite ? (CAUSES_MORTALITE_LABELS[initial.causeMortalite] ?? initial.causeMortalite) : "");
   const [causeFocused, setCauseFocused] = useState(false);
@@ -254,14 +255,8 @@ export default function SortieEditorModal({ title, initial, animalLabel, animals
                   {animalIds.length} sélectionné{animalIds.length > 1 ? "s" : ""}
                 </span>
               </div>
-              {selectedAnimals.length > 0 && (
-                <button type="button" onClick={() => selectedFields.current?.scrollIntoView({ block: "start" })}
-                  className="mb-2 min-h-11 w-full rounded-lg border border-green-200 bg-green-50 px-3 text-sm font-semibold text-green-900">
-                  Saisir les poids et prix
-                </button>
-              )}
-              <input type="search" aria-label="Rechercher un animal à vendre" placeholder="Rechercher un numéro ou un nom…" value={animalSearch} onChange={(e) => setAnimalSearch(e.target.value)} className={`${champ} mb-2`} />
-              <div className="max-h-64 space-y-2 overflow-y-auto rounded-lg border border-gray-200 p-2">
+              <input type="search" aria-label="Rechercher un animal à vendre" placeholder="Rechercher un numéro ou un nom…" value={animalSearch} onChange={(e) => {setAnimalSearch(e.target.value);setAnimalListOpen(true);}} className={`${champ} mb-2`} />
+              {animalListOpen && <div className="max-h-64 space-y-1 overflow-y-auto rounded-lg border border-gray-200 p-2">
                 {filteredAnimals.map((animal) => {
                   const selected = animalIds.includes(animal.id);
                   return (
@@ -280,7 +275,10 @@ export default function SortieEditorModal({ title, initial, animalLabel, animals
                     </div>
                   );
                 })}
-              </div>
+                {!filteredAnimals.length && <p className="p-3 text-sm text-gray-500">Aucun animal trouvé.</p>}
+              </div>}
+              {selectedAnimals.length > 0 && <div className="mt-2 flex flex-wrap gap-1">{selectedAnimals.map(a => <button key={a.id} type="button" aria-label={`Retirer l’animal ${a.nutrav}`} onClick={() => setAnimalIds(current => current.filter(id => id !== a.id))} className="inline-flex items-center gap-1 rounded-md border border-green-200 bg-green-50 px-2 py-1 text-sm text-green-900">{a.nutrav} <X size={12}/></button>)}</div>}
+              <button type="button" aria-expanded={animalListOpen} disabled={animalListOpen && !animalIds.length} onClick={() => {setAnimalListOpen(!animalListOpen); if (animalListOpen) requestAnimationFrame(() => selectedFields.current?.scrollIntoView({block:"start"}));}} className="mt-2 min-h-11 w-full rounded-lg border border-green-200 bg-green-50 px-3 text-sm font-semibold text-green-900 disabled:opacity-50">{animalListOpen ? `Valider la sélection (${animalIds.length})` : "Modifier la sélection"}</button>
             </div>
           ) : <div><label className="block text-sm font-medium text-gray-700 mb-1">Animal *</label>
             <input type="search" aria-label="Rechercher un animal" placeholder="Numéro ou nom…" value={animalSearch} onChange={(e) => {
