@@ -42,7 +42,8 @@ export default function CesamLabPage() {
       <h2 className="text-lg font-bold">Ateliers par fonctionnalité</h2>
       <p className="mb-3 text-sm text-slate-600">Les essais indépendants restent accessibles ici.</p>
       <nav className="grid gap-2 sm:grid-cols-2" aria-label="Ateliers">
-        <Link href="/stabulation" prefetch={false} className="min-h-11 rounded-xl border p-3 text-sm font-bold">Stabulation interactive</Link>
+        <Link href="/stabulation" prefetch={false} className="min-h-11 rounded-xl border p-3 text-sm font-bold">Stabulation A · actuelle</Link>
+        <Link href="/lab/stabulation-epuree" prefetch={false} className="min-h-11 rounded-xl border p-3 text-sm font-bold">Stabulation B · épurée</Link>
         <Link href="/lab/tickets-vente" prefetch={false} className="min-h-11 rounded-xl border p-3 text-sm font-bold">Tickets de vente · maquette</Link>
         <Link href="/lab/strategie-vente" prefetch={false} className="min-h-11 rounded-xl border p-3 text-sm font-bold">Stratégie de vente · simulateur</Link>
         <LabSalesShortcut />
