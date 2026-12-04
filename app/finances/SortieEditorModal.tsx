@@ -16,6 +16,7 @@ export interface SortieAnimalOption {
   nutrav: string;
   nobovi: string | null;
   sexbov?: string;
+  danais?: Date | string | null;
   categorie?: string | null;
   poidsVif?: number | null;
 }
@@ -99,6 +100,23 @@ export function categorieSortieAnimal(categorie?: string | null, sexe?: string):
   if (valeur.includes("TAUREAU")) return "TAUREAU";
   if (valeur.includes("VACHE")) return "VACHE";
   return sexe === "F" ? "VACHE" : "VEAU";
+}
+
+
+function AnimalOptionLabel({ animal }: { animal: SortieAnimalOption }) {
+  const birth = animal.danais ? new Date(animal.danais) : null;
+  const now = new Date();
+  let age = "";
+  if (birth && Number.isFinite(birth.getTime()) && birth <= now) {
+    const months = (now.getUTCFullYear() - birth.getUTCFullYear()) * 12 + now.getUTCMonth() - birth.getUTCMonth() - (now.getUTCDate() < birth.getUTCDate() ? 1 : 0);
+    age = months < 1 ? "< 1 mois" : months < 24 ? `${months} mois` : `${Math.floor(months / 12)} ans${months % 12 ? ` ${months % 12} m` : ""}`;
+  }
+  return <span className="flex min-w-0 flex-1 items-center gap-2">
+    <strong className="shrink-0 text-sm text-gray-900">{animal.nutrav}</strong>
+    {(animal.sexbov === "F" || animal.sexbov === "M") && <span aria-label={animal.sexbov === "F" ? "Femelle" : "Mâle"} className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${animal.sexbov === "F" ? "bg-pink-50 text-pink-800" : "bg-blue-50 text-blue-800"}`}>{animal.sexbov}</span>}
+    <span className="min-w-0 flex-1 truncate text-sm font-normal text-gray-700">{animal.nobovi ?? "Sans nom"}</span>
+    {age && <span className="shrink-0 text-xs font-normal text-gray-500">{age}</span>}
+  </span>;
 }
 
 export default function SortieEditorModal({ title, initial, animalLabel, animals, initialAnimalIds, submitLabel = "Enregistrer", onClose, onSubmit, onDelete }: Props) {
@@ -268,9 +286,7 @@ export default function SortieEditorModal({ title, initial, animalLabel, animals
                           onChange={() => setAnimalIds((current) => toggleAnimalSelection(current, animal.id))}
                           className="h-5 w-5 rounded border-gray-300 text-green-700"
                         />
-                        <span className="min-w-0 flex-1 text-sm font-semibold text-gray-900">
-                          {animal.nutrav} — {animal.nobovi ?? "Sans nom"}
-                        </span>
+                        <AnimalOptionLabel animal={animal} />
                       </label>
                     </div>
                   );
@@ -288,10 +304,10 @@ export default function SortieEditorModal({ title, initial, animalLabel, animals
               setAnimalId(query.trim() && exact.length === 1 ? exact[0].id : "");
             }} className={`${champ} mb-2`} />
             {animalId ? <div className="flex items-center justify-between gap-2 rounded-lg border border-green-300 bg-green-50 p-3 text-green-900">
-              <strong>{animals?.find(a => a.id === animalId)?.nutrav} — {animals?.find(a => a.id === animalId)?.nobovi ?? "Sans nom"} ✓</strong>
+              {animals.find(a => a.id === animalId) && <AnimalOptionLabel animal={animals.find(a => a.id === animalId)!} />}
               <button type="button" className="text-sm underline" onClick={() => {setAnimalId("");setAnimalSearch("");}}>Modifier</button>
             </div> : <div className="max-h-48 overflow-y-auto rounded-lg border">
-              {filteredAnimals.map(a => <button key={a.id} type="button" className="block min-h-11 w-full border-b px-3 text-left hover:bg-green-50" onClick={() => {setAnimalId(a.id);setAnimalSearch(a.nutrav);}}>{a.nutrav} — {a.nobovi ?? "Sans nom"}</button>)}
+              {filteredAnimals.map(a => <button key={a.id} type="button" className="flex min-h-11 w-full items-center border-b px-3 text-left hover:bg-green-50" onClick={() => {setAnimalId(a.id);setAnimalSearch(a.nutrav);}}><AnimalOptionLabel animal={a} /></button>)}
               {!filteredAnimals.length && <p className="p-3 text-sm text-gray-500">Aucun animal trouvé.</p>}
             </div>}
           </div>)}
