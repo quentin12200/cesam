@@ -5,8 +5,10 @@ import Link from "next/link";
 import { TrendingUp, Package, Euro, Plus, BarChart2 } from "lucide-react";
 import EconomyYearSelector from "./EconomyYearSelector";
 import SortieForm from "./SortieForm";
+import TicketsVente from "./TicketsVente";
 import PrixGroupes from "./PrixGroupes";
 import { missingPriceMode } from "@/lib/grouped-sale";
+import { groupSaleTickets } from "@/lib/sale-tickets";
 import AnnulerSortieButton from "./AnnulerSortieButton";
 import EditSortieDrawer from "./EditSortieDrawer";
 import CoutAlimentation from "./CoutAlimentation";
@@ -286,6 +288,8 @@ export default async function FinancesPage({ searchParams }: PageProps) {
         </Link>
       </div>
 
+      <TicketsVente key={annee} tickets={groupSaleTickets(data.sorties)} />
+
       <CoutAlimentation />
 
       {/* Formulaire nouvelle sortie */}
@@ -468,7 +472,7 @@ export default async function FinancesPage({ searchParams }: PageProps) {
         </div>
       )}
 
-      {/* Liste des sorties */}
+      {/* Historique individuel : conserve les autres types de sortie et les actions d’annulation. */}
       {(() => {
         type SortieItem =
           | { kind: "sortie"; date: Date; id: string; data: (typeof data.sorties)[number] }
@@ -482,10 +486,10 @@ export default async function FinancesPage({ searchParams }: PageProps) {
         const totalCount = items.length;
 
         return (
-          <div className="bg-white rounded-xl shadow p-3">
-            <h3 className="font-semibold text-gray-800 mb-2">
-              Sorties {annee} ({totalCount})
-            </h3>
+          <details className="bg-white rounded-xl shadow p-3">
+            <summary className="cursor-pointer font-semibold text-gray-800 mb-2">
+              Historique des sorties individuelles {annee} ({totalCount})
+            </summary>
             <PrixGroupes key={annee} ventes={data.sorties.flatMap((sortie) => {
               const mode = missingPriceMode(sortie);
               return mode ? [{ id: sortie.id, mode, numero: sortie.animal.nutrav, nom: sortie.animal.nobovi,
@@ -617,7 +621,7 @@ export default async function FinancesPage({ searchParams }: PageProps) {
                 })}
               </div>
             )}
-          </div>
+          </details>
         );
       })()}
     </div>
