@@ -776,7 +776,7 @@ export default function Stabulation() {
               <div className="flex items-center gap-2">
                 <input type="checkbox" aria-label={"Sélectionner " + item.id} checked={group.includes(item.id)} onChange={() => setGroup(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current,item.id])}/>
                 <button type="button" className={"rounded px-1.5 py-0.5 font-bold ring-1 " + categoryInfo[animalCategory(item)].color} title={animalDetails(item)} onClick={() => choose(item.id)}>{item.id}</button>
-                <span className="truncate text-slate-600">{item.kind}</span>{plan.animals.some(calf => calf.mother === item.id) && <span title="Suitée" className="font-bold text-amber-800">S</span>}{item.due && <span className="ml-auto whitespace-nowrap text-slate-600">{item.due.split("-").slice(1).reverse().join("/")}</span>}
+                <span className="truncate text-slate-600">{item.kind}</span>{item.due && <span className="ml-auto whitespace-nowrap text-slate-600">{item.due.split("-").slice(1).reverse().join("/")}</span>}
               </div>
               {(!onlyUnplaced || item.age) && <div className="pl-5 text-slate-600">{!onlyUnplaced && positionLabel(item)} {item.age}</div>}
               {plan.animals.filter(calf => calf.mother === item.id).map(calf => <div key={calf.id} className="ml-5 mt-1 flex flex-wrap items-center gap-1 rounded border-l-2 border-amber-500 bg-amber-100 px-2 py-1 text-amber-950" title={animalDetails(calf)}><span aria-hidden="true">↳</span><span className="font-semibold">{calf.id}</span><span>· {calf.age || "Âge inconnu"}</span></div>)}
