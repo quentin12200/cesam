@@ -457,6 +457,50 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
     return lines.join("\n");
   }
 
+  function printPlan() {
+    const popup = window.open("", "_blank", "width=1100,height=800");
+    if (!popup) { setNotice("Autorise les fenêtres contextuelles pour imprimer le plan."); return; }
+    popup.opener = null;
+    const doc = popup.document;
+    doc.title = building.name + " — Plan";
+    const css = doc.createElement("style");
+    css.textContent = "@page{size:A4 landscape;margin:8mm}*{box-sizing:border-box}body{font:12px Arial,sans-serif;color:#172e29;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}h1{font-size:20px;margin:0 0 4px}p{margin:0 0 8px}.plan{display:grid;gap:3px;min-height:145mm}.zone{border:1.5px solid #487570;border-radius:4px;padding:4px;background:#e1efea;min-width:0;break-inside:avoid}.zone strong{display:block;font-size:10px;margin-bottom:3px}.animals{display:flex;flex-wrap:wrap;gap:3px}.animal{font-size:10px;font-weight:bold;border:1px solid #82958c;border-radius:3px;padding:2px 3px;background:white}.legend{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0;font-size:10px}@media screen{body{padding:16px}}";
+    doc.head.appendChild(css);
+    const add = (parent: HTMLElement, tag: string, value: string, cls = "") => {
+      const el = doc.createElement(tag); el.textContent = value; el.className = cls; parent.appendChild(el); return el;
+    };
+    add(doc.body, "h1", building.name);
+    add(doc.body, "p", "Plan au " + new Date().toLocaleDateString("fr-FR"));
+    const colors: Record<string, string> = {depassees:"#fecaca", imminentes:"#fed7aa", gestantes:"#bbf7d0", confirmation:"#fef3c7", vides:"#fecaca", engraissement:"#e9d5ff", sevres:"#dbeafe", taureaux:"#e2e8f0"};
+    const legend = add(doc.body, "div", "", "legend");
+    Object.entries(categoryInfo).forEach(([key, info]) => { const el = add(legend, "span", info.label, "animal"); el.style.background = colors[key] || "#fff"; });
+    const grid = add(doc.body, "div", "", "plan");
+    const renderAnimals = (parent: HTMLElement, items: Animal[]) => {
+      const list = add(parent, "div", "", "animals");
+      items.forEach(item => { const el = add(list, "span", item.id, "animal"); el.style.background = colors[animalCategory(item)] || "#fff"; });
+    };
+    if (building.kind === "prairie") {
+      const zone = add(grid, "div", "", "zone");
+      const items = plan.animals.filter(item => location(item, plan) === building.id);
+      add(zone, "strong", items.length + " animaux");
+      renderAnimals(zone, items);
+    } else {
+      grid.style.gridTemplateColumns = "repeat(" + gridColumns + ", minmax(0,1fr))";
+      grid.style.gridTemplateRows = "repeat(" + gridRows + ", minmax(min-content,1fr))";
+      building.zones.forEach(box => {
+        const zone = add(grid, "div", "", "zone");
+        zone.style.gridColumn = box.column + " / span " + box.width;
+        zone.style.gridRow = box.row + " / span " + box.height;
+        if (box.kind === "couloir") { zone.style.background = "#bdd4d0"; add(zone, "strong", "Couloir central"); return; }
+        if (box.kind === "veaux") { zone.style.background = "#efe6c6"; add(zone, "strong", "Coin à veaux"); }
+        else add(zone, "strong", occupiedTotal(box) + " / " + totalCapacity(box) + " · " + free(box) + " places libres");
+        renderAnimals(zone, plan.animals.filter(item => location(item, plan) === box.id));
+      });
+    }
+    popup.focus();
+    popup.print();
+  }
+
   function positionLabel(item: Animal) {
     const id = location(item, plan);
     const site = plan.buildings.find(site => site.id === id || site.zones.some(box => box.id === id));
@@ -468,6 +512,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
       <TroupeauTabs />
       <header className="flex items-center justify-between gap-2">
         <h1 className="text-xl font-semibold text-emerald-950">Mes lieux de vie</h1>
+        <button type="button" className={button + " ml-auto"} onClick={printPlan}>Imprimer le plan</button>
         <details className="relative z-30">
           <summary className="cursor-pointer list-none rounded-lg border border-slate-300 bg-white px-3 py-1 text-sm font-medium hover:bg-slate-100" aria-label="Gérer les lieux de vie">⋯ Gérer</summary>
           <div className="absolute right-0 mt-1 w-56 rounded-lg border border-slate-300 bg-white p-1 shadow-lg">
