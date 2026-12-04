@@ -212,7 +212,7 @@ async function getFinancesData(annee: number) {
 async function getAnimauxActifs() {
   return prisma.animal.findMany({
     where: { statut: "ACTIF" },
-    select: { id: true, nutrav: true, nobovi: true, sexbov: true, categorie: true },
+    select: { id: true, nutrav: true, nobovi: true, sexbov: true, categorie: true, danais: true },
     orderBy: { nutrav: "asc" },
   });
 }
