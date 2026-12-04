@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import LabSalesShortcut from "@/components/LabSalesShortcut";
 import PrototypeAccueilV3 from "./PrototypeAccueilV3";
 
 export const metadata: Metadata = {
@@ -7,5 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function PrototypeAccueilV3Page() {
-  return <PrototypeAccueilV3 />;
+  return <PrototypeAccueilV3 salesShortcut={<LabSalesShortcut />} />;
 }

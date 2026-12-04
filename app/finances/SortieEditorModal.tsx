@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, X } from "lucide-react";
 import { CAUSES_MORTALITE, CAUSES_MORTALITE_LABELS } from "@/lib/utils";
 import RecordActionsMenu from "@/components/RecordActionsMenu";
@@ -24,6 +24,7 @@ export interface SortieEditorValues {
   animalId: string;
   animalIds?: string[];
   animalWeights?: Record<string, number | null>;
+  animalPrices?: Record<string, number | null>;
   date: string;
   nature: SortieNature;
   categorieSortie: SortieCategorie;
@@ -102,6 +103,7 @@ export function categorieSortieAnimal(categorie?: string | null, sexe?: string):
 
 export default function SortieEditorModal({ title, initial, animalLabel, animals, initialAnimalIds, submitLabel = "Enregistrer", onClose, onSubmit, onDelete }: Props) {
   const multiSelect = initialAnimalIds !== undefined;
+  const selectedFields = useRef<HTMLElement>(null);
   const [animalId, setAnimalId] = useState(initial.animalId ?? "");
   const [animalSearch, setAnimalSearch] = useState("");
   const [causeOptions, setCauseOptions] = useState<string[]>([]);
@@ -116,8 +118,12 @@ export default function SortieEditorModal({ title, initial, animalLabel, animals
   const [sexeSortie, setSexeSortie] = useState(initial.sexeSortie ?? "F");
   const [modeVente, setModeVente] = useState<ModeVente>((initial.modeVente as ModeVente) || "VIF");
   const [carcassWeights, setCarcassWeights] = useState<Record<string, string>>({});
+  const [livePrices, setLivePrices] = useState<Record<string, string>>({});
+  const [carcassPrices, setCarcassPrices] = useState<Record<string, string>>({});
   const animalWeights = modeVente === "VIF" ? liveWeights : carcassWeights;
   const setAnimalWeights = modeVente === "VIF" ? setLiveWeights : setCarcassWeights;
+  const animalPrices = modeVente === "VIF" ? livePrices : carcassPrices;
+  const setAnimalPrices = modeVente === "VIF" ? setLivePrices : setCarcassPrices;
   const [acheteur, setAcheteur] = useState(initial.acheteur ?? "");
   const [poidsVifVente, setPoidsVifVente] = useState(nombreInitial(initial.poidsVifVente));
   const [prixKgVif, setPrixKgVif] = useState(nombreInitial(initial.prixKgVif));
@@ -132,16 +138,24 @@ export default function SortieEditorModal({ title, initial, animalLabel, animals
   const [error, setError] = useState<string | null>(null);
 
   const filteredAnimals = useMemo(() => (animals ?? []).filter((animal) => `${animal.nutrav} ${animal.nobovi ?? ""}`.toLocaleLowerCase("fr").includes(animalSearch.trim().toLocaleLowerCase("fr"))), [animals, animalSearch]);
+  const selectedAnimals = useMemo(() => {
+    const byId = new Map(animals?.map((animal) => [animal.id, animal]));
+    return animalIds.flatMap((id) => {
+      const animal = byId.get(id);
+      return animal ? [animal] : [];
+    });
+  }, [animals, animalIds]);
   const availableCauses = useMemo(() => [...new Set(["Inconnue", ...CAUSES_MORTALITE, ...causeOptions, ...(causeMortalite ? [causeMortalite] : [])])].sort((a, b) => (CAUSES_MORTALITE_LABELS[a] ?? a).localeCompare(CAUSES_MORTALITE_LABELS[b] ?? b, "fr")), [causeOptions, causeMortalite]);
   useEffect(() => { if (nature !== "MORT") return; let active = true; fetch("/api/sorties/causes").then((r) => { if (!r.ok) throw new Error("Causes indisponibles"); return r.json(); }).then((causes) => { if (active && Array.isArray(causes)) setCauseOptions(causes.filter((cause): cause is string => typeof cause === "string")); }).catch(() => {}); return () => { active = false; }; }, [nature]);
   const poidsActif = modeVente === "VIF" ? poidsVifVente : poidsCarcasse;
   const prixActif = modeVente === "VIF" ? prixKgVif : prixKgCarcasse;
   const montantCalcule = useMemo(() => {
-    if (multiSelect) return groupedSaleTotal(animalIds, animalWeights, prixActif);
+    if (multiSelect) return groupedSaleTotal(animalIds, animalWeights, prixActif, animalPrices);
     if (nature !== "VENTE" || !poidsActif || !prixActif) return null;
     const montant = parseFloat(poidsActif) * parseFloat(prixActif);
     return Number.isFinite(montant) ? Math.round(montant * 100) / 100 : null;
-  }, [animalIds, animalWeights, multiSelect, nature, poidsActif, prixActif]);
+  }, [animalIds, animalWeights, animalPrices, multiSelect, nature, poidsActif, prixActif]);
+  const partialTotal = multiSelect && animalIds.some((id) => !animalWeights[id]?.trim() || !(animalPrices[id]?.trim() || prixActif.trim()));
 
   useEffect(() => {
     if (multiSelect) return;
@@ -180,6 +194,10 @@ export default function SortieEditorModal({ title, initial, animalLabel, animals
         animalIds: multiSelect ? animalIds : undefined,
         animalWeights: multiSelect ? Object.fromEntries(animalIds.map((id) => {
           const value = parseFloat(animalWeights[id] ?? "");
+          return [id, Number.isFinite(value) ? value : null];
+        })) : undefined,
+        animalPrices: multiSelect ? Object.fromEntries(animalIds.map((id) => {
+          const value = parseFloat(animalPrices[id] ?? "");
           return [id, Number.isFinite(value) ? value : null];
         })) : undefined,
         date, nature: multiSelect ? "VENTE" : nature, categorieSortie, sexeSortie,
@@ -228,12 +246,18 @@ export default function SortieEditorModal({ title, initial, animalLabel, animals
           {error && <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">{error}</div>}
           {animals && (multiSelect ? (
             <div>
-              <div className="mb-2 flex items-center justify-between gap-3">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm font-semibold text-gray-800">Animaux à vendre</span>
                 <span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-bold text-green-800">
                   {animalIds.length} sélectionné{animalIds.length > 1 ? "s" : ""}
                 </span>
               </div>
+              {selectedAnimals.length > 0 && (
+                <button type="button" onClick={() => selectedFields.current?.scrollIntoView({ block: "start" })}
+                  className="mb-2 min-h-11 w-full rounded-lg border border-green-200 bg-green-50 px-3 text-sm font-semibold text-green-900">
+                  Saisir les poids et prix
+                </button>
+              )}
               <input type="search" aria-label="Rechercher un animal à vendre" placeholder="Rechercher un numéro ou un nom…" value={animalSearch} onChange={(e) => setAnimalSearch(e.target.value)} className={`${champ} mb-2`} />
               <div className="max-h-64 space-y-2 overflow-y-auto rounded-lg border border-gray-200 p-2">
                 {filteredAnimals.map((animal) => {
@@ -251,19 +275,6 @@ export default function SortieEditorModal({ title, initial, animalLabel, animals
                           {animal.nutrav} — {animal.nobovi ?? "Sans nom"}
                         </span>
                       </label>
-                      {selected && (
-                        <label className="ml-8 mt-1 flex items-center gap-2 text-xs text-gray-600">
-                          {modeVente === "VIF" ? "Poids vif (kg)" : "Poids carcasse (kg)"}
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.1"
-                            value={animalWeights[animal.id] ?? ""}
-                            onChange={(event) => setAnimalWeights((current) => ({ ...current, [animal.id]: event.target.value }))}
-                            className="min-h-10 w-28 rounded-lg border border-gray-300 px-2 text-sm text-gray-900"
-                          />
-                        </label>
-                      )}
                     </div>
                   );
                 })}
@@ -286,8 +297,35 @@ export default function SortieEditorModal({ title, initial, animalLabel, animals
               : modeVente === "VIF" ? <><div><label className="block text-sm font-medium text-gray-700 mb-1">Poids vif (kg)</label><input type="number" min="0" step="0.1" value={poidsVifVente} onChange={(e) => setPoidsVifVente(e.target.value)} className={champ} /></div><div><label className="block text-sm font-medium text-gray-700 mb-1">Prix / kg vif (€)</label><input type="number" min="0" step="0.01" value={prixKgVif} onChange={(e) => setPrixKgVif(e.target.value)} className={champ} /></div></> : <><div><label className="block text-sm font-medium text-gray-700 mb-1">Poids carcasse (kg)</label><input type="number" min="0" step="0.1" value={poidsCarcasse} onChange={(e) => setPoidsCarcasse(e.target.value)} className={champ} /></div><div><label className="block text-sm font-medium text-gray-700 mb-1">Prix / kg carcasse (€)</label><input type="number" min="0" step="0.01" value={prixKgCarcasse} onChange={(e) => setPrixKgCarcasse(e.target.value)} className={champ} /></div></>}</div>
           </>}
 
+          {multiSelect && selectedAnimals.length > 0 && (
+            <section ref={selectedFields} aria-labelledby="selected-sale-animals" className="scroll-mt-20 space-y-2">
+              <h4 id="selected-sale-animals" className="font-semibold text-gray-800">Poids et prix par animal</h4>
+              <p className="text-sm text-gray-600">Le prix commun s’applique si tu laisses le prix de l’animal vide. Tu peux aussi saisir tous les prix séparément.</p>
+              {selectedAnimals.map((animal) => (
+                <fieldset key={animal.id} className="grid min-w-0 grid-cols-2 gap-2 rounded-lg border border-gray-200 px-2 pb-2">
+                  <legend className="max-w-full truncate px-1 text-sm font-bold text-gray-900">{animal.nutrav}{animal.nobovi ? ` · ${animal.nobovi}` : ""}</legend>
+                  <label className="min-w-0 text-xs font-medium text-gray-700">
+                    {modeVente === "VIF" ? "Poids vif (kg)" : "Poids carcasse (kg)"}
+                    <input type="number" inputMode="decimal" min="0.1" step="0.1"
+                      value={animalWeights[animal.id] ?? ""}
+                      onChange={(e) => setAnimalWeights((current) => ({ ...current, [animal.id]: e.target.value }))}
+                      className={champ} />
+                  </label>
+                  <label className="min-w-0 text-xs font-medium text-gray-700">
+                    Prix (€/kg)
+                    <input type="number" inputMode="decimal" min="0" step="0.01"
+                      placeholder={prixActif ? `Commun : ${prixActif}` : "Facultatif"}
+                      value={animalPrices[animal.id] ?? ""}
+                      onChange={(e) => setAnimalPrices((current) => ({ ...current, [animal.id]: e.target.value }))}
+                      className={champ} />
+                  </label>
+                </fieldset>
+              ))}
+            </section>
+          )}
+
           <div><label className="block text-sm font-medium text-gray-700 mb-1">Date de sortie</label><input type="date" value={date} onChange={(e) => setDate(e.target.value)} required className={champ} /></div>
-          {nature === "VENTE" && <><div><label className="block text-sm font-medium text-gray-700 mb-1">Marchand</label><MarchandSelect value={acheteur} onChange={setAcheteur} /></div>{montantCalcule != null && <div className="bg-green-50 border border-green-200 rounded-lg p-3 text-sm"><span className="text-gray-600">Total calculé : </span><span className="font-bold text-green-700 text-base">{montantCalcule.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € HT</span></div>}{!multiSelect && <div><label className="block text-sm font-medium text-gray-700 mb-1">Prix définitif HT (€)</label><input type="number" min="0" step="0.01" value={prixDefinitifHT} onChange={(e) => setPrixDefinitifHT(e.target.value)} placeholder={montantCalcule?.toFixed(2) ?? ""} className={champ} /></div>}</>}
+          {nature === "VENTE" && <><div><label className="block text-sm font-medium text-gray-700 mb-1">Marchand</label><MarchandSelect value={acheteur} onChange={setAcheteur} /></div>{montantCalcule != null && <div className="bg-green-50 border border-green-200 rounded-lg p-3 text-sm"><span className="text-gray-600">{partialTotal ? "Sous-total des animaux avec poids et prix : " : "Total calculé : "}</span><span className="font-bold text-green-700 text-base">{montantCalcule.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € HT</span></div>}{!multiSelect && <div><label className="block text-sm font-medium text-gray-700 mb-1">Prix définitif HT (€)</label><input type="number" min="0" step="0.01" value={prixDefinitifHT} onChange={(e) => setPrixDefinitifHT(e.target.value)} placeholder={montantCalcule?.toFixed(2) ?? ""} className={champ} /></div>}</>}
           {nature === "MORT" && <div><label className="block text-sm font-medium text-red-700 mb-1">Cause de mortalité *</label><select value={causeMortalite} onChange={(e) => setCauseMortalite(e.target.value)} className={champ}><option value="">Sélectionner…</option>{availableCauses.map((cause) => <option key={cause} value={cause}>{CAUSES_MORTALITE_LABELS[cause] ?? cause}</option>)}</select></div>}
           {nature === "MORT" && <div className="flex gap-2"><input type="text" aria-label="Nouvelle cause de mortalité" placeholder="Nouvelle cause précise…" value={newCause} onChange={(e) => setNewCause(e.target.value)} className={champ} /><button type="button" disabled={!newCause.trim()} onClick={() => { const typed = newCause.trim(); const existing = availableCauses.find((cause) => (CAUSES_MORTALITE_LABELS[cause] ?? cause).toLocaleLowerCase("fr") === typed.toLocaleLowerCase("fr")); setCauseMortalite(existing ?? typed); setCauseOptions((current) => existing ? current : [...current, typed]); setNewCause(""); }} className="shrink-0 rounded-lg bg-green-700 px-3 text-sm font-semibold text-white disabled:opacity-40">Ajouter</button></div>}
           <div><label className="block text-sm font-medium text-gray-700 mb-1">{nature === "MORT" ? "Observations sur cet animal" : "Notes"}</label><textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-green-500" /></div>

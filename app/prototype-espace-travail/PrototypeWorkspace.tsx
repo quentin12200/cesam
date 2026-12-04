@@ -13,7 +13,6 @@ import {
   Search,
   Sparkles,
   Users,
-  WalletCards,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -40,6 +39,7 @@ import {
 
 type PrototypeWorkspaceProps = {
   initialAnimals: WorkspaceAnimal[];
+  salesShortcut?: React.ReactNode;
 };
 
 type TaskFilter = "all" | "treatment" | "vaccination" | "echo" | "weaning" | "weight";
@@ -73,7 +73,7 @@ const VIEWS: Array<{ id: WorkspaceView; label: string; icon: typeof Users }> = [
   { id: "all", label: "Tout le troupeau", icon: Users },
 ];
 
-export default function PrototypeWorkspace({ initialAnimals }: PrototypeWorkspaceProps) {
+export default function PrototypeWorkspace({ initialAnimals, salesShortcut }: PrototypeWorkspaceProps) {
   const [view, setView] = useState<WorkspaceView>("weaning");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<WorkspaceSort>("primary-number");
@@ -274,6 +274,7 @@ export default function PrototypeWorkspace({ initialAnimals }: PrototypeWorkspac
 
       <main className="mx-auto w-full max-w-[1800px] px-3 pb-28 pt-3 sm:px-5 sm:pt-5 lg:pb-8">
         <PrototypeNotice />
+        {salesShortcut}
 
         <div className="mt-4 grid items-start gap-4 lg:grid-cols-[200px_minmax(0,1fr)_300px]">
           <aside className="hidden lg:block">
@@ -454,7 +455,6 @@ function WorkspaceHeader() {
         <nav className="ml-auto hidden items-center gap-1 md:flex" aria-label="Navigation principale simulée">
           <HeaderNav icon={Home} label="Accueil" />
           <HeaderNav icon={Users} label="Troupeau" active />
-          <HeaderNav icon={WalletCards} label="Finances" />
         </nav>
         <button type="button" className="ml-auto flex size-11 items-center justify-center rounded-xl border border-slate-200 md:hidden" aria-label="Menu simulé"><Menu size={21} /></button>
       </div>

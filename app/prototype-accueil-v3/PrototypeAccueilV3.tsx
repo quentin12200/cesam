@@ -8,7 +8,7 @@ import {
   Thermometer, Trash2, X,
 } from "lucide-react";
 import {
-  useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType,
+  useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import HoofPrintIcon from "@/components/HoofPrintIcon";
@@ -63,7 +63,7 @@ const ACTION_LIST_ACCENTS: Record<PrototypeAction["tone"], string> = {
   red: "border-l-red-600",
 };
 
-const NAV_ITEMS = ["Accueil", "Troupeau", "Reproduction", "Sanitaire", "Finances"];
+const NAV_ITEMS = ["Accueil", "Troupeau", "Reproduction", "Sanitaire"];
 const MENU_ITEMS = [
   { label: "Paramètres", icon: Settings },
   { label: "Soutien et ressources", icon: HeartHandshake },
@@ -73,7 +73,7 @@ function initialCategoryActions(): CategoryActions {
   return Object.fromEntries(PROTOTYPE_CATEGORIES.map((item) => [item.id, item.actions])) as CategoryActions;
 }
 
-export default function PrototypeAccueilV3() {
+export default function PrototypeAccueilV3({ salesShortcut }: { salesShortcut?: ReactNode }) {
   const [activeNav, setActiveNav] = useState("Accueil");
   const [mobileMenu, setMobileMenu] = useState(false);
   const [category, setCategory] = useState<PrototypeCategory["id"]>("reproduction");
@@ -115,6 +115,7 @@ export default function PrototypeAccueilV3() {
       />
 
       <main className="mx-auto w-full max-w-6xl px-3 py-3 sm:px-5 sm:py-5">
+        {salesShortcut}
         <NewsSection onSimulate={simulate} />
 
         <section className="mt-5" aria-labelledby="daily-title">

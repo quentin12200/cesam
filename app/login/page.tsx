@@ -3,11 +3,12 @@
 import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
+import { loginReturnPath } from "@/lib/login-return";
 
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirect = searchParams.get("redirect") ?? "/";
+  const redirect = loginReturnPath(searchParams.get("redirect"));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 

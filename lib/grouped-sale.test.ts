@@ -23,7 +23,7 @@ test("une vente groupée fictive ne compte pas deux fois le même veau", () => {
 
 test("une vente groupée sans poids exploitable n'invente pas de montant", () => {
   assert.equal(groupedSaleTotal(["veau-A"], { "veau-A": "" }, "4.80"), null);
-  assert.equal(groupedSaleTotal(["veau-A"], { "veau-A": "350" }, "0"), null);
+  assert.equal(groupedSaleTotal(["veau-A"], { "veau-A": "350" }, "0"), 0);
 });
 
 
@@ -153,4 +153,17 @@ test("prix groupé : le total suit le bon poids et les valeurs existantes ne son
   assert.deepEqual(missingPricePatch(carcasse, "CARCASSE", 5.2), { prixKilo: 5.2, prixKgCarcasse: 5.2, prixPrevuHT: 1144 });
   assert.deepEqual(missingPricePatch({ ...carcasse, prixPrevuHT: 1200 }, "CARCASSE", 5.2), { prixKilo: 5.2, prixKgCarcasse: 5.2 });
   assert.deepEqual(missingPricePatch({ ...saleWithoutPrice, poids: null, poidsVifVente: null }, "VIF", 5.2), { prixKilo: 5.2, prixKgVif: 5.2 });
+});
+
+test("vente groupée : un prix individuel remplace le prix commun, y compris sans prix commun", () => {
+  const ids = ["veau-A", "veau-B"];
+  const weights = { "veau-A": "350", "veau-B": "421" };
+  assert.equal(groupedSaleTotal(ids, weights, "6", { "veau-B": "5,20" }), 4289.2);
+  assert.equal(groupedSaleTotal(ids, weights, "", { "veau-A": "6", "veau-B": "5.20" }), 4289.2);
+  assert.equal(groupedSaleTotal(ids, weights, "", { "veau-A": "6" }), 2100);
+  assert.equal(groupedSaleTotal(ids, weights, ""), null);
+});
+
+test("vente groupée : somme les montants arrondis par animal comme l’enregistrement", () => {
+  assert.equal(groupedSaleTotal(["a", "b"], { a: "1.5", b: "1.5" }, "0.01"), 0.04);
 });
