@@ -107,7 +107,8 @@ export default function SortieEditorModal({ title, initial, animalLabel, animals
   const [animalId, setAnimalId] = useState(initial.animalId ?? "");
   const [animalSearch, setAnimalSearch] = useState("");
   const [causeOptions, setCauseOptions] = useState<string[]>([]);
-  const [newCause, setNewCause] = useState("");
+  const [causeSearch, setCauseSearch] = useState(initial.causeMortalite ? (CAUSES_MORTALITE_LABELS[initial.causeMortalite] ?? initial.causeMortalite) : "");
+  const [causeFocused, setCauseFocused] = useState(false);
   const [animalIds, setAnimalIds] = useState(() => uniqueAnimalIds(initialAnimalIds));
   const [liveWeights, setLiveWeights] = useState<Record<string, string>>(() => Object.fromEntries(
     (animals ?? []).map((animal) => [animal.id, nombreInitial(animal.poidsVif)]),
@@ -145,6 +146,7 @@ export default function SortieEditorModal({ title, initial, animalLabel, animals
       return animal ? [animal] : [];
     });
   }, [animals, animalIds]);
+  const normalizeCause = (v: string) => v.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("fr");
   const availableCauses = useMemo(() => [...new Set(["Inconnue", ...CAUSES_MORTALITE, ...causeOptions, ...(causeMortalite ? [causeMortalite] : [])])].sort((a, b) => (CAUSES_MORTALITE_LABELS[a] ?? a).localeCompare(CAUSES_MORTALITE_LABELS[b] ?? b, "fr")), [causeOptions, causeMortalite]);
   useEffect(() => { if (nature !== "MORT") return; let active = true; fetch("/api/sorties/causes").then((r) => { if (!r.ok) throw new Error("Causes indisponibles"); return r.json(); }).then((causes) => { if (active && Array.isArray(causes)) setCauseOptions(causes.filter((cause): cause is string => typeof cause === "string")); }).catch(() => {}); return () => { active = false; }; }, [nature]);
   const poidsActif = modeVente === "VIF" ? poidsVifVente : poidsCarcasse;
@@ -284,17 +286,17 @@ export default function SortieEditorModal({ title, initial, animalLabel, animals
             <input type="search" aria-label="Rechercher un animal" placeholder="Numéro ou nom…" value={animalSearch} onChange={(e) => {
               const query = e.target.value;
               setAnimalSearch(query);
-              const exact = animals.filter(a => a.nutrav.trim() === query.trim());
+              const exact = (animals ?? []).filter(a => a.nutrav.trim() === query.trim());
               setAnimalId(query.trim() && exact.length === 1 ? exact[0].id : "");
             }} className={`${champ} mb-2`} />
             {animalId ? <div className="flex items-center justify-between gap-2 rounded-lg border border-green-300 bg-green-50 p-3 text-green-900">
-              <strong>{animals.find(a => a.id === animalId)?.nutrav} — {animals.find(a => a.id === animalId)?.nobovi ?? "Sans nom"} ✓</strong>
+              <strong>{animals?.find(a => a.id === animalId)?.nutrav} — {animals?.find(a => a.id === animalId)?.nobovi ?? "Sans nom"} ✓</strong>
               <button type="button" className="text-sm underline" onClick={() => {setAnimalId("");setAnimalSearch("");}}>Modifier</button>
             </div> : <div className="max-h-48 overflow-y-auto rounded-lg border">
               {filteredAnimals.map(a => <button key={a.id} type="button" className="block min-h-11 w-full border-b px-3 text-left hover:bg-green-50" onClick={() => {setAnimalId(a.id);setAnimalSearch(a.nutrav);}}>{a.nutrav} — {a.nobovi ?? "Sans nom"}</button>)}
               {!filteredAnimals.length && <p className="p-3 text-sm text-gray-500">Aucun animal trouvé.</p>}
             </div>}
-          </div>
+          </div>)}
 
           {!multiSelect && <div><label className="block text-sm font-medium text-gray-700 mb-1">Nature de la sortie</label><div className="grid grid-cols-2 gap-2">{([['VENTE','Vente'],['MORT','Mort']] as const).map(([value,label]) => <button key={value} type="button" onClick={() => setNature(value)} className={`min-h-12 rounded-lg border text-sm font-medium ${nature === value ? "border-green-600 bg-green-50 text-green-800" : "border-gray-200 text-gray-600"}`}>{label}</button>)}</div></div>}
 
@@ -340,8 +342,18 @@ export default function SortieEditorModal({ title, initial, animalLabel, animals
 
           <div><label className="block text-sm font-medium text-gray-700 mb-1">Date de sortie</label><input type="date" value={date} onChange={(e) => setDate(e.target.value)} required className={champ} /></div>
           {nature === "VENTE" && <><div><label className="block text-sm font-medium text-gray-700 mb-1">Marchand</label><MarchandSelect value={acheteur} onChange={setAcheteur} /></div>{montantCalcule != null && <div className="bg-green-50 border border-green-200 rounded-lg p-3 text-sm"><span className="text-gray-600">{partialTotal ? "Sous-total des animaux avec poids et prix : " : "Total calculé : "}</span><span className="font-bold text-green-700 text-base">{montantCalcule.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € HT</span></div>}{!multiSelect && <div><label className="block text-sm font-medium text-gray-700 mb-1">Prix définitif HT (€)</label><input type="number" min="0" step="0.01" value={prixDefinitifHT} onChange={(e) => setPrixDefinitifHT(e.target.value)} placeholder={montantCalcule?.toFixed(2) ?? ""} className={champ} /></div>}</>}
-          {nature === "MORT" && <div><label className="block text-sm font-medium text-red-700 mb-1">Cause de mortalité *</label><select value={causeMortalite} onChange={(e) => setCauseMortalite(e.target.value)} className={champ}><option value="">Sélectionner…</option>{availableCauses.map((cause) => <option key={cause} value={cause}>{CAUSES_MORTALITE_LABELS[cause] ?? cause}</option>)}</select></div>}
-          {nature === "MORT" && <div className="flex gap-2"><input type="text" aria-label="Nouvelle cause de mortalité" placeholder="Nouvelle cause précise…" value={newCause} onChange={(e) => setNewCause(e.target.value)} className={champ} /><button type="button" disabled={!newCause.trim()} onClick={() => { const typed = newCause.trim(); const existing = availableCauses.find((cause) => (CAUSES_MORTALITE_LABELS[cause] ?? cause).toLocaleLowerCase("fr") === typed.toLocaleLowerCase("fr")); setCauseMortalite(existing ?? typed); setCauseOptions((current) => existing ? current : [...current, typed]); setNewCause(""); }} className="shrink-0 rounded-lg bg-green-700 px-3 text-sm font-semibold text-white disabled:opacity-40">Ajouter</button></div>}
+          {nature === "MORT" && <div>
+            <label htmlFor="cause-search" className="block text-sm font-medium text-gray-700 mb-1">Cause de mortalité *</label>
+            <input id="cause-search" type="text" autoComplete="off" placeholder="Commencer à écrire une cause…" value={causeSearch}
+              onFocus={() => setCauseFocused(true)}
+              onChange={e => {setCauseSearch(e.target.value);setCauseFocused(true);setCauseMortalite("");}}
+              className={champ} />
+            {causeMortalite && <p className="mt-1 text-xs text-green-800">✓ Cause sélectionnée</p>}
+            {causeFocused && !causeMortalite && causeSearch.trim() && <div className="mt-1 max-h-48 overflow-y-auto rounded-lg border border-gray-200">
+              {availableCauses.filter(c => normalizeCause(CAUSES_MORTALITE_LABELS[c] ?? c) !== "autre" && normalizeCause(CAUSES_MORTALITE_LABELS[c] ?? c).includes(normalizeCause(causeSearch))).map(c => <button key={c} type="button" className="block min-h-11 w-full border-b px-3 text-left text-sm hover:bg-green-50" onClick={() => {setCauseMortalite(c);setCauseSearch(CAUSES_MORTALITE_LABELS[c] ?? c);setCauseFocused(false);}}>{CAUSES_MORTALITE_LABELS[c] ?? c}</button>)}
+              {normalizeCause(causeSearch) !== "autre" && !availableCauses.some(c => normalizeCause(CAUSES_MORTALITE_LABELS[c] ?? c) === normalizeCause(causeSearch)) && <button type="button" className="block min-h-11 w-full px-3 text-left text-sm font-semibold text-green-800" onClick={() => {const typed = causeSearch.trim();setCauseOptions(current => [...current,typed]);setCauseMortalite(typed);setCauseSearch(typed);setCauseFocused(false);}}>+ Ajouter « {causeSearch.trim()} »</button>}
+            </div>}
+          </div>}
           <div><label className="block text-sm font-medium text-gray-700 mb-1">{nature === "MORT" ? "Observations sur cet animal" : "Notes"}</label><textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-green-500" /></div>
           <div className="flex gap-3 pt-2"><button type="button" onClick={onClose} className="min-h-11 flex-1 border border-gray-300 text-gray-700 rounded-lg text-sm font-medium">Annuler</button><button type="submit" disabled={loading} className="min-h-11 flex-1 bg-green-700 text-white rounded-lg text-sm font-medium disabled:opacity-50">{loading ? "Enregistrement…" : submitLabel}</button></div>
         </form>
