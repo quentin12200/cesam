@@ -280,7 +280,21 @@ export default function SortieEditorModal({ title, initial, animalLabel, animals
                 })}
               </div>
             </div>
-          ) : <div><label className="block text-sm font-medium text-gray-700 mb-1">Animal *</label><input type="search" aria-label="Rechercher un animal" placeholder="Numéro ou nom…" value={animalSearch} onChange={(e) => setAnimalSearch(e.target.value)} className={`${champ} mb-2`} /><select value={animalId} onChange={(e) => setAnimalId(e.target.value)} required className={champ}><option value="">Sélectionner un animal…</option>{filteredAnimals.concat(animals.filter((animal) => animal.id === animalId && !filteredAnimals.some((item) => item.id === animal.id))).map((animal) => <option key={animal.id} value={animal.id}>{animal.nutrav} — {animal.nobovi ?? "Sans nom"}</option>)}</select></div>)}
+          ) : <div><label className="block text-sm font-medium text-gray-700 mb-1">Animal *</label>
+            <input type="search" aria-label="Rechercher un animal" placeholder="Numéro ou nom…" value={animalSearch} onChange={(e) => {
+              const query = e.target.value;
+              setAnimalSearch(query);
+              const exact = animals.filter(a => a.nutrav.trim() === query.trim());
+              setAnimalId(query.trim() && exact.length === 1 ? exact[0].id : "");
+            }} className={`${champ} mb-2`} />
+            {animalId ? <div className="flex items-center justify-between gap-2 rounded-lg border border-green-300 bg-green-50 p-3 text-green-900">
+              <strong>{animals.find(a => a.id === animalId)?.nutrav} — {animals.find(a => a.id === animalId)?.nobovi ?? "Sans nom"} ✓</strong>
+              <button type="button" className="text-sm underline" onClick={() => {setAnimalId("");setAnimalSearch("");}}>Modifier</button>
+            </div> : <div className="max-h-48 overflow-y-auto rounded-lg border">
+              {filteredAnimals.map(a => <button key={a.id} type="button" className="block min-h-11 w-full border-b px-3 text-left hover:bg-green-50" onClick={() => {setAnimalId(a.id);setAnimalSearch(a.nutrav);}}>{a.nutrav} — {a.nobovi ?? "Sans nom"}</button>)}
+              {!filteredAnimals.length && <p className="p-3 text-sm text-gray-500">Aucun animal trouvé.</p>}
+            </div>}
+          </div>
 
           {!multiSelect && <div><label className="block text-sm font-medium text-gray-700 mb-1">Nature de la sortie</label><div className="grid grid-cols-2 gap-2">{([['VENTE','Vente'],['MORT','Mort']] as const).map(([value,label]) => <button key={value} type="button" onClick={() => setNature(value)} className={`min-h-12 rounded-lg border text-sm font-medium ${nature === value ? "border-green-600 bg-green-50 text-green-800" : "border-gray-200 text-gray-600"}`}>{label}</button>)}</div></div>}
 
