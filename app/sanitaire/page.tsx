@@ -5,7 +5,7 @@ import { getVaccinsManquants, formatDate, formatAge, DEFAULT_PROTOCOLES, type Pr
 import { getAttenteInfoForTraitement, delaisInconnus } from "@/lib/withdrawal";
 import { differenceInDays, subDays, addDays } from "date-fns";
 import Link from "next/link";
-import { Settings, Printer, Building2, BookOpen, Plus } from "lucide-react";
+import { Settings, Printer, Building2, BookOpen, Plus, Syringe } from "lucide-react";
 import SanitaireClient, {
   type VeauItem,
   type CryptoItem,
@@ -258,22 +258,8 @@ export default async function SanitairePage() {
     <div className="p-4 space-y-4 max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto pb-24">
       <SanitaireTabs />
       <div className="flex items-center gap-3 mt-2">
-<h2 className="text-xl font-bold text-gray-800">Sanitaire</h2>
+        <h2 className="text-xl font-bold text-gray-800">Sanitaire</h2>
         <div className="ml-auto flex gap-2">
-          <Link
-            href="/sanitaire/impression"
-            className="p-2 bg-white rounded-lg shadow text-gray-500 hover:bg-gray-50"
-            title="Imprimer le carnet sanitaire"
-          >
-            <Printer size={18} />
-          </Link>
-          <Link
-            href="/sanitaire/carnet"
-            className="p-2 bg-white rounded-lg shadow text-gray-500 hover:bg-gray-50"
-            title="Carnet sanitaire (contrôle)"
-          >
-            <BookOpen size={18} />
-          </Link>
           <Link
             href="/config/protocoles"
             className="p-2 bg-white rounded-lg shadow text-gray-500 hover:bg-gray-50"
@@ -298,6 +284,23 @@ export default async function SanitairePage() {
         <Plus size={18} />
         Nouvel événement sanitaire
       </Link>
+
+      <nav aria-label="Consultation sanitaire" className="flex flex-wrap gap-2">
+        {[
+          { href: "/sanitaire/carnet", label: "Carnet sanitaire", Icon: BookOpen },
+          { href: "/sanitaire/vaccins", label: "Tableau vaccinal", Icon: Syringe },
+          { href: "/sanitaire/impression", label: "Imprimer par animal ou protocole", Icon: Printer },
+        ].map(({ href, label, Icon }) => (
+          <Link
+            key={href}
+            href={href}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+          >
+            <Icon size={16} aria-hidden="true" className="shrink-0" />
+            {label}
+          </Link>
+        ))}
+      </nav>
 
       <SanitaireClient
         veauxAVacciner={veauxAVacciner}
