@@ -202,6 +202,8 @@ export default function TableauVaccinal({ blocs, lignes, actionsPrevues }: { blo
   const [erreur, setErreur] = useState("");
   const [rattachementEnCours, setRattachementEnCours] = useState(false);
   const [lotCorrectionOuvert, setLotCorrectionOuvert] = useState(false);
+  const [lotEtapeActuelle, setLotEtapeActuelle] = useState("");
+  const [lotDate, setLotDate] = useState("");
   const [lotVaccinId, setLotVaccinId] = useState("");
   const [lotEtapeId, setLotEtapeId] = useState("");
   const [lotSelection, setLotSelection] = useState<Set<string>>(new Set());
@@ -651,10 +653,18 @@ export default function TableauVaccinal({ blocs, lignes, actionsPrevues }: { blo
   const actesCorrection = blocCorrection ? lignes.flatMap((ligne) => ligne.actes
     .filter((acte) => acte.medicamentId === blocCorrection.medicamentId && acte.sourceId)
     .map((acte) => ({ ...acte, animalId: ligne.animalId, numero: ligne.nutrav, nomAnimal: ligne.nom,
+      etapeAfficheeId: blocCorrection.sousColonnes.find((etape) =>
+        ligne.cellules[etape.id]?.actes.some((preuve) => memeActeVaccinal(acte, preuve))
+      )?.id ?? acte.etapeProtocoleId,
       cle: `${acte.sourceType}:${acte.sourceId}` })))
     .filter((acte, index, tous) => tous.findIndex((a) => a.cle === acte.cle) === index)
     .sort((a, b) => a.numero.localeCompare(b.numero, "fr", { numeric: true }) || new Date(a.date).getTime() - new Date(b.date).getTime())
     : [];
+  const actesCorrectionVisibles = actesCorrection.filter((acte) =>
+    (!lotEtapeActuelle || acte.etapeAfficheeId === lotEtapeActuelle) &&
+    (!lotDate || acte.date.slice(0, 10) === lotDate)
+  );
+
   async function corrigerLot() {
     if (!blocCorrection?.protocoleId || !lotEtapeId || lotEnCours) return;
     const etape = blocCorrection.sousColonnes.find((candidate) => candidate.id === lotEtapeId);
@@ -1124,14 +1134,29 @@ export default function TableauVaccinal({ blocs, lignes, actionsPrevues }: { blo
           <div className="flex items-center justify-between gap-2"><h2 className="text-lg font-bold">Modifier plusieurs injections</h2><button type="button" onClick={() => setLotCorrectionOuvert(false)} disabled={lotEnCours} className="rounded border px-3 py-2">Fermer</button></div>
           <p className="text-sm text-gray-600">Sélectionne le vaccin, les injections réelles et leur nouvelle étape. Les dates, doses et médicaments ne changent pas.</p>
           <div className="my-3 grid gap-2 sm:grid-cols-2">
-            <label className="text-sm font-semibold">Vaccin<select className="mt-1 w-full rounded border p-2" value={lotVaccinId} onChange={(e) => { setLotVaccinId(e.target.value); setLotEtapeId(""); setLotSelection(new Set()); }}>{<option value="">Choisir le vaccin</option>}{blocsCorrection.map((bloc) => <option key={bloc.cle} value={bloc.cle}>{bloc.nom}</option>)}</select></label>
+            <label className="text-sm font-semibold">Vaccin<select className="mt-1 w-full rounded border p-2" value={lotVaccinId} onChange={(e) => { setLotVaccinId(e.target.value); setLotEtapeActuelle(""); setLotDate(""); setLotEtapeId(""); setLotSelection(new Set()); }}>{<option value="">Choisir le vaccin</option>}{blocsCorrection.map((bloc) => <option key={bloc.cle} value={bloc.cle}>{bloc.nom}</option>)}</select></label>
             <label className="text-sm font-semibold">Nouvelle étape<select className="mt-1 w-full rounded border p-2" value={lotEtapeId} onChange={(e) => setLotEtapeId(e.target.value)}>{<option value="">Choisir une étape</option>}{blocCorrection?.sousColonnes.map((etape) => <option key={etape.id} value={etape.id}>{etape.label}</option>)}</select></label>
           </div>
-          <p className="mb-2 text-sm font-semibold">{lotSelection.size} injection(s) sélectionnée(s) · {actesCorrection.length} acte(s) du vaccin</p>
-          <div className="min-h-0 flex-1 overflow-y-auto rounded border">{actesCorrection.map((acte) =>
+          <div className="mb-3 grid gap-2 sm:grid-cols-2">
+            <label className="text-sm font-semibold">Étape actuelle
+              <select disabled={lotEnCours || !blocCorrection} className="mt-1 w-full rounded border p-2" value={lotEtapeActuelle} onChange={(event) => { setLotEtapeActuelle(event.target.value); setLotSelection(new Set()); }}>
+                <option value="">Toutes les étapes</option>
+                {blocCorrection?.sousColonnes.map((etape) => <option key={etape.id} value={etape.id}>{etape.label}</option>)}
+              </select>
+            </label>
+            <label className="text-sm font-semibold">Date de vaccination
+              <input type="date" disabled={lotEnCours || !blocCorrection} className="mt-1 w-full rounded border p-2" value={lotDate} onChange={(event) => { setLotDate(event.target.value); setLotSelection(new Set()); }} />
+            </label>
+          </div>
+          <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+            <p className="mr-auto font-semibold">{lotSelection.size} sélectionnée(s) · {actesCorrectionVisibles.length} affichée(s)</p>
+            <button type="button" disabled={lotEnCours || actesCorrectionVisibles.length === 0} onClick={() => setLotSelection(new Set(actesCorrectionVisibles.map((acte) => acte.cle)))} className="rounded border px-2 py-1 disabled:opacity-40">Tout cocher</button>
+            <button type="button" disabled={lotEnCours || lotSelection.size === 0} onClick={() => setLotSelection(new Set())} className="rounded border px-2 py-1 disabled:opacity-40">Tout décocher</button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto rounded border">{actesCorrectionVisibles.map((acte) =>
             <label key={acte.cle} className="flex items-center gap-3 border-b p-2 text-sm hover:bg-gray-50">
               <input type="checkbox" checked={lotSelection.has(acte.cle)} disabled={lotEnCours} onChange={(event) => setLotSelection((ancien) => { const suivant = new Set(ancien); if (event.target.checked) suivant.add(acte.cle); else suivant.delete(acte.cle); return suivant; })}/>
-              <span className="w-20 font-bold">{acte.numero}</span><span className="min-w-0 flex-1">{acte.nomAnimal || "—"}</span><span>{afficherDate(acte.date)}</span><span className="text-gray-500">{blocCorrection?.sousColonnes.find((etape) => etape.id === acte.etapeProtocoleId)?.label || "Non classée / ancienne étape"}</span>
+              <span className="w-20 font-bold">{acte.numero}</span><span className="min-w-0 flex-1">{acte.nomAnimal || "—"}</span><span>{afficherDate(acte.date)}</span><span className="text-gray-500">{blocCorrection?.sousColonnes.find((etape) => etape.id === acte.etapeAfficheeId)?.label || "Non classée / ancienne étape"}</span>
             </label>)}</div>
           {lotErreur && <p role="alert" className="mt-2 text-sm text-red-800">{lotErreur}</p>}
           {lotRapport && <p role="status" className="mt-2 text-sm text-green-800">{lotRapport}</p>}
