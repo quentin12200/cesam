@@ -6,7 +6,7 @@ import { normaliserUniteDose, lireDose, doseValide } from "@/lib/dose-units";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Settings } from "lucide-react";
+import { Paperclip, Settings } from "lucide-react";
 import { useActiveExecutor } from "@/components/UserPreferencesProvider";
 import ExecutantSelect, { type Intervenant } from "@/app/sanitaire/nouvel-evenement/ExecutantSelect";
 import { formatAgeTerrain } from "@/lib/animal-age";
@@ -730,27 +730,22 @@ export default function TableauVaccinal({ blocs, lignes, actionsPrevues }: { blo
     })() : saisieLibre
       ? <div className="text-center text-[10px] text-gray-600"><span className="block">Sans protocole</span><button type="button" disabled={!disponible} aria-pressed={selectionne} onClick={() => basculerActe(ligne, etape)} title="Enregistrer une vaccination faite sans échéance calculée" className={`mt-0.5 min-h-9 rounded border border-gray-400 bg-gray-50 px-2 font-semibold text-gray-800 ${selectionne ? "ring-2 ring-gray-700" : ""} disabled:cursor-not-allowed disabled:opacity-50`}>{selectionne ? "☑" : "+"} enregistrer</button></div>
       : null;
+    const datesARattacher = datesCompactes(cellule.historiquesAValider, anneesFiltre, 1);
     const aRattacher = cellule.historiquesAValider.length > 0 && bloc
-      ? <button type="button" title="Historique à rattacher" onClick={() => ouvrirHistorique(ligne, bloc, etape)} className="vaccin-print-hidden flex min-h-9 w-full items-center justify-center rounded border-2 border-amber-700 bg-amber-50 px-1 text-[11px] font-bold text-amber-950">À rattacher</button>
+      ? (
+        <button type="button" title="Historique à vérifier ou à rattacher" aria-label="Ouvrir l’historique à rattacher"
+          onClick={() => ouvrirHistorique(ligne, bloc, etape)}
+          className="flex w-full items-center justify-center gap-1 rounded px-1 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-50">
+          <Paperclip size={13} aria-hidden="true" className="vaccin-print-hidden shrink-0" />
+          {datesARattacher.libelles.join(" · ")}
+          {datesARattacher.reste > 0 && <span>+{datesARattacher.reste}</span>}
+        </button>
+      )
       : null;
 
-    const libellesCriteres = {
-      CATEGORIE: "catégorie", SEXE: "sexe", GESTATION: "gestation", RANG_VELAGE: "rang de vêlage", LOT: "lot",
-    } as const;
-    const raisonsHorsCible = cellule.raisonsHorsCible ?? [];
     const motifSansEcheance = !cellule.aValider && cellule.statut === "VIDE" && !historiqueEtape.length && cellule.motifSansEcheance
       ? cellule.motifSansEcheance === "HORS_CIBLE"
-        ? <details className="rounded border border-amber-500 bg-amber-50 px-1 py-1 text-center text-[10px] font-semibold text-amber-950">
-            <summary className="cursor-pointer" title="Ouvrir les critères du protocole qui excluent cet animal">
-              Hors cible : {raisonsHorsCible.length ? [...new Set(raisonsHorsCible.map((raison) => libellesCriteres[raison.critere]))].join(", ") : "vérifier"}
-            </summary>
-            <div className="mt-1 space-y-1 border-t border-amber-200 pt-1 text-left font-normal">
-              {raisonsHorsCible.length
-                ? raisonsHorsCible.map((raison, index) => <p key={index}>{raison.detail}</p>)
-                : <p>Vérifie la catégorie, le sexe, la gestation, le lot et le rang de vêlage définis dans le protocole.</p>}
-              <p className="font-semibold">Aucune vaccination n’est déduite de cette exclusion.</p>
-            </div>
-          </details>
+        ? null
         : <span role="status" title={cellule.motifSansEcheance === "ACQUIS_SANS_PREUVE"
           ? "Le protocole porte un statut acquis, mais aucune injection correspondante n'a été retrouvée dans l'historique reconnu. À contrôler avant toute correction."
           : "La planification ne peut pas être établie à partir des données actuelles. Vérifier les dates, le protocole et les anciens statuts."}
@@ -761,7 +756,7 @@ export default function TableauVaccinal({ blocs, lignes, actionsPrevues }: { blo
     const horsProgramme = cellule.horsProgramme && !cellule.aValider
       ? <span title="Âge maximal de démarrage défini par l'élevage, sans vaccination enregistrée" className="block rounded border border-slate-300 bg-slate-50 px-1 py-1 text-center text-[10px] font-semibold text-slate-600">Hors programme</span>
       : null;
-    if (!historique && !action && !aRattacher && !horsProgramme && !motifSansEcheance) return <span className="text-gray-300">—</span>;
+    if (!historique && !action && !aRattacher && !horsProgramme && !motifSansEcheance) return cellule.motifSansEcheance === "HORS_CIBLE" ? null : <span className="text-gray-300">—</span>;
     return <div className="space-y-0.5">
       {historique}
       {aRattacher}
