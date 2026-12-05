@@ -14,7 +14,7 @@ type NavItem = {
 
 const navItems: NavItem[] = [
   { href: "/", label: "Accueil", icon: Home },
-  { href: "/troupeau", label: "Troupeau", icon: BullHeadIcon, paths: ["/troupeau", "/reproduction", "/velage", "/stabulation"] },
+  { href: "/troupeau", label: "Troupeau", icon: BullHeadIcon, paths: ["/troupeau", "/reproduction", "/velage"] },
   { href: "/sanitaire", label: "Sanitaire", icon: Stethoscope, paths: ["/sanitaire", "/pharmacie"] },
   { href: "/finances", label: "Finances", icon: Euro },
 ];
