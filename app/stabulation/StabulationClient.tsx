@@ -123,7 +123,6 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
   const [zoneMenuPosition, setZoneMenuPosition] = useState({ left: 0, top: 0 });
   const [onlyUnplaced, setOnlyUnplaced] = useState(true);
   const [query, setQuery] = useState("");
-  const [widePlan, setWidePlan] = useState(false);
   const [listMode, setListMode] = useState<"terme" | "suitees" | "nonSuitees">("terme");
   const [group, setGroup] = useState<string[]>([]);
   const [selected, setSelected] = useState("");
@@ -510,18 +509,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
   return (
     <main className="mx-auto max-w-none space-y-2 px-3 py-2 text-slate-900">
       <TroupeauTabs />
-      <header className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold text-emerald-950">Mes lieux de vie</h1>
-        <button type="button" className={button + " ml-auto"} onClick={printPlan}>Imprimer le plan</button>
-        <details className="relative z-30">
-          <summary className="cursor-pointer list-none rounded-lg border border-slate-300 bg-white px-3 py-1 text-sm font-medium hover:bg-slate-100" aria-label="Gérer les lieux de vie">⋯ Gérer</summary>
-          <div className="absolute right-0 mt-1 w-56 rounded-lg border border-slate-300 bg-white p-1 shadow-lg">
-            <button type="button" className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-slate-100" onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); setBuildingDraft(""); setBuildingKind("batiment"); setBuildingAction("add"); }}>＋ Ajouter un lieu</button>
-            <button type="button" className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-slate-100" onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); setBuildingDraft(building.name); setBuildingAction("rename"); }}>✎ Renommer la sélection</button>
-            <button type="button" disabled={plan.buildings.length <= 1} className="block w-full rounded px-3 py-2 text-left text-sm text-red-700 hover:bg-red-50 disabled:opacity-40" onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); setBuildingAction("delete"); }}>Supprimer la sélection</button>
-          </div>
-        </details>
-      </header>
+      <h1 className="text-xl font-semibold text-emerald-950">Mes lieux de vie</h1>
       <div className="rounded-lg border border-slate-200 bg-white px-3 py-2" title="Placements enregistrés sur cet appareil">
         <div className="grid grid-cols-3 gap-2 text-center" aria-live="polite">
           <div><p className="text-xs text-slate-500">Effectif total</p><p className="text-xl font-semibold tabular-nums">{plan.animals.length}</p></div>
@@ -545,6 +533,16 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
         <p>Le lieu sera supprimé. Les {plan.animals.filter(item => location(item, plan) === building.id || building.zones.some(box => box.id === location(item, plan))).length} animaux présents seront remis dans la liste à placer, sans être supprimés.</p>
         <div className="mt-2 flex gap-2"><button type="button" className={button + " text-red-700"} onClick={deleteBuilding}>Confirmer la suppression</button><button type="button" className={button} onClick={() => setBuildingAction(null)}>Annuler</button></div>
       </section>}
+      <div className="flex justify-end">
+        <details className="relative z-30">
+          <summary className="cursor-pointer list-none rounded-lg border border-slate-300 bg-white px-3 py-1 text-sm font-medium hover:bg-slate-100" aria-label="Gérer les lieux de vie">Gérer les lieux</summary>
+          <div className="absolute right-0 mt-1 w-56 rounded-lg border border-slate-300 bg-white p-1 shadow-lg">
+            <button type="button" className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-slate-100" onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); setBuildingDraft(""); setBuildingKind("batiment"); setBuildingAction("add"); }}>＋ Ajouter un lieu</button>
+            <button type="button" className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-slate-100" onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); setBuildingDraft(building.name); setBuildingAction("rename"); }}>✎ Renommer la sélection</button>
+            <button type="button" disabled={plan.buildings.length <= 1} className="block w-full rounded px-3 py-2 text-left text-sm text-red-700 hover:bg-red-50 disabled:opacity-40" onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); setBuildingAction("delete"); }}>Supprimer la sélection</button>
+          </div>
+        </details>
+      </div>
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         {plan.buildings.map(site => {
           const cases = site.zones.filter(box => box.kind === "case");
@@ -571,10 +569,14 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
         </div>}
         {notice && <p role="status" className="text-sm font-medium text-slate-700">{notice}</p>}
       </div>
-      <div className={"grid gap-2 lg:items-start " + (widePlan && !capacityEdit ? "lg:grid-cols-1" : "lg:grid-cols-[minmax(0,1fr)_280px]")}>
+      <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_280px] lg:items-start">
       <section className={"min-w-0 space-y-2 " + (mobileView === "plan" ? "" : "hidden lg:block")} aria-label="Lieu sélectionné">
       {building.kind === "prairie" ? <div className="min-h-[240px] rounded-xl border border-emerald-300 bg-emerald-50 p-4" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), building.id); }}>
-        <h2 className="text-lg font-bold">{building.name} · {plan.animals.filter(item => location(item, plan) === building.id).length} animaux</h2><p className="mb-3 text-sm text-slate-600">Glisse les animaux ici.</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold">{building.name} · {plan.animals.filter(item => location(item, plan) === building.id).length} animaux</h2>
+          <button type="button" className={button} onClick={printPlan}>Imprimer le plan</button>
+        </div>
+        <p className="mb-3 text-sm text-slate-600">Glisse les animaux ici.</p>
         <div className="flex flex-wrap gap-2">{plan.animals.filter(item => location(item, plan) === building.id && !item.mother).map(item => <div key={item.id} className="rounded border border-emerald-200 bg-white p-1"><button type="button" draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} onDoubleClick={() => openAnimal(item.id)} onClick={event => event.ctrlKey ? setGroup(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current,item.id]) : choose(item.id)} title={animalDetails(item)} className={"rounded px-2 py-1 text-xs font-bold ring-1 " + categoryInfo[animalCategory(item)].color}>{item.id}</button>{plan.animals.filter(calf => calf.mother === item.id).map(calf => <button type="button" key={calf.id} onDoubleClick={() => openAnimal(calf.id)} className="mt-1 block text-xs text-slate-700">↳ {calf.id}</button>)}</div>)}</div>
         {animal && <button type="button" className={button + " mt-3"} onClick={() => move(animal.id, building.id)}>Placer {animal.id} ici</button>}
       </div> : <>
@@ -592,9 +594,12 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
             <details className="mt-1 text-xs"><summary className="cursor-pointer text-slate-600">Légende</summary><div className="mt-1 flex flex-wrap gap-1">{Object.entries(categoryInfo).map(([key, info]) => <span key={key} className={"rounded px-1.5 py-0.5 ring-1 " + info.color}>{info.label}</span>)}</div></details>
             {editing && <p className="text-xs text-slate-600">Glisse une zone ou tire son coin inférieur droit pour la redimensionner.</p>}
           </div>
-          <div className="flex flex-wrap gap-1"><button type="button" className={button + " hidden lg:inline-flex"} aria-pressed={widePlan} onClick={() => setWidePlan(value => !value)}>{widePlan ? "Afficher la liste" : "Agrandir le plan"}</button><button type="button" className={button} aria-pressed={editing} onClick={() => { setEditing(!editing); setZoneMenu(null); setZoneEdit(null); setZoneDelete(null); setPreview(null); dragRef.current = null; }}>
-            {editing ? "Terminer la modification" : "Modifier le plan"}
-          </button></div>
+          <div className="flex flex-wrap gap-1">
+            <button type="button" className={button} onClick={printPlan}>Imprimer le plan</button>
+            <button type="button" className={button} aria-pressed={editing} onClick={() => { setEditing(!editing); setZoneMenu(null); setZoneEdit(null); setZoneDelete(null); setPreview(null); dragRef.current = null; }}>
+              {editing ? "Terminer la modification" : "Modifier le plan"}
+            </button>
+          </div>
         </div>
         <div ref={planScrollRef} className="overflow-x-auto rounded-xl border border-[#c4d7cf] bg-[#edf4ed] p-2">
           <div ref={gridRef}
@@ -745,7 +750,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
         </div></div>}
       </>}
       </section>
-      <aside ref={asideRef} className={"min-w-0 space-y-2 rounded-xl border border-slate-300 bg-white p-2 lg:max-h-[calc(100dvh-180px)] lg:overflow-y-auto " + (mobileView === "animals" || capacityEdit ? "" : "hidden lg:block") + (widePlan && !capacityEdit ? " lg:!hidden" : "")} onDragOver={event => { if (!editing) event.preventDefault(); }} onDrop={event => { if (!editing) { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), reserve); } }}>
+      <aside ref={asideRef} className={"min-w-0 space-y-2 rounded-xl border border-slate-300 bg-white p-2 lg:max-h-[calc(100dvh-180px)] lg:overflow-y-auto " + (mobileView === "animals" || capacityEdit ? "" : "hidden lg:block")} onDragOver={event => { if (!editing) event.preventDefault(); }} onDrop={event => { if (!editing) { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), reserve); } }}>
       <div className="hidden rounded-lg border-2 border-dashed border-emerald-500 bg-emerald-50 p-2 text-center text-sm font-medium lg:block">↩ Glisser ici pour remettre dans la liste</div>
       <p className="text-sm font-medium" role="status">{notice}</p>
       {capacityEdit && (() => {
