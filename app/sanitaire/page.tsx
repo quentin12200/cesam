@@ -1,54 +1,18 @@
 export const dynamic = "force-dynamic";
 
 import { prisma } from "@/lib/prisma";
-import { getVaccinsManquants, formatDate, formatAge, DEFAULT_PROTOCOLES, type ProtocoleVaccinConfig } from "@/lib/utils";
+import { getPreparationsVaccinales } from "@/lib/vaccine-preparation-data";
 import { getAttenteInfoForTraitement, delaisInconnus } from "@/lib/withdrawal";
-import { differenceInDays, subDays, addDays } from "date-fns";
+import { differenceInDays, addDays } from "date-fns";
 import Link from "next/link";
-import { Settings, Printer, Building2, BookOpen, Plus, Syringe } from "lucide-react";
-import SanitaireClient, {
-  type VeauItem,
-  type CryptoItem,
-  type BolusItem,
-  type RecentItem,
-  type VeauProtocolItem,
-  type EvenementItem,
-} from "./SanitaireClient";
-import { type TraitementItem } from "./EvenementsTab";
+import { Settings, Printer, Building2, BookOpen, Plus, Syringe, ChevronRight } from "lucide-react";
+import type { EvenementItem } from "./SanitaireClient";
+import EvenementsTab, { type TraitementItem } from "./EvenementsTab";
 import SanitaireTabs from "@/components/SanitaireTabs";
 
-async function getProtocoles(): Promise<ProtocoleVaccinConfig[]> {
-  try {
-    const rows = await prisma.protocoleVaccin.findMany({ orderBy: { ordre: "asc" } });
-    if (rows.length > 0) return rows;
-  } catch {
-    // table may not exist yet during first deploy
-  }
-  return DEFAULT_PROTOCOLES;
-}
-
-async function getSanitaireData(protocoles: ProtocoleVaccinConfig[]) {
+async function getSanitaireData() {
   const now = new Date();
-
-  const [animaux, vaccinationsRecentes, vachesAvecGestation, evenementsRaw, traitementsRaw] = await Promise.all([
-    prisma.animal.findMany({
-      where: { statut: "ACTIF" },
-      include: { vaccinations: { select: { id: true, vaccin: true, date: true } } },
-      orderBy: { danais: "asc" },
-    }),
-    prisma.vaccination.findMany({
-      where: { date: { gte: subDays(now, 7) } },
-      include: { animal: { select: { nutrav: true, nobovi: true } } },
-      orderBy: { date: "desc" },
-      take: 50,
-    }),
-    prisma.animal.findMany({
-      where: { statut: "ACTIF", sexbov: "F", estGenisse: false },
-      include: {
-        saillies: { orderBy: { date: "desc" }, take: 1, include: { gestation: true } },
-        vaccinations: { select: { vaccin: true, date: true } },
-      },
-    }),
+  const [evenementsRaw, traitementsRaw] = await Promise.all([
     prisma.evenementSanitaire.findMany({
       include: { animal: { select: { nutrav: true, nobovi: true } }, symptomes: { select: { libelle: true } } },
       orderBy: { date: "desc" },
@@ -63,129 +27,6 @@ async function getSanitaireData(protocoles: ProtocoleVaccinConfig[]) {
       take: 100,
     }),
   ]);
-
-  // Veaux à vacciner urgents (< 2 ans avec protocole incomplet)
-  const veauxAVacciner: VeauItem[] = animaux
-    .filter((a) => differenceInDays(now, a.danais) <= 365 * 2)
-    .map((animal) => ({
-      id: animal.id,
-      nutrav: animal.nutrav,
-      nobovi: animal.nobovi,
-      ageLabel: formatAge(animal.danais),
-      vaccinsManquants: getVaccinsManquants(
-        animal.danais,
-        animal.vaccinations.map((v) => ({ vaccin: v.vaccin, date: v.date })),
-        protocoles
-      ),
-    }))
-    .filter((a) => a.vaccinsManquants.length > 0)
-    .sort((a, b) => {
-      const ua = a.vaccinsManquants.some((v) => v.urgent);
-      const ub = b.vaccinsManquants.some((v) => v.urgent);
-      return ua === ub ? 0 : ua ? -1 : 1;
-    });
-
-  // Tous les veaux/génisses/mâles < 2 ans pour vue protocole complète
-  const tousVeaux: VeauProtocolItem[] = animaux
-    .filter((a) => differenceInDays(now, a.danais) <= 365 * 2)
-    .map((animal) => ({
-      id: animal.id,
-      nutrav: animal.nutrav,
-      nobovi: animal.nobovi,
-      danais: animal.danais.toISOString(),
-      sexbov: animal.sexbov,
-      ageLabel: formatAge(animal.danais),
-      vaccinations: animal.vaccinations.map((v) => ({
-        id: v.id,
-        vaccin: v.vaccin,
-        date: v.date.toISOString(),
-      })),
-    }))
-    .sort((a, b) => a.nutrav.localeCompare(b.nutrav));
-
-  // Crypto/Rotavec pré-vélage (fenêtre J-21 à J-90)
-  const cryptoRotavec: CryptoItem[] = vachesAvecGestation
-    .map((vache) => {
-      const gestation = vache.saillies[0]?.gestation;
-      if (!gestation?.dateVelagePrevue) return null;
-      if (!["VERT", "ROSE"].includes(gestation.etat)) return null;
-      const jours = differenceInDays(new Date(gestation.dateVelagePrevue), now);
-      if (jours < 21 || jours > 90) return null;
-      const hasCrypto = vache.vaccinations.some(
-        (v) => v.vaccin === "CRYPTO" && differenceInDays(now, v.date) < 300
-      );
-      const hasRotavec = vache.vaccinations.some(
-        (v) => v.vaccin === "ROTAVEC" && differenceInDays(now, v.date) < 300
-      );
-      if (hasCrypto && hasRotavec) return null;
-      return {
-        id: vache.id,
-        nutrav: vache.nutrav,
-        nobovi: vache.nobovi,
-        joursAvantVelage: jours,
-        dateLabel: formatDate(gestation.dateVelagePrevue),
-        hasCrypto,
-        hasRotavec,
-      } satisfies CryptoItem;
-    })
-    .filter(Boolean) as CryptoItem[];
-
-  // Bolus pré-vélage (fenêtre J-21 à J-45)
-  const bolus: BolusItem[] = vachesAvecGestation
-    .map((vache) => {
-      const gestation = vache.saillies[0]?.gestation;
-      if (!gestation?.dateVelagePrevue) return null;
-      if (!["VERT", "ROSE"].includes(gestation.etat)) return null;
-      const jours = differenceInDays(new Date(gestation.dateVelagePrevue), now);
-      if (jours < 21 || jours > 45) return null;
-      const hasBolus = vache.vaccinations.some(
-        (v) => (v.vaccin === "BOLUS" || v.vaccin === "METRABOL") && differenceInDays(now, v.date) < 300
-      );
-      if (hasBolus) return null;
-      return {
-        id: vache.id,
-        nutrav: vache.nutrav,
-        nobovi: vache.nobovi,
-        joursAvantVelage: jours,
-        dateLabel: formatDate(gestation.dateVelagePrevue),
-      } satisfies BolusItem;
-    })
-    .filter(Boolean) as BolusItem[];
-
-  cryptoRotavec.sort((a, b) => a.joursAvantVelage - b.joursAvantVelage);
-  bolus.sort((a, b) => a.joursAvantVelage - b.joursAvantVelage);
-
-  // Vaches avec statut vaccin pré-vélage (pour l'onglet Vaccins Vaches)
-  const toutesVaches = vachesAvecGestation
-    .filter((v) => v.saillies[0]?.gestation?.dateVelagePrevue)
-    .map((vache) => {
-      const gestation = vache.saillies[0]!.gestation!;
-      const jours = differenceInDays(new Date(gestation.dateVelagePrevue!), now);
-      const hasCrypto = vache.vaccinations.some((v) => v.vaccin === "CRYPTO" && differenceInDays(now, v.date) < 300);
-      const hasRotavec = vache.vaccinations.some((v) => v.vaccin === "ROTAVEC" && differenceInDays(now, v.date) < 300);
-      const hasBolus = vache.vaccinations.some((v) => (v.vaccin === "BOLUS" || v.vaccin === "METRABOL") && differenceInDays(now, v.date) < 300);
-      return {
-        id: vache.id,
-        nutrav: vache.nutrav,
-        nobovi: vache.nobovi,
-        joursAvantVelage: jours,
-        dateVelage: gestation.dateVelagePrevue!.toISOString(),
-        etatGestation: gestation.etat,
-        hasCrypto,
-        hasRotavec,
-        hasBolus,
-      };
-    })
-    .filter((v) => ["VERT", "ROSE"].includes(v.etatGestation))
-    .sort((a, b) => a.joursAvantVelage - b.joursAvantVelage);
-
-  const recentes: RecentItem[] = vaccinationsRecentes.map((v) => ({
-    id: v.id,
-    nutrav: v.animal.nutrav,
-    nobovi: v.animal.nobovi,
-    vaccin: v.vaccin,
-    dateLabel: formatDate(v.date),
-  }));
 
   const evenements: EvenementItem[] = evenementsRaw.map((e) => ({
     id: e.id,
@@ -235,24 +76,19 @@ async function getSanitaireData(protocoles: ProtocoleVaccinConfig[]) {
     };
   });
 
-  return { veauxAVacciner, tousVeaux, cryptoRotavec, bolus, toutesVaches, recentes, evenements, traitements };
-}
-
-async function getAffichageDelaiAttente(): Promise<string> {
-  try {
-    const config = await prisma.exploitationConfig.findUnique({ where: { id: "singleton" } });
-    return config?.affichageDelaiAttente ?? "LES_DEUX";
-  } catch {
-    return "LES_DEUX";
-  }
+  return { evenements, traitements };
 }
 
 export default async function SanitairePage() {
-  const protocoles = await getProtocoles();
-  const [{ veauxAVacciner, tousVeaux, cryptoRotavec, bolus, toutesVaches, recentes, evenements, traitements }, affichageDelaiAttente] = await Promise.all([
-    getSanitaireData(protocoles),
-    getAffichageDelaiAttente(),
+  const [{ evenements, traitements }, preparations] = await Promise.all([
+    getSanitaireData(),
+    getPreparationsVaccinales().catch(() => null),
   ]);
+  const animauxAVacciner = preparations && new Set(
+    preparations.flatMap(({ lignes }) => lignes
+      .filter(({ statut }) => statut === "A_FAIRE" || statut === "EN_RETARD" || statut === "EN_RETARD_LEGER")
+      .map(({ animalId }) => animalId)),
+  ).size;
 
   return (
     <div className="p-4 space-y-4 max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto pb-24">
@@ -278,6 +114,20 @@ export default async function SanitairePage() {
       </div>
 
       <Link
+        href="/sanitaire/vaccins"
+        className="flex min-h-14 items-center gap-3 rounded-xl bg-green-700 px-4 py-3 text-white shadow hover:bg-green-800"
+      >
+        <Syringe size={22} aria-hidden="true" className="shrink-0" />
+        <span className="flex-1 font-bold">Tableau vaccinal</span>
+        {animauxAVacciner !== null && (
+          <span className="rounded-full bg-white px-2.5 py-1 text-sm font-semibold text-green-900">
+            {animauxAVacciner} à faire
+          </span>
+        )}
+        <ChevronRight size={18} aria-hidden="true" className="shrink-0" />
+      </Link>
+
+      <Link
         href="/sanitaire/nouvel-evenement?returnTo=%2Fsanitaire"
         className="flex items-center justify-center gap-2 w-full py-3 bg-blue-600 text-white rounded-xl font-semibold shadow hover:bg-blue-700 transition-colors"
       >
@@ -288,7 +138,6 @@ export default async function SanitairePage() {
       <nav aria-label="Consultation sanitaire" className="flex flex-wrap gap-2">
         {[
           { href: "/sanitaire/carnet", label: "Carnet sanitaire", Icon: BookOpen },
-          { href: "/sanitaire/vaccins", label: "Tableau vaccinal", Icon: Syringe },
           { href: "/sanitaire/impression", label: "Imprimer par animal ou protocole", Icon: Printer },
         ].map(({ href, label, Icon }) => (
           <Link
@@ -302,18 +151,7 @@ export default async function SanitairePage() {
         ))}
       </nav>
 
-      <SanitaireClient
-        veauxAVacciner={veauxAVacciner}
-        tousVeaux={tousVeaux}
-        cryptoRotavec={cryptoRotavec}
-        bolus={bolus}
-        toutesVaches={toutesVaches}
-        vaccinationsRecentes={recentes}
-        protocoles={protocoles}
-        evenements={evenements}
-        traitements={traitements}
-        affichageDelaiAttente={affichageDelaiAttente}
-      />
+      <EvenementsTab evenements={evenements} traitements={traitements} />
     </div>
   );
 }
