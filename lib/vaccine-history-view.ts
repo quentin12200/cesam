@@ -55,19 +55,23 @@ const jourMoisAn = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-
 
 /**
  * Dates affichées dans une cellule (actes triés par date croissante) : les `max` plus récentes
- * parmi les années affichées, puis le nombre restant (« +2 »). L'année n'est écrite que si elle
- * est ambiguë (plusieurs années affichées ou tout l'historique).
+ * parmi les années affichées, puis le nombre restant (« +2 »). L’année est ajoutée aux dates hors de
+ * l’année en cours.
  */
 export function datesCompactes(
   actes: readonly { date: string }[],
   annees: ReadonlySet<number> | null,
   max = 2,
+  anneeCourante = new Date().getFullYear(),
 ): { libelles: string[]; reste: number; total: number } {
   const retenus = filtrerParAnnees(actes, annees).sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  const anneeEvidente = annees !== null && annees.size === 1;
-  const format = anneeEvidente ? jourMois : jourMoisAn;
   const visibles = retenus.slice(Math.max(0, retenus.length - max));
-  return { libelles: visibles.map((acte) => format.format(new Date(acte.date))), reste: retenus.length - visibles.length, total: retenus.length };
+  const libelles = visibles.map((acte) => {
+    const date = new Date(acte.date);
+    const format = date.getFullYear() === anneeCourante ? jourMois : jourMoisAn;
+    return format.format(date);
+  });
+  return { libelles, reste: retenus.length - visibles.length, total: retenus.length };
 }
 
 const normaliser = (valeur: string) => valeur.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().replace(/\s+/g, " ").toLocaleUpperCase("fr");

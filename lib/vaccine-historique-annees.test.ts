@@ -124,16 +124,16 @@ test("8. années disponibles : année actuelle + années de l'historique, de la 
   assert.deepEqual(anneesDisponibles([], 2026), [2026]);
 });
 
-test("12. dates compactes : jour/mois si l'année est évidente, avec l'année sinon, +N au-delà de 2", () => {
+test("12. dates compactes : année abrégée hors de l'année en cours, +N au-delà de 2", () => {
   const actes = ["2025-12-10", "2026-01-15", "2026-03-01", "2026-10-02"].map((d) => ({ date: `${d}T12:00:00Z` }));
-  const une = datesCompactes(actes, new Set([2026]));
+  const une = datesCompactes(actes, new Set([2026]), 2, 2026);
   assert.deepEqual(une.libelles, ["01/03", "02/10"]);
   assert.equal(une.reste, 1);
-  const deux = datesCompactes(actes, new Set([2025, 2026]));
-  assert.deepEqual(deux.libelles, ["01/03/26", "02/10/26"]);
+  const deux = datesCompactes(actes, new Set([2025, 2026]), 2, 2026);
+  assert.deepEqual(deux.libelles, ["01/03", "02/10"]);
   assert.equal(deux.reste, 2);
-  assert.deepEqual(datesCompactes(actes, null).libelles, ["01/03/26", "02/10/26"]);
-  assert.deepEqual(datesCompactes(actes, new Set([2025])).libelles, ["10/12"]);
+  assert.deepEqual(datesCompactes(actes, null, 4, 2026).libelles, ["10/12/25", "15/01", "01/03", "02/10"]);
+  assert.deepEqual(datesCompactes(actes, new Set([2025]), 2, 2026).libelles, ["10/12/25"]);
   assert.equal(datesCompactes(actes, new Set([2024])).total, 0);
 });
 
@@ -151,7 +151,7 @@ test("13. historique d'étape : toutes les dates réelles restent disponibles, s
   const tableau = readFileSync(new URL("../app/sanitaire/vaccins/TableauVaccinal.tsx", import.meta.url), "utf8");
   assert.match(tableau, /historiqueEtape\.length > 0/, "un acte réel reste visible quelle que soit l'année affichée");
   assert.match(tableau, /datesInitiales\.total === 0[\s\S]{0,80}ancien/, "une date hors filtre est annoncée comme ancienne");
-  assert.match(tableau, /title=\{`Historique : \$\{tousLesActes\}/, "le tooltip conserve toutes les dates");
+  assert.match(tableau, /title=\{`\$\{historiqueSurvol\}/, "l’infobulle utilise le résumé de l’historique");
   assert.match(tableau, /onClick=\{\(\) => ouvrirHistorique\(ligne, bloc, etape\)\}/, "clic et tap ouvrent le panneau existant");
   assert.match(tableau, /\{historique\}[\s\S]{0,80}\{action\}/, "l'historique compact précède l'échéance courante");
   assert.doesNotMatch(tableau, /datesCompactes\(cellule\.actes/, "les dates viennent des actes réels de l'étape");
