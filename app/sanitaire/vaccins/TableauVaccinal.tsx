@@ -168,7 +168,96 @@ function correspondStatut(cellule: CelluleGrille, filtres: ReadonlySet<Statut>):
     || (filtres.has("enRetard") && statut === "EN_RETARD");
 }
 
-export default function TableauVaccinal({ blocs, lignes, actionsPrevues }: { blocs: Bloc[]; lignes: Ligne[]; actionsPrevues: ActionAgenda[] }) {
+const stockageEcheances = "cesam-lab-echeances-vaccinales";
+const cleEcheance = (action: ActionAgenda) =>
+  JSON.stringify([action.animalId, action.etapeId, action.dateMin, action.dateMax, action.dateVelageReference]);
+
+export default function TableauVaccinal({
+  blocs, lignes: lignesOriginales, actionsPrevues: toutesEcheances, gestionEcheancesLab = false,
+}: { blocs: Bloc[]; lignes: Ligne[]; actionsPrevues: ActionAgenda[]; gestionEcheancesLab?: boolean }) {
+  const [decisions, setDecisions] = useState<Record<string, string>>({});
+  const [gestionOuverte, setGestionOuverte] = useState(false);
+  const [etapeGestion, setEtapeGestion] = useState("");
+  const [statutGestion, setStatutGestion] = useState("EN_RETARD");
+  const [echeancesChoisies, setEcheancesChoisies] = useState<Set<string>>(new Set());
+  const [dateReport, setDateReport] = useState("");
+  const [messageGestion, setMessageGestion] = useState("");
+
+  useEffect(() => {
+    if (!gestionEcheancesLab) return;
+    try {
+      const sauvegarde = localStorage.getItem(stockageEcheances);
+      if (sauvegarde) setDecisions(JSON.parse(sauvegarde));
+    } catch {
+      setMessageGestion("Les décisions enregistrées sur cet appareil sont indisponibles.");
+    }
+  }, [gestionEcheancesLab]);
+
+  const aujourdHui = dateLocaleIso();
+  const actionsPrevues = useMemo(() => toutesEcheances.filter((action) => {
+    const decision = decisions[cleEcheance(action)];
+    return !decision || (decision !== "ANNULEE" && decision <= aujourdHui);
+  }), [toutesEcheances, decisions, aujourdHui]);
+
+  const lignes = useMemo(() => {
+    if (actionsPrevues.length === toutesEcheances.length) return lignesOriginales;
+    const visibles = new Set(actionsPrevues.map(cleEcheance));
+    const masquees = new Map<string, Set<string>>();
+    for (const action of toutesEcheances) {
+      if (visibles.has(cleEcheance(action))) continue;
+      const etapes = masquees.get(action.animalId) ?? new Set<string>();
+      etapes.add(action.etapeId);
+      masquees.set(action.animalId, etapes);
+    }
+    return lignesOriginales.map((ligne) => {
+      const etapes = masquees.get(ligne.animalId);
+      if (!etapes) return ligne;
+      const cellules = { ...ligne.cellules };
+      for (const id of etapes) {
+        const cellule = cellules[id];
+        if (!cellule) continue;
+        cellules[id] = cellule.statut === "FAIT"
+          ? { ...cellule, prochaine: null }
+          : { ...cellule, statut: "VIDE", date: null, fenetre: null, prochaine: null };
+      }
+      return { ...ligne, cellules };
+    });
+  }, [actionsPrevues, toutesEcheances, lignesOriginales]);
+
+  const echeancesGestion = gestionOuverte && etapeGestion
+    ? toutesEcheances.filter((action) => action.etapeId === etapeGestion &&
+      (statutGestion === "GEREES" ? Boolean(decisions[cleEcheance(action)]) : action.statut === statutGestion &&
+        (!decisions[cleEcheance(action)] || (decisions[cleEcheance(action)] !== "ANNULEE" && decisions[cleEcheance(action)] <= aujourdHui))))
+    : [];
+
+  function appliquerDecision(decision: string | null) {
+    const selection = echeancesGestion.filter((action) => echeancesChoisies.has(cleEcheance(action)));
+    if (!selection.length) return;
+    const verbe = decision === null ? "Réactiver" : decision === "ANNULEE" ? "Annuler" : "Reporter";
+    if (!window.confirm(`${verbe} ${selection.length} échéance(s) ?`)) return;
+    const suivantes = { ...decisions };
+    for (const action of selection) {
+      const cle = cleEcheance(action);
+      if (decision === null) delete suivantes[cle];
+      else suivantes[cle] = decision;
+    }
+    try {
+      localStorage.setItem(stockageEcheances, JSON.stringify(suivantes));
+      setDecisions(suivantes);
+      if (decision !== null) {
+        setActesSelectionnes((actuels) => {
+          const restants = new Set(actuels);
+          for (const action of selection) restants.delete(cleActe(action.animalId, action.etapeId));
+          return restants;
+        });
+      }
+      setEcheancesChoisies(new Set());
+      setMessageGestion(`${selection.length} échéance(s) mise(s) à jour.`);
+    } catch {
+      setMessageGestion("Enregistrement sur cet appareil impossible.");
+    }
+  }
+
   const router = useRouter();
   const [vue, setVue] = useState<"TABLEAU" | "AGENDA">("TABLEAU");
   const [recherche, setRecherche] = useState("");
@@ -980,6 +1069,59 @@ export default function TableauVaccinal({ blocs, lignes, actionsPrevues }: { blo
       {messageBrouillon && <p role="status" className="vaccin-print-hidden m-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-950">{messageBrouillon}</p>}
       <h1 className="hidden text-lg font-black print:block">Tableau vaccinal</h1>
       <div className="vaccin-print-hidden px-3 pt-2"><button type="button" onClick={() => { setLotCorrectionOuvert(true); setLotErreur(""); setLotRapport(""); }} className="rounded-lg border border-green-800 px-3 py-2 text-sm font-semibold text-green-900">Modifier plusieurs injections (étape)</button></div>
+      {gestionEcheancesLab && <div className="vaccin-print-hidden px-3 pt-2">
+        <button type="button" aria-expanded={gestionOuverte} onClick={() => setGestionOuverte(!gestionOuverte)} className="rounded-lg border border-green-800 px-3 py-2 text-sm font-semibold text-green-900">
+          Gérer les échéances
+        </button>
+        {gestionOuverte && <div className="mt-2 space-y-3 rounded-xl border p-3 text-sm">
+          <p>Essai Lab sur cet appareil. Les décisions s’appliquent au tableau et à son agenda.</p>
+          <div className="flex flex-wrap gap-3">
+            <label>Vaccin et étape
+              <select value={etapeGestion} onChange={(event) => { setEtapeGestion(event.target.value); setEcheancesChoisies(new Set()); }} className="ml-2 rounded border p-1">
+                <option value="">Choisir</option>
+                {blocs.map((bloc) => <optgroup key={bloc.cle} label={bloc.nom}>
+                  {bloc.sousColonnes.map((etape) => <option key={etape.id} value={etape.id}>{bloc.nom} · {etape.label}</option>)}
+                </optgroup>)}
+              </select>
+            </label>
+            <label>Statut
+              <select value={statutGestion} onChange={(event) => { setStatutGestion(event.target.value); setEcheancesChoisies(new Set()); }} className="ml-2 rounded border p-1">
+                <option value="EN_RETARD">En retard</option><option value="A_FAIRE">À faire</option>
+                <option value="BIENTOT">Bientôt</option><option value="PREVU">Prévues</option>
+                <option value="GEREES">Annulées ou reportées</option>
+              </select>
+            </label>
+          </div>
+          {etapeGestion && <div className="space-y-2">
+            <button type="button" disabled={!echeancesGestion.length} onClick={() => setEcheancesChoisies(new Set(echeancesGestion.map(cleEcheance)))} className="rounded border px-2 py-1 disabled:opacity-40">Tout cocher</button>
+            <span className="ml-2">{echeancesChoisies.size} sélectionnée(s) sur {echeancesGestion.length}</span>
+            <div className="max-h-52 overflow-y-auto">
+              {echeancesGestion.map((action) => {
+                const cle = cleEcheance(action);
+                const decision = decisions[cle];
+                return <label key={cle} className="flex items-center gap-2 border-b py-2">
+                  <input type="checkbox" checked={echeancesChoisies.has(cle)} onChange={() => setEcheancesChoisies((actuelles) => {
+                    const suivantes = new Set(actuelles);
+                    if (suivantes.has(cle)) suivantes.delete(cle);
+                    else suivantes.add(cle);
+                    return suivantes;
+                  })} />
+                  <strong>{action.nutrav}</strong> {action.nom} · {afficherDate(action.dateMin)} au {afficherDate(action.dateMax)}
+                  {statutGestion === "GEREES" && (decision === "ANNULEE" ? " · Annulée" : ` · Rappel le ${afficherDate(decision)}`)}
+                </label>;
+              })}
+            </div>
+            {statutGestion === "GEREES" ? (
+              <button type="button" disabled={!echeancesChoisies.size} onClick={() => appliquerDecision(null)} className="rounded border px-2 py-1 disabled:opacity-40">Réactiver la sélection</button>
+            ) : <div className="flex flex-wrap items-center gap-2">
+              <button type="button" disabled={!echeancesChoisies.size} onClick={() => appliquerDecision("ANNULEE")} className="rounded border px-2 py-1 disabled:opacity-40">Annuler les échéances sélectionnées</button>
+              <label>Rappel au <input type="date" min={aujourdHui} value={dateReport} onChange={(event) => setDateReport(event.target.value)} className="rounded border p-1" /></label>
+              <button type="button" disabled={!echeancesChoisies.size || !dateReport || dateReport <= aujourdHui} onClick={() => appliquerDecision(dateReport)} className="rounded border px-2 py-1 disabled:opacity-40">Reporter la sélection</button>
+            </div>}
+          </div>}
+          {messageGestion && <p role="status">{messageGestion}</p>}
+        </div>}
+      </div>}
       <div className="vaccin-print-hidden flex flex-wrap items-start gap-2 p-3">
         <div className="inline-flex min-h-10 rounded-lg border bg-white p-1 text-sm font-semibold">
           <button type="button" aria-pressed={vue === "TABLEAU"} onClick={() => setVue("TABLEAU")} className={`rounded-md px-3 ${vue === "TABLEAU" ? "bg-green-800 text-white" : "text-gray-700"}`}>Tableau</button>

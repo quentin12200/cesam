@@ -105,7 +105,7 @@ export default async function VaccinsPage() {
   return (
     <main className="mx-auto max-w-6xl space-y-3 p-3 pb-24">
       <header><h1 className="text-xl font-black text-gray-900">Tableau vaccinal</h1></header>
-      <TableauVaccinal actionsPrevues={actionsPrevues} blocs={grille.blocs} lignes={grille.lignes.map((ligne) => ({
+      <TableauVaccinal gestionEcheancesLab={process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "labo"} actionsPrevues={actionsPrevues} blocs={grille.blocs} lignes={grille.lignes.map((ligne) => ({
         ...ligne,
         categorie: animauxGrille.find((animal) => animal.id === ligne.animalId)?.categorie ?? "",
         actes: ligne.actes.map((acte) => ({ ...acte, date: acte.date.toISOString() })),
