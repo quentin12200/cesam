@@ -1068,9 +1068,8 @@ export default function TableauVaccinal({
     <section id="tableau-vaccinal-impression" className="rounded-2xl bg-white shadow-sm">
       {messageBrouillon && <p role="status" className="vaccin-print-hidden m-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-950">{messageBrouillon}</p>}
       <h1 className="hidden text-lg font-black print:block">Tableau vaccinal</h1>
-      <div className="vaccin-print-hidden px-3 pt-2"><button type="button" onClick={() => { setLotCorrectionOuvert(true); setLotErreur(""); setLotRapport(""); }} className="rounded-lg border border-green-800 px-3 py-2 text-sm font-semibold text-green-900">Modifier plusieurs injections (étape)</button></div>
       {gestionEcheancesLab && <div className="vaccin-print-hidden px-3 pt-2">
-        <button type="button" aria-expanded={gestionOuverte} onClick={() => setGestionOuverte(!gestionOuverte)} className="rounded-lg border border-green-800 px-3 py-2 text-sm font-semibold text-green-900">
+        <button type="button" aria-expanded={gestionOuverte} onClick={() => setGestionOuverte(!gestionOuverte)} className="min-h-11 rounded-lg bg-green-800 px-4 py-2 text-sm font-bold text-white hover:bg-green-900">
           Gérer les échéances
         </button>
         {gestionOuverte && <div className="mt-2 space-y-3 rounded-xl border p-3 text-sm">
@@ -1127,47 +1126,48 @@ export default function TableauVaccinal({
           <button type="button" aria-pressed={vue === "TABLEAU"} onClick={() => setVue("TABLEAU")} className={`rounded-md px-3 ${vue === "TABLEAU" ? "bg-green-800 text-white" : "text-gray-700"}`}>Tableau</button>
           <button type="button" aria-pressed={vue === "AGENDA"} onClick={() => setVue("AGENDA")} className={`rounded-md px-3 ${vue === "AGENDA" ? "bg-green-800 text-white" : "text-gray-700"}`}>Agenda</button>
         </div>
-        {vue === "TABLEAU" && <>
-        <input value={recherche} onChange={(event) => setRecherche(event.target.value)} placeholder="Recherche animal" aria-label="Rechercher un animal" className="min-h-10 min-w-48 flex-1 rounded-lg border px-3 text-sm" />
+        {vue === "TABLEAU" && (
+          <input value={recherche} onChange={(event) => setRecherche(event.target.value)} placeholder="Recherche animal" aria-label="Rechercher un animal" className="min-h-10 min-w-48 flex-1 rounded-lg border px-3 text-sm" />
+        )}
+        <details className="w-full">
+          <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg border px-3 text-sm font-semibold text-gray-700"><Settings size={16} aria-hidden="true" /> Filtres et options</summary>
+          <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-gray-50 p-2">
+            {vue === "TABLEAU" && <>
+              <button type="button" onClick={() => setVaccinsMenuOuvert(true)} aria-haspopup="dialog" aria-expanded={vaccinsMenuOuvert} className="flex min-h-10 items-center rounded-lg border px-3 text-sm font-semibold text-gray-700">Vaccins affichés ({blocs.length - vaccinsMasques}/{blocs.length}) ▾</button>
 
-        <button type="button" onClick={() => setVaccinsMenuOuvert(true)} aria-haspopup="dialog" aria-expanded={vaccinsMenuOuvert} className="flex min-h-10 items-center rounded-lg border px-3 text-sm font-semibold text-gray-700">Vaccins affichés ({blocs.length - vaccinsMasques}/{blocs.length}) ▾</button>
+              <button type="button" onClick={() => setColonnesMenuOuvert(true)} aria-haspopup="dialog" aria-expanded={colonnesMenuOuvert} className="flex min-h-10 items-center rounded-lg border px-3 text-sm font-semibold text-gray-700">Colonnes</button>
 
-        <button type="button" onClick={() => setColonnesMenuOuvert(true)} aria-haspopup="dialog" aria-expanded={colonnesMenuOuvert} className="flex min-h-10 items-center rounded-lg border px-3 text-sm font-semibold text-gray-700">Colonnes</button>
+              <details className="relative">
+                <summary className="flex min-h-10 cursor-pointer list-none items-center rounded-lg border px-3 text-sm font-semibold text-gray-700">Statuts ▾</summary>
+                <div className="absolute right-0 z-40 mt-1 min-w-44 rounded-xl border bg-white p-2 shadow-xl">
+                  {([['faits', 'Faits'], ['aFaire', 'À faire'], ['enRetard', 'En retard']] as const).map(([valeur, label]) => <label key={valeur} className="flex min-h-9 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" checked={statuts.has(valeur)} onChange={() => basculerDansSet(setStatuts, valeur)} className="h-4 w-4 accent-green-700" />{label}</label>)}
+                  <button type="button" onClick={() => setStatuts(new Set())} className="mt-1 text-xs font-semibold underline">Afficher tous les statuts</button>
+                </div>
+              </details>
+            </>}
 
-        <details className="relative">
-          <summary className="flex min-h-10 cursor-pointer list-none items-center rounded-lg border px-3 text-sm font-semibold text-gray-700">Statuts ▾</summary>
-          <div className="absolute right-0 z-40 mt-1 min-w-44 rounded-xl border bg-white p-2 shadow-xl">
-            {([['faits', 'Faits'], ['aFaire', 'À faire'], ['enRetard', 'En retard']] as const).map(([valeur, label]) => <label key={valeur} className="flex min-h-9 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" checked={statuts.has(valeur)} onChange={() => basculerDansSet(setStatuts, valeur)} className="h-4 w-4 accent-green-700" />{label}</label>)}
-            <button type="button" onClick={() => setStatuts(new Set())} className="mt-1 text-xs font-semibold underline">Afficher tous les statuts</button>
-          </div>
-        </details>
-        </>}
-
-        <details className="relative">
-          <summary className="flex min-h-10 cursor-pointer list-none items-center rounded-lg border px-3 text-sm font-semibold text-gray-700">Années affichées ▾</summary>
-          <div className="absolute right-0 z-40 mt-1 max-h-72 min-w-44 overflow-y-auto rounded-xl border bg-white p-2 shadow-xl">
-            <label className="flex min-h-9 cursor-pointer items-center gap-2 border-b text-sm font-semibold"><input type="checkbox" checked={toutHistorique} onChange={() => setToutHistorique((actuel) => !actuel)} className="h-4 w-4 accent-green-700" />Tout l’historique</label>
-            {anneesListe.map((annee) => <label key={annee} className="flex min-h-9 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" disabled={toutHistorique} checked={toutHistorique || anneesAffichees.has(annee)} onChange={() => basculerDansSet(setAnneesAffichees, annee)} className="h-4 w-4 accent-green-700" />{annee}</label>)}
-            <p className="mt-1 text-[11px] text-gray-500">Affichage seulement : les rappels sont toujours calculés sur tout l’historique.</p>
-          </div>
-        </details>
-
-        <details className="relative ml-auto">
-          <summary className="flex min-h-10 w-10 cursor-pointer list-none items-center justify-center rounded-lg border text-gray-700" aria-label="Options du tableau"><Settings size={18} /></summary>
-          <div className="absolute right-0 z-50 mt-1 w-56 rounded-xl border bg-white p-1 text-sm shadow-xl">
+            <details className="relative">
+              <summary className="flex min-h-10 cursor-pointer list-none items-center rounded-lg border px-3 text-sm font-semibold text-gray-700">Années affichées ▾</summary>
+              <div className="absolute right-0 z-40 mt-1 max-h-72 min-w-44 overflow-y-auto rounded-xl border bg-white p-2 shadow-xl">
+                <label className="flex min-h-9 cursor-pointer items-center gap-2 border-b text-sm font-semibold"><input type="checkbox" checked={toutHistorique} onChange={() => setToutHistorique((actuel) => !actuel)} className="h-4 w-4 accent-green-700" />Tout l’historique</label>
+                {anneesListe.map((annee) => <label key={annee} className="flex min-h-9 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" disabled={toutHistorique} checked={toutHistorique || anneesAffichees.has(annee)} onChange={() => basculerDansSet(setAnneesAffichees, annee)} className="h-4 w-4 accent-green-700" />{annee}</label>)}
+                <p className="mt-1 text-[11px] text-gray-500">Affichage seulement : les rappels sont toujours calculés sur tout l’historique.</p>
+              </div>
+            </details>
             <Link href="/config/protocoles?returnTo=%2Fsanitaire%2Fvaccins" className="block min-h-10 rounded-lg px-3 py-2 font-semibold text-gray-700 hover:bg-gray-50">Configurer les protocoles</Link>
             <Link href="/pharmacie" className="block min-h-10 rounded-lg px-3 py-2 font-semibold text-gray-700 hover:bg-gray-50">Pharmacie</Link>
-            <button type="button" onClick={() => window.print()} className="block min-h-10 w-full rounded-lg px-3 py-2 text-left font-semibold text-gray-700 hover:bg-gray-50">Imprimer cette vue</button>
+            <button type="button" onClick={() => window.print()} className="block min-h-10 rounded-lg px-3 py-2 text-left font-semibold text-gray-700 hover:bg-gray-50">Imprimer cette vue</button>
+            <button type="button" onClick={() => { setLotCorrectionOuvert(true); setLotErreur(""); setLotRapport(""); }} className="rounded-lg border px-3 py-2 text-sm font-semibold text-gray-700">Modifier plusieurs injections</button>
           </div>
         </details>
       </div>
 
       {vue === "AGENDA" && <CalendrierVaccinal actions={actionsPrevues} lignes={lignes} blocs={blocs} anneesFiltre={anneesFiltre} onPreparer={preparerDepuisAgenda} />}
       <div className={vue === "TABLEAU" ? "" : "hidden"}>
-      <p className="vaccin-print-hidden mx-3 mb-2 flex flex-wrap items-center gap-x-2 text-xs text-gray-600"><span className="font-semibold">{libelleAnimauxSelectionnes(animauxSelectionnes.size)}</span><span aria-hidden="true">·</span><button type="button" disabled={animauxSelectionnes.size === 0} onClick={() => setUniquementSelection((actuel) => !actuel)} className="min-h-9 px-1 font-semibold text-green-800 underline disabled:opacity-40">{actionsSelectionAnimaux(uniquementSelection).basculerVue}</button><span aria-hidden="true">·</span><button type="button" disabled={animauxSelectionnes.size === 0} onClick={() => { setAnimauxSelectionnes(new Set()); setUniquementSelection(false); }} className="min-h-9 px-1 font-semibold text-green-800 underline disabled:opacity-40">{actionsSelectionAnimaux(uniquementSelection).vider}</button></p>
+      {animauxSelectionnes.size > 0 && <p className="vaccin-print-hidden mx-3 mb-2 flex flex-wrap items-center gap-x-2 text-xs text-gray-600"><span className="font-semibold">{libelleAnimauxSelectionnes(animauxSelectionnes.size)}</span><span aria-hidden="true">·</span><button type="button" disabled={animauxSelectionnes.size === 0} onClick={() => setUniquementSelection((actuel) => !actuel)} className="min-h-9 px-1 font-semibold text-green-800 underline disabled:opacity-40">{actionsSelectionAnimaux(uniquementSelection).basculerVue}</button><span aria-hidden="true">·</span><button type="button" disabled={animauxSelectionnes.size === 0} onClick={() => { setAnimauxSelectionnes(new Set()); setUniquementSelection(false); }} className="min-h-9 px-1 font-semibold text-green-800 underline disabled:opacity-40">{actionsSelectionAnimaux(uniquementSelection).vider}</button></p>}
 
 
-      <div className="vaccin-print-hidden mx-3 mb-2 rounded-xl border border-green-200 bg-green-50 p-2 sm:p-3">
+      {(animauxSelectionnes.size > 0 || actes.length > 0 || soinsEnAttente.length > 0 || enregistrement || Boolean(erreur)) && <div className="vaccin-print-hidden mx-3 mb-2 rounded-xl border border-green-200 bg-green-50 p-2 sm:p-3">
         <button type="button" onClick={() => setSaisieOuverte((actuel) => !actuel)} aria-expanded={saisieOuverte} className="flex min-h-9 w-full items-center justify-between text-left text-sm font-black text-green-950 sm:hidden"><span>💉 Saisie · {actes.length} vaccination(s) sélectionnée(s)</span><span aria-hidden="true">{saisieOuverte ? "▴" : "▾"}</span></button>
         <div className={`${saisieOuverte ? "block" : "hidden"} sm:block`}>
         <p className="mb-2 hidden text-sm font-black text-green-950 sm:block">Séance · {actes.length} vaccination(s) sélectionnée(s)</p>
@@ -1200,7 +1200,7 @@ export default function TableauVaccinal({
         <div className="mt-2 flex flex-wrap items-center gap-2"><p className="mr-auto text-xs font-semibold text-green-950">{nombreAnimaux} animal(aux) · {actes.length} vaccination(s) sélectionnée(s)</p><button type="button" onClick={() => void ouvrirSoin()} className="min-h-8 rounded-lg border border-green-700 bg-white px-2 text-xs font-semibold text-green-900">+ Ajouter un soin / traitement</button>{soinMessage && <span className="text-xs font-semibold text-green-900">{soinMessage}</span>}{soinsEnAttente.length > 0 && <div className="flex flex-wrap items-center gap-2">{soinsEnAttente.map((soin, index) => <span key={index} className="rounded-lg bg-white px-2 py-1 text-xs font-semibold">{soin.traitements[0]?.medicamentNom} · {soin.animalIds.length} animaux {soinsEnregistres.has(index) ? "✓ enregistré" : <button type="button" disabled={enregistrement} onClick={() => { setSoinsEnAttente((actuels) => actuels.filter((_, i) => i !== index)); soinsTermines.current.clear(); setSoinsEnregistres(new Set()); }} aria-label={`Retirer le soin ${index + 1}`} className="ml-1 text-red-700 underline">Retirer</button>}</span>)}</div>}{actes.length > 0 && <button type="button" onClick={() => setActesSelectionnes(new Set())} className="min-h-8 rounded-lg border bg-white px-2 text-xs font-semibold">Vider la sélection</button>}</div>
         {erreur && !donneesManquantes && <p className="mt-2 text-sm font-semibold text-red-700">{erreur}</p>}
         </div>
-      </div>
+      </div>}
 
       <div className="vaccin-table-scroll overflow-auto border-t">
         <table className="w-full min-w-max border-collapse text-left text-sm">
