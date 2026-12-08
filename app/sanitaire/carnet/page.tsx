@@ -4,20 +4,20 @@ import PrintButton from "@/app/components/PrintButton";
 import { prisma } from "@/lib/prisma";
 import { getActesSanitairesReels, getCarnetSanitaireRows, getEvenementsCarnetRows } from "@/lib/carnet-sanitaire";
 import { construireCarnetUnique, filtrerCarnetUnique } from "@/lib/carnet-unique";
-import { dansImpression, periodeValide, type PeriodeImpression } from "@/lib/carnet-periode-impression";
+import { dansImpression, periodeValide } from "@/lib/carnet-periode-impression";
 import { formatDate } from "@/lib/utils";
-import ChoixImpression from "./ChoixImpression";
 import ImportHistoriqueButton from "./ImportHistoriqueButton";
 export const dynamic = "force-dynamic";
-type Params={q?:string;annee?:string;mois?:string;type?:string;tri?:string;direction?:string;impression?:string;printDu?:string;printAu?:string};
+type Params={q?:string;annee?:string;mois?:string;type?:string;tri?:string;direction?:string;printDu?:string;printAu?:string};
 export default async function CarnetSanitairePage({searchParams}:{searchParams:Promise<Params>}){
  const p=await searchParams,now=new Date(),annee=/^\d{4}$/.test(p.annee??"")?Number(p.annee):now.getFullYear();
  const mois=p.mois==="tous"?null:/^([1-9]|1[0-2])$/.test(p.mois??"")?Number(p.mois):(p.annee?null:now.getMonth()+1);
- const mode:PeriodeImpression|null=["mois","annee","periode","selection"].includes(p.impression??"")?p.impression as PeriodeImpression:null;
- const choix={mode:mode??"mois",annee,mois,du:p.printDu,au:p.printAu};
+ const datesPersonnalisees=Boolean(p.printDu||p.printAu);
+ const choix={mode:"periode" as const,annee,mois,du:p.printDu,au:p.printAu};
+ const datesValides=!datesPersonnalisees||periodeValide(choix);
  const [actes,rows,evenements,config]=await Promise.all([getActesSanitairesReels(),getCarnetSanitaireRows(),getEvenementsCarnetRows(),prisma.exploitationConfig.findUnique({where:{id:"singleton"}}).catch(()=>null)]);
  const tout=construireCarnetUnique(rows,evenements,actes);
- const base=mode==="selection"?tout:mode?periodeValide(choix)?tout.filter(l=>dansImpression(l.date,choix)):[]:tout.filter(l=>l.date.getFullYear()===annee&&(mois===null||l.date.getMonth()+1===mois));
+ const base=!datesValides?[]:tout.filter(l=>datesPersonnalisees?dansImpression(l.date,choix):l.date.getFullYear()===annee&&(mois===null||l.date.getMonth()+1===mois));
  const affiches=filtrerCarnetUnique(base,p.q??"",undefined,undefined,p.type??"tous");
  const cle=p.tri??"date",asc=p.direction==="asc";
  const triables=[...affiches].sort((a,b)=>{const va=cle==="animal"?a.animalNutrav:cle==="produit"?a.produit:cle==="type"?a.type:cle==="executant"?a.executant??"":cle==="ordonnance"?a.ordonnance??"":a.date.getTime();const vb=cle==="animal"?b.animalNutrav:cle==="produit"?b.produit:cle==="type"?b.type:cle==="executant"?b.executant??"":cle==="ordonnance"?b.ordonnance??"":b.date.getTime();const c=typeof va==="number"&&typeof vb==="number"?va-vb:String(va).localeCompare(String(vb),"fr",{numeric:true});return asc?c:-c;});
@@ -25,22 +25,36 @@ export default async function CarnetSanitairePage({searchParams}:{searchParams:P
  const entete=(c:string,t:string)=><th className="px-2 py-3 text-left whitespace-nowrap"><Link href={lienTri(c)} className="hover:underline">{t} {cle===c?(asc?"↑":"↓"):"↕"}</Link></th>;
  const total=triables.length;
  return <div className="mx-auto max-w-[1800px] p-3 sm:p-5">
-  <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden"><BackButton label="Retour"/><div className="flex items-center gap-2"><ImportHistoriqueButton/>{mode&&periodeValide(choix)&&<PrintButton label="🖨️ Imprimer la sélection"/>}</div></div>
+  <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden"><BackButton label="Retour"/><ImportHistoriqueButton/></div>
   <div className="mb-5 print:hidden"><h1 className="text-3xl font-extrabold text-green-950">✚ Carnet sanitaire</h1><p className="text-sm text-slate-600">Vaccinations, traitements, événements, symptômes et commentaires — un seul tableau.</p></div>
-  <form action="/sanitaire/carnet" method="get" className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border bg-white p-4 print:hidden">
+  <div className="mb-4 rounded-xl border bg-white p-4 print:hidden">
+  <form action="/sanitaire/carnet" method="get" className="flex flex-wrap items-end gap-3">
    <label className="min-w-[240px] flex-1 text-sm font-semibold">Recherche universelle<input name="q" type="search" defaultValue={p.q??""} placeholder="Animal, médicament, symptôme, ordonnance…" className="mt-1 w-full rounded-lg border p-3 font-normal"/></label>
    <label className="text-sm font-semibold">Année<select name="annee" defaultValue={String(annee)} className="mt-1 block rounded-lg border p-3">{Array.from({length:12},(_,i)=>now.getFullYear()-i).map(y=><option key={y} value={y}>{y}</option>)}</select></label>
    <label className="text-sm font-semibold">Mois<select name="mois" defaultValue={mois===null?"tous":String(mois)} className="mt-1 block rounded-lg border p-3"><option value="tous">Toute l&apos;année</option>{Array.from({length:12},(_,i)=><option key={i} value={i+1}>{new Date(2020,i,1).toLocaleDateString("fr-FR",{month:"long"})}</option>)}</select></label>
    <label className="text-sm font-semibold">Type<select name="type" defaultValue={p.type??"tous"} className="mt-1 block rounded-lg border p-3"><option value="tous">Tous</option><option>Vaccination</option><option>Traitement</option><option>Événement</option></select></label>
+   <details open={datesPersonnalisees||undefined} className="basis-full text-sm">
+    <summary className="w-fit cursor-pointer font-semibold">Dates personnalisées (facultatif)</summary>
+    <p className="mt-1 text-slate-600">Deux dates remplacent le filtre Année / Mois.</p>
+    <div className="mt-2 flex flex-wrap gap-3">
+     <label>Du <input type="date" name="printDu" defaultValue={p.printDu??""} className="rounded border p-2"/></label>
+     <label>Au <input type="date" name="printAu" defaultValue={p.printAu??""} className="rounded border p-2"/></label>
+    </div>
+   </details>
    <button type="submit" className="rounded-lg bg-green-700 px-5 py-3 font-semibold text-white">Afficher</button>
    <Link href="/sanitaire/carnet" className="py-3 text-sm underline">Effacer</Link>
   </form>
-  <div className="mb-4 print:hidden"><ChoixImpression annee={annee} mois={mois} q={p.q??""} type={p.type??"tous"}/>{mode&&<p className="mt-2 text-sm font-semibold text-green-900" role="status">Sélection prête : {total} lignes. Utilisez « Imprimer la sélection » en haut de page.</p>}</div>
+  {!datesValides&&<p className="mt-3 text-sm text-red-700" role="alert">Renseigne deux dates valides, du début à la fin de la période.</p>}
+  {datesValides&&total>0&&<div className="mt-3 flex flex-wrap items-center gap-2">
+   <PrintButton label={`Imprimer les résultats (${total})`}/>
+   <span className="text-sm text-slate-600">Imprime la liste affichée. Après un changement de filtre, clique sur « Afficher ».</span>
+  </div>}
+  </div>
   <div className="mb-4 flex flex-wrap gap-3 print:hidden">
    <div className="rounded-xl border bg-white px-5 py-3"><strong className="text-xl">{total}</strong><p className="text-xs text-slate-600">Lignes affichées</p></div>
    {(["Vaccination","Traitement","Événement"] as const).map(t=><div key={t} className="rounded-xl border bg-white px-5 py-3"><strong className="text-xl">{triables.filter(l=>l.type===t).length}</strong><p className="text-xs text-slate-600">{t}s</p></div>)}
   </div>
-  <div className="mb-3 hidden print:block"><h1 className="text-xl font-bold">Carnet sanitaire — {config?.raisonSociale??"Exploitation"}</h1><p>IPG : {config?.ipg??"—"} · Édité le {now.toLocaleDateString("fr-FR")} · {total} lignes</p>{mode==="periode"&&<p>Du {p.printDu} au {p.printAu}</p>}</div>
+  <div className="mb-3 hidden print:block"><h1 className="text-xl font-bold">Carnet sanitaire — {config?.raisonSociale??"Exploitation"}</h1><p>IPG : {config?.ipg??"—"} · Édité le {now.toLocaleDateString("fr-FR")} · {total} lignes</p>{datesPersonnalisees&&datesValides&&<p>Du {p.printDu} au {p.printAu}</p>}</div>
   <div className="space-y-2 sm:hidden print:hidden">
    {triables.map(l=><article key={l.id} className="rounded-xl border bg-white p-3 shadow-sm">
     <div className="flex items-center justify-between gap-2"><span className="font-bold text-green-900">{l.animalNutrav} · {l.animalNom??"Animal"}</span><span className="text-xs text-slate-600">{formatDate(l.date)}</span></div>
