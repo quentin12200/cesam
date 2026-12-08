@@ -21,7 +21,15 @@ function achatConseille(achats: Array<{ doses: number; nombre: number }>, perte:
   return `${formats} · ${perte} dose(s) ${conservationConnue ? "restante(s)" : "perdue(s)"}`;
 }
 
-export default async function VaccinsPage() {
+const dateParis = new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" });
+const jourParis = (date: Date) => {
+  const champs = Object.fromEntries(dateParis.formatToParts(date).map(({ type, value }) => [type, value]));
+  return `${champs.year}-${champs.month}-${champs.day}`;
+};
+const dateJour = new Intl.DateTimeFormat("fr-FR", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" });
+
+export default async function VaccinsPage({ searchParams }: { searchParams: Promise<{ vue?: string }> }) {
+  const { vue } = await searchParams;
   const [groupes, protocolesDb, animauxDb, medicamentsVaccin] = await Promise.all([
     getPreparationsVaccinales(),
     readGridProtocols(),
@@ -102,10 +110,50 @@ export default async function VaccinsPage() {
     dateVelageReference: action.dateVelageReference?.toISOString() ?? null,
   }));
 
+  if (vue === "rappels-semaine") {
+    const debut = new Date(`${jourParis(new Date())}T00:00:00Z`);
+    debut.setUTCDate(debut.getUTCDate() - (debut.getUTCDay() + 6) % 7);
+    const fin = new Date(debut);
+    fin.setUTCDate(fin.getUTCDate() + 6);
+    const debutIso = debut.toISOString().slice(0, 10);
+    const finIso = fin.toISOString().slice(0, 10);
+    const rappels = actionsPrevues.filter((action) => {
+      const estRappel = action.typeEtape === "ENTRETIEN" || /\brappel\b/i.test(action.etapeLabel);
+      const jourDebut = jourParis(new Date(action.dateMin));
+      return estRappel && jourDebut >= debutIso && jourDebut <= finIso;
+    }).sort((a, b) => a.dateMin.localeCompare(b.dateMin) || a.nutrav.localeCompare(b.nutrav, "fr", { numeric: true }));
+
+    return (
+      <main className="mx-auto max-w-4xl space-y-4 p-4 pb-24">
+        <Link href="/sanitaire" className="text-sm font-semibold text-emerald-800 underline">Retour à Sanitaire</Link>
+        <header className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-black text-gray-900">Rappels vaccins cette semaine</h1>
+            <p className="mt-1 text-sm text-gray-600">Du {dateJour.format(debut)} au {dateJour.format(fin)} · rappels dont la fenêtre commence cette semaine.</p>
+          </div>
+          <Link href="/sanitaire/vaccins?vue=tout" className="inline-flex min-h-11 items-center rounded-lg border px-3 text-sm font-semibold">Tout afficher</Link>
+        </header>
+        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">Aperçu Lab en lecture seule. Les rappels commencés avant cette semaine restent dans « À faire ».</p>
+        <Link href="/sanitaire/vaccins" className="inline-block text-sm font-semibold text-emerald-800 underline">Voir les échéances à faire et en retard</Link>
+        {rappels.length === 0 ? <p className="rounded-xl border bg-white p-4">Aucun rappel trouvé pour cette période.</p> : (
+          <ul className="divide-y rounded-xl border bg-white" aria-label="Rappels filtrés">
+            {rappels.map((action) => (
+              <li key={`${action.animalId}|${action.etapeId}`} className="grid gap-1 p-3 sm:grid-cols-[7rem_1fr_auto]">
+                <span className="font-bold">{action.nutrav}</span>
+                <span>{action.medicamentNom} · {action.etapeLabel}</span>
+                <span className="text-sm text-gray-700">Dès le {dateJour.format(new Date(`${jourParis(new Date(action.dateMin))}T00:00:00Z`))}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </main>
+    );
+  }
+
   return (
     <main className="mx-auto max-w-6xl space-y-3 p-3 pb-24">
       <header><h1 className="text-xl font-black text-gray-900">Tableau vaccinal</h1></header>
-      <TableauVaccinal gestionEcheancesLab={process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "labo"} actionsPrevues={actionsPrevues} blocs={grille.blocs} lignes={grille.lignes.map((ligne) => ({
+      <TableauVaccinal toutAfficher={vue === "tout"} gestionEcheancesLab={process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "labo"} actionsPrevues={actionsPrevues} blocs={grille.blocs} lignes={grille.lignes.map((ligne) => ({
         ...ligne,
         categorie: animauxGrille.find((animal) => animal.id === ligne.animalId)?.categorie ?? "",
         actes: ligne.actes.map((acte) => ({ ...acte, date: acte.date.toISOString() })),

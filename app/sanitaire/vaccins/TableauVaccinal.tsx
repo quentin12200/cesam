@@ -168,13 +168,15 @@ function correspondStatut(cellule: CelluleGrille, filtres: ReadonlySet<Statut>):
     || (filtres.has("enRetard") && statut === "EN_RETARD");
 }
 
+const statutsAConsulter = new Set<Statut>(["aFaire", "enRetard"]);
+
 const stockageEcheances = "cesam-lab-echeances-vaccinales";
 const cleEcheance = (action: ActionAgenda) =>
   JSON.stringify([action.animalId, action.etapeId, action.dateMin, action.dateMax, action.dateVelageReference]);
 
 export default function TableauVaccinal({
-  blocs, lignes: lignesOriginales, actionsPrevues: toutesEcheances, gestionEcheancesLab = false,
-}: { blocs: Bloc[]; lignes: Ligne[]; actionsPrevues: ActionAgenda[]; gestionEcheancesLab?: boolean }) {
+  blocs, lignes: lignesOriginales, actionsPrevues: toutesEcheances, gestionEcheancesLab = false, toutAfficher = false,
+}: { blocs: Bloc[]; lignes: Ligne[]; actionsPrevues: ActionAgenda[]; gestionEcheancesLab?: boolean; toutAfficher?: boolean }) {
   const [decisions, setDecisions] = useState<Record<string, string>>({});
   const [gestionOuverte, setGestionOuverte] = useState(false);
   const [etapeGestion, setEtapeGestion] = useState("");
@@ -391,10 +393,11 @@ export default function TableauVaccinal({
         const actes = actesDuVaccin(ligne.actes, { id: bloc.medicamentId, nom: bloc.nom });
         return datesCompactes(actes, anneesFiltre).total > 0;
       });
-      if (statuts.size === 0) return priorites.has(ligne.animalId) || (uniquementSelection && animauxSelectionnes.has(ligne.animalId));
+      if (statuts.size === 0 && (toutAfficher || (uniquementSelection && animauxSelectionnes.has(ligne.animalId)))) return true;
+      const filtreActif = statuts.size ? statuts : statutsAConsulter;
       return blocsAffiches.some((bloc) => bloc.sousColonnes.some((etape) => {
         const cellule = ligne.cellules[etape.id];
-        return cellule && correspondStatut(cellule, statuts);
+        return cellule && correspondStatut(cellule, filtreActif);
       }));
     });
     const lignesFiltrees = uniquementSelection ? filtres.filter((ligne) => animauxSelectionnes.has(ligne.animalId)) : filtres;
@@ -415,7 +418,7 @@ export default function TableauVaccinal({
       }
       return signe * a.nutrav.localeCompare(b.nutrav, "fr", { numeric: true });
     });
-  }, [animauxSelectionnes, anneesFiltre, blocsAffiches, directionTri, historiqueSeul, lignes, priorites, recherche, statuts, tri, uniquementSelection]);
+  }, [animauxSelectionnes, anneesFiltre, blocsAffiches, directionTri, historiqueSeul, lignes, priorites, recherche, statuts, toutAfficher, tri, uniquementSelection]);
   const nonClassesParAnimal = useMemo(() => new Map(lignes.map((ligne) => [
     ligne.animalId, actesVaccinauxNonClasses(ligne.actes, ligne.cellules),
   ])), [lignes]);
@@ -1115,6 +1118,12 @@ export default function TableauVaccinal({
         })}
         <button type="button" aria-pressed={vue === "AGENDA"} onClick={() => { setVue("AGENDA"); setGestionOuverte(false); }} className="min-h-11 rounded-lg border px-3 text-sm font-semibold">Agenda</button>
       </nav>
+      {vue === "TABLEAU" && !historiqueSeul && (
+        <div className="vaccin-print-hidden flex flex-wrap items-center justify-between gap-2 px-3 pt-2 text-sm text-gray-700">
+          <span>{statuts.size ? "Statuts personnalisés" : toutAfficher ? "Tous les animaux" : "Filtre actif : échéances à faire, bientôt et en retard"}</span>
+          <Link href={toutAfficher ? "/sanitaire/vaccins" : "/sanitaire/vaccins?vue=tout"} className="font-semibold text-emerald-800 underline">{toutAfficher ? "Revenir à À faire" : "Tout afficher"}</Link>
+        </div>
+      )}
       {gestionEcheancesLab && vue === "TABLEAU" && !historiqueSeul && <div className="vaccin-print-hidden px-3 pt-2">
         <button type="button" aria-expanded={gestionOuverte} onClick={() => setGestionOuverte(!gestionOuverte)} className="min-h-11 rounded-lg bg-green-800 px-4 py-2 text-sm font-bold text-white hover:bg-green-900">
           Gérer les échéances
@@ -1196,7 +1205,7 @@ export default function TableauVaccinal({
                 <summary className="flex min-h-10 cursor-pointer list-none items-center rounded-lg border px-3 text-sm font-semibold text-gray-700">Statuts ▾</summary>
                 <div className="absolute right-0 z-40 mt-1 min-w-44 rounded-xl border bg-white p-2 shadow-xl">
                   {([['faits', 'Faits'], ['aFaire', 'À faire'], ['enRetard', 'En retard']] as const).map(([valeur, label]) => <label key={valeur} className="flex min-h-9 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" checked={statuts.has(valeur)} onChange={() => basculerDansSet(setStatuts, valeur)} className="h-4 w-4 accent-green-700" />{label}</label>)}
-                  <button type="button" onClick={() => setStatuts(new Set())} className="mt-1 text-xs font-semibold underline">Afficher tous les statuts</button>
+                  <button type="button" onClick={() => setStatuts(new Set())} className="mt-1 text-xs font-semibold underline">Réinitialiser les statuts</button>
                 </div>
               </details>
             </>}

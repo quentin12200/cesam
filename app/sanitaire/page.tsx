@@ -152,6 +152,11 @@ export default async function SanitairePage() {
       </nav>
 
       <EvenementsTab evenements={evenements} traitements={traitements} />
+
+      <Link href="/sanitaire/vaccins?vue=rappels-semaine" className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-950 hover:bg-emerald-100">
+        <span><span className="block font-semibold">Rappels vaccins cette semaine</span><span className="block text-sm">Ouvrir la liste déjà filtrée</span></span>
+        <ChevronRight size={18} aria-hidden="true" />
+      </Link>
     </div>
   );
 }
