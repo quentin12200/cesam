@@ -5,7 +5,7 @@ import { getVaccinsManquants, formatDate, formatAge, DEFAULT_PROTOCOLES, type Pr
 import { getAttenteInfoForTraitement, delaisInconnus } from "@/lib/withdrawal";
 import { differenceInDays, subDays, addDays } from "date-fns";
 import Link from "next/link";
-import { Settings, Printer, Building2, BookOpen, Plus } from "lucide-react";
+import { Settings, Printer, Building2, BookOpen, Plus, Syringe } from "lucide-react";
 import SanitaireClient, {
   type VeauItem,
   type CryptoItem,
@@ -258,7 +258,7 @@ export default async function SanitairePage() {
     <div className="p-4 space-y-4 max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto pb-24">
       <SanitaireTabs />
       <div className="flex items-center gap-3 mt-2">
-<h2 className="text-xl font-bold text-gray-800">Sanitaire</h2>
+        <h2 className="text-xl font-bold text-gray-800">Sanitaire</h2>
         <div className="ml-auto flex gap-2">
           <Link
             href="/sanitaire/impression"
@@ -291,13 +291,28 @@ export default async function SanitairePage() {
         </div>
       </div>
 
-      <Link
-        href="/sanitaire/nouvel-evenement?returnTo=%2Fsanitaire"
-        className="flex items-center justify-center gap-2 w-full py-3 bg-blue-600 text-white rounded-xl font-semibold shadow hover:bg-blue-700 transition-colors"
-      >
-        <Plus size={18} />
-        Nouvel événement sanitaire
-      </Link>
+      <div className="grid gap-3 sm:grid-cols-2" aria-label="Accès rapides du suivi sanitaire">
+        <Link
+          href="/sanitaire/nouvel-evenement?returnTo=%2Fsanitaire"
+          className="flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 text-blue-950 shadow-sm transition-colors hover:bg-blue-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+        >
+          <Plus size={22} aria-hidden="true" className="mt-0.5 shrink-0" />
+          <span>
+            <span className="block text-lg font-semibold">Nouvel événement sanitaire</span>
+            <span className="mt-1 block text-sm">Enregistrer un soin, un traitement ou un vaccin.</span>
+          </span>
+        </Link>
+        <Link
+          href="/sanitaire/vaccins"
+          className="flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 text-blue-950 shadow-sm transition-colors hover:bg-blue-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+        >
+          <Syringe size={22} aria-hidden="true" className="mt-0.5 shrink-0" />
+          <span>
+            <span className="block text-lg font-semibold">Tableau vaccinal</span>
+            <span className="mt-1 block text-sm">Voir qui a été vacciné, vérifier les rappels ou enregistrer une séance pour un lot.</span>
+          </span>
+        </Link>
+      </div>
 
       <SanitaireClient
         veauxAVacciner={veauxAVacciner}
