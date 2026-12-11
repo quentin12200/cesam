@@ -264,7 +264,7 @@ export default function SortieEditorModal({ title, initial, animalLabel, animals
             <button type="button" onClick={onClose} className="p-2 rounded-lg hover:bg-gray-100" aria-label="Fermer"><X size={20} className="text-gray-500" /></button>
           </div>
         </div>
-        <form onSubmit={submit} className="p-4 space-y-4">
+        <form onKeyDown={e => { if (multiSelect && e.key === "Enter" && e.target instanceof HTMLInputElement && !["checkbox", "radio"].includes(e.target.type) && !e.nativeEvent.isComposing) e.preventDefault(); }} onSubmit={submit} className="p-4 space-y-4">
           {error && <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">{error}</div>}
           {animals && (multiSelect ? (
             <div>
