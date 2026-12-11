@@ -1,9 +1,18 @@
 import { PrismaClient } from "@prisma/client";
 import { PrismaLibSql } from "@prisma/adapter-libsql";
-import { databaseGuardError } from "./database-guard";
+import { databaseGuardError, deploymentEnvironment, resolveDatabaseUrl } from "./database-guard";
 
-const DB_URL = process.env.DATABASE_URL ?? "file:./prisma/dev.db";
+const DB_URL = resolveDatabaseUrl(process.env);
 const AUTH_TOKEN = process.env.TURSO_AUTH_TOKEN;
+
+if (deploymentEnvironment(process.env) === "production") {
+  if (!process.env.DATABASE_URL?.trim()) {
+    console.warn("[CESAM] DATABASE_URL absente en production : ouverture de la base cesam par défaut.");
+  }
+  if (!AUTH_TOKEN) {
+    console.warn("[CESAM] TURSO_AUTH_TOKEN absent en production : la base refusera la connexion.");
+  }
+}
 
 function createPrismaClient() {
   const adapter = new PrismaLibSql({
