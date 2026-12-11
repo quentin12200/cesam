@@ -48,7 +48,6 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
   const [edited, setEdited] = useState<Record<string, { poids: string; prix: string }>>({});
   const [billed, setBilled] = useState<BilledDraft>({});
   const [billedChanged, setBilledChanged] = useState(false);
-  const [showBilled,setShowBilled] = useState(false);
   const [common, setCommon] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -62,7 +61,7 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
     setEdited(Object.fromEntries(t.lignes.map(l => [l.id, { poids: value(l.poids), prix: value(l.prix) }])));
     setCommon({});
     setBilled(Object.fromEntries((t.billed??[]).map(r=>[r.key,{poids:value(r.poids),prix:value(r.prix)}])));
-    setBilledChanged(false);setShowBilled(Boolean(t.billed?.length));
+    setBilledChanged(false);
     setError("");
     setNotice("");
   }
@@ -136,18 +135,17 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
     poids: parseTicketValue(edited[l.id]?.poids, "poids"), prix: parseTicketValue(edited[l.id]?.prix, "prix"),
   }));
 
-  function billedField(key:string,label:string,count:number){
+  function billedField(key:string,label:string,count:number,whole=false){
     const row=billed[key]??{poids:"",prix:""};
     const poids=parseTicketValue(row.poids,"poids"),prix=parseTicketValue(row.prix,"prix");
     const result=poids===null ? null : billedSummary({key,poids,prix},count);
     const set=(field:"poids"|"prix",v:string)=>{setBilled(prev=>({...prev,[key]:{...row,[field]:v}}));setBilledChanged(true);};
     return <div key={key} className="space-y-1 rounded border p-2">
-      <p className="font-semibold">{label} · {count}</p>
-      <div className="grid grid-cols-2 gap-2">
-        <label className="text-sm">Poids facturé (kg)<input className={style} inputMode="decimal" value={row.poids} onChange={e=>set("poids",e.target.value)}/></label>
-        <label className="text-sm">Prix facturé (€/kg)<input className={style} inputMode="decimal" value={row.prix} onChange={e=>set("prix",e.target.value)}/></label>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label className="text-sm font-semibold">{label} (kg)<input className={style} inputMode="decimal" value={row.poids} onChange={e=>set("poids",e.target.value)}/></label>
+        {(row.poids || row.prix) && <label className="text-sm">Prix facturé (€/kg)<input className={style} inputMode="decimal" value={row.prix} onChange={e=>set("prix",e.target.value)}/></label>}
       </div>
-      {result?.averageKg!=null && (!selected?.billedStale || billedChanged) && <p className="text-sm">{kg.format(result.averageKg)} kg par animal en moyenne{result.totalHT!==null && <> · {eur.format(result.totalHT)} HT</>}</p>}
+      {result?.averageKg!=null && (!selected?.billedStale || billedChanged) && <p className="text-sm font-semibold" aria-live="polite">Moyenne {whole ? "du lot" : "du groupe"} : {kg.format(result.averageKg)} kg par animal{result.totalHT!==null && <> · {eur.format(result.totalHT)} HT</>}</p>}
     </div>;
   }
 
@@ -199,31 +197,7 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
         <datalist id="marchands-ticket">{marchands.map(nom => <option key={nom} value={nom} />)}</datalist>
         {selected.mixedMerchants && <p className="text-sm text-amber-900">Ce lot contient plusieurs libellés de marchand. Choisis celui à appliquer au lot, ou laisse vide pour ne rien changer.</p>}
 
-        <div className="space-y-2 rounded-lg bg-gray-50 p-2">
-          <button type="button" className="min-h-11 font-semibold text-green-900" aria-expanded={showBilled} onClick={()=>setShowBilled(v=>!v)}>Bordereau : poids facturés par lot</button>
-          {showBilled && <>
-            <p className="text-sm">Saisis le poids du lot entier ou un poids par sexe, sans répartir les kilos par animal. Ces montants restent séparés du chiffre d’affaires.</p>
-            {(() => {
-              const rows = Object.entries(billed).map(([key,r])=>({key,poids:parseTicketValue(r.poids,"poids"),prix:parseTicketValue(r.prix,"prix")}))
-                .filter((r):r is BilledGroup=>r.poids!==null);
-              if (!rows.length || !billedRecordFits(rows,editorRows) || (selected.billedStale && !billedChanged)) return null;
-              const covered = (l:typeof editorRows[number])=>rows.some(r=>r.key===`lot-${l.mode}` || r.key===`${l.sexe}-${l.mode}`);
-              const totalKg=rows.reduce((sum,r)=>sum+r.poids,0);
-              const totalCents = rows.reduce((sum,r)=>sum+(r.prix===null?0:Math.round(r.poids*r.prix*100)),0);
-              return <p className="font-semibold">{editorRows.every(covered) ? "Poids facturé total" : "Poids facturé renseigné"} : {new Set(rows.map(r=>r.key.split("-")[1])).size===1 ? `${kg.format(totalKg)} kg` : "vif et carcasse séparés"}{rows.every(r=>r.prix!==null) && <> · {eur.format(totalCents/100)} HT</>}</p>;
-            })()}
-            {selected.billedStale && <p className="text-sm text-amber-900">La composition a changé. Vérifie le poids facturé avant de calculer les moyennes.</p>}
-            {(["VIF","CARCASSE"] as TicketMode[]).map(mode=>{
-              const rows=editorRows.filter(r=>r.mode===mode);
-              if(!rows.length)return null;
-              const basis=mode==="VIF"?"vif":"carcasse";
-              return <div key={mode} className="space-y-2">
-                {billedField(`lot-${mode}`,`Tout le lot (${basis})`,rows.length)}
-                {(["M","F"] as const).map(sex=>{const n=rows.filter(r=>r.sexe===sex).length;return n ? billedField(`${sex}-${mode}`,`${sexLabel[sex]} (${basis})`,n):null;})}
-              </div>;
-            })}
-          </>}
-        </div>
+        {selected.billedStale && <p className="text-sm text-amber-900">La composition a changé. Vérifie le poids facturé avant de calculer les moyennes.</p>}
         {new Set(editorRows.map(l => l.mode)).size === 1 && <div className="rounded-lg bg-green-50 p-2"><Summary lines={draftValues(editorRows)} /></div>}
         {sexes.map(sex => {
           const group = editorRows.filter(l=>sexOf(l.sexe)===sex);
@@ -244,6 +218,7 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
                   <button type="button" className={primary} disabled={parseTicketValue(common[key],"prix")===null}
                     onClick={()=>setEdited(prev=>({...prev,...Object.fromEntries(rows.map(l=>[l.id,{...prev[l.id],prix:common[key]}]))}))}>Appliquer à ce groupe</button>
                 </div>
+                {sex !== "?" && billedField(key,"Poids total facturé",rows.length)}
                 <div className="grid grid-cols-[minmax(2.6rem,0.8fr)_1fr_1fr_auto] gap-2 px-1 text-xs font-bold text-gray-600">
                   <span>Animal</span><span>Poids (kg)</span><span>Prix (€/kg)</span><span></span>
                 </div>
@@ -262,6 +237,23 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
             })}
           </section>;
         })}
+        <div className="space-y-2 rounded-lg bg-gray-50 p-2">
+          <p className="text-sm">Si le marchand donne un seul total, renseigne le lot entier ci-dessous <strong>à la place</strong> des totaux par sexe. Les poids individuels restent inchangés.</p>
+          {(["VIF","CARCASSE"] as TicketMode[]).map(mode=>{
+            const count=editorRows.filter(r=>r.mode===mode).length;
+            return count ? billedField(`lot-${mode}`,`Poids facturé du lot entier (${mode==="VIF"?"vif":"carcasse"})`,count,true) : null;
+          })}
+            {(() => {
+              const rows = Object.entries(billed).map(([key,r])=>({key,poids:parseTicketValue(r.poids,"poids"),prix:parseTicketValue(r.prix,"prix")}))
+                .filter((r):r is BilledGroup=>r.poids!==null);
+              if (!rows.length || !billedRecordFits(rows,editorRows) || (selected.billedStale && !billedChanged)) return null;
+              const covered = (l:typeof editorRows[number])=>rows.some(r=>r.key===`lot-${l.mode}` || r.key===`${l.sexe}-${l.mode}`);
+              const totalKg=rows.reduce((sum,r)=>sum+r.poids,0);
+              const totalCents = rows.reduce((sum,r)=>sum+(r.prix===null?0:Math.round(r.poids*r.prix*100)),0);
+              return <p className="font-semibold">{editorRows.every(covered) ? "Poids facturé total" : "Poids facturé renseigné"} : {new Set(rows.map(r=>r.key.split("-")[1])).size===1 ? `${kg.format(totalKg)} kg` : "vif et carcasse séparés"}{rows.every(r=>r.prix!==null) && <> · {eur.format(totalCents/100)} HT</>}</p>;
+            })()}
+
+        </div>
         {removed.map(id => <button key={id} type="button" className="block min-h-11 text-sm text-green-900 underline" onClick={()=>setRemoved(removed.filter(x=>x!==id))}>Garder finalement le n° {selected.lignes.find(l=>l.id===id)?.numero}</button>)}
         <div className="flex flex-wrap items-end gap-2">
           <label className="min-w-32 flex-1 text-sm font-semibold">Ajouter un animal
