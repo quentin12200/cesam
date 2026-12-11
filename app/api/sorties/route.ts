@@ -104,7 +104,7 @@ export async function POST(request: NextRequest) {
         ? animalPrices as Record<string, unknown>
         : {};
       const prixKiloCommun = prixKilo != null ? Number(prixKilo) : null;
-      const sorties = await prisma.$transaction(async (tx) => {
+      const { sorties, undoId, desc } = await prisma.$transaction(async (tx) => {
         const created = [];
         for (const animal of animals) {
           // Verrou logique dans la transaction : une vente concurrente ne peut pas
@@ -158,17 +158,15 @@ export async function POST(request: NextRequest) {
         if (typeof simulationId === "string" && simulationId) {
           await tx.saleSimulation.update({ where: { id: simulationId }, data: { statut: "CONFIRMED" } });
         }
-        return created;
+        const desc = `Vente groupée : ${created.length} animaux`;
+        const log = await tx.actionLog.create({ data: {
+          type: "CREATE_SORTIE", description: desc, revertData: JSON.stringify([
+            ...created.map(sortie => ({ op: "delete", model: "sortie", id: sortie.id })),
+            ...animals.map(animal => ({ op: "update", model: "animal", where: { id: animal.id }, data: { statut: "ACTIF" } })),
+          ]),
+        } });
+        return { sorties: created, undoId: log.id, desc };
       });
-
-      const desc = `Vente groupée : ${sorties.length} animaux`;
-      let undoId = "";
-      try {
-        undoId = await logAction("CREATE_SORTIE", desc, [
-          ...sorties.map((sortie) => ({ op: "delete" as const, model: "sortie", id: sortie.id })),
-          ...animals.map((animal) => ({ op: "update" as const, model: "animal", where: { id: animal.id }, data: { statut: "ACTIF" } })),
-        ]);
-      } catch {}
 
       return NextResponse.json({ sorties, _undoId: undoId, _undoDesc: desc }, { status: 201 });
     }
