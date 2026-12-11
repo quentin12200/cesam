@@ -2,9 +2,12 @@ export const dynamic = "force-dynamic";
 
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
-import { TrendingUp, Package, Euro, Plus, BarChart2 } from "lucide-react";
+import { TrendingUp, Package, Euro, Plus, ChevronDown, BarChart2 } from "lucide-react";
 import EconomyYearSelector from "./EconomyYearSelector";
 import SortieForm from "./SortieForm";
+import TicketsVente from "./TicketsVente";
+import { buyerKey, cleanBuyerName, groupSaleTickets } from "@/lib/sale-tickets";
+import { readSaleTicketGroups } from "@/lib/sale-ticket-groups";
 import AnnulerSortieButton from "./AnnulerSortieButton";
 import EditSortieDrawer from "./EditSortieDrawer";
 import CoutAlimentation from "./CoutAlimentation";
@@ -33,7 +36,7 @@ async function getFinancesData(annee: number) {
   const debut = new Date(`${annee}-01-01`);
   const fin = new Date(`${annee + 1}-01-01`);
 
-  const [sorties, ventesHistoriques] = await Promise.all([
+  const [sorties, ventesHistoriques, lots, marchands] = await Promise.all([
     prisma.sortie.findMany({
       where: { date: { gte: debut, lt: fin } },
       include: {
@@ -47,6 +50,9 @@ async function getFinancesData(annee: number) {
       where: { annee },
       orderBy: { date: "desc" },
     }),
+    readSaleTicketGroups(),
+    prisma.marchand.findMany({ select: { nom: true }, orderBy: { nom: "asc" } }),
+
   ]);
 
   const ventesElevage = sorties.filter((s) => s.type === "ELEVAGE");
@@ -113,29 +119,20 @@ async function getFinancesData(annee: number) {
   const maxMonthlyCA = Math.max(...monthlyCA.map((m) => m.ca), 1);
 
   // Top buyers
-  const buyerMap = new Map<string, { count: number; total: number }>();
-  for (const s of sorties) {
-    if (s.acheteur) {
-      const existing = buyerMap.get(s.acheteur) ?? { count: 0, total: 0 };
-      buyerMap.set(s.acheteur, {
-        count: existing.count + 1,
-        total: existing.total + (s.prixDefinitifHT ?? s.prixPrevuHT ?? 0),
-      });
-    }
+  const buyerMap = new Map<string, { name: string; count: number; total: number }>();
+  const knownNames = new Map(marchands.map(m => [buyerKey(m.nom), cleanBuyerName(m.nom)]));
+  function countBuyer(buyer: string | null, amount: number) {
+    if (!buyer || !buyerKey(buyer)) return;
+    const key = buyerKey(buyer);
+    const entry = buyerMap.get(key) ?? { name: knownNames.get(key) ?? cleanBuyerName(buyer), count: 0, total: 0 };
+    entry.count += 1;
+    entry.total += amount;
+    buyerMap.set(key, entry);
   }
-  for (const v of ventesHistoriquesFinancieres) {
-    if (v.acheteur) {
-      const existing = buyerMap.get(v.acheteur) ?? { count: 0, total: 0 };
-      buyerMap.set(v.acheteur, {
-        count: existing.count + 1,
-        total: existing.total + (v.total ?? 0),
-      });
-    }
-  }
-  const topBuyers = [...buyerMap.entries()]
-    .sort((a, b) => b[1].total - a[1].total)
-    .slice(0, 5)
-    .map(([name, stats]) => ({ name, ...stats }));
+  for (const s of [...ventesElevage, ...ventesBoucherie]) countBuyer(s.acheteur, s.prixDefinitifHT ?? s.prixPrevuHT ?? 0);
+  for (const v of ventesHistoriquesFinancieres) countBuyer(v.acheteur, v.total ?? 0);
+  const topBuyers = [...buyerMap.values()].sort((a, b) => b.total - a.total).slice(0, 5);
+  const tickets = groupSaleTickets(sorties, lots);
 
   // CA by animal category
   const caVeauxVif = ventesElevage
@@ -191,6 +188,8 @@ async function getFinancesData(annee: number) {
     monthlyCA,
     maxMonthlyCA,
     topBuyers,
+    tickets,
+    marchands: [...knownNames.values()],
     caVeauxVif,
     caGenisses,
     caVachesBoucherie,
@@ -222,11 +221,12 @@ export default async function FinancesPage({ searchParams }: PageProps) {
 
   const annee = sp.annee ? parseInt(sp.annee) : ANNEE_COURANTE;
   const groupSale = sp.nouvelle === "groupe";
-  const showForm = sp.nouvelle === "1" || groupSale;
+  const mortality = sp.nouvelle === "mort";
+  const showForm = sp.nouvelle === "1" || groupSale || mortality;
 
   const [data, animaux] = await Promise.all([
     getFinancesData(annee),
-    showForm ? getAnimauxActifs() : Promise.resolve([]),
+    getAnimauxActifs(),
   ]);
 
   const typeLabel: Record<string, string> = {
@@ -247,20 +247,15 @@ export default async function FinancesPage({ searchParams }: PageProps) {
     <div className="p-4 space-y-4 max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto">
       <div className="flex flex-wrap items-center gap-3 mt-2">
         <h2 className="text-xl font-bold text-gray-800 flex-1">Finances</h2>
-        {!showForm && (
-          <Link href={`/finances?annee=${annee}&nouvelle=groupe`} className="flex min-h-11 items-center gap-1.5 rounded-lg bg-green-700 px-3 py-2 text-sm font-medium text-white shadow">
-            <Plus size={16} /> Vente groupée
-          </Link>
-        )}
-        {!showForm && (
-          <Link
-            href={`/finances?annee=${annee}&nouvelle=1`}
-            className="flex items-center gap-1.5 bg-green-700 text-white text-sm font-medium px-3 py-2 rounded-lg shadow"
-          >
-            <Plus size={16} />
-            Sortie
-          </Link>
-        )}
+        {!showForm && <details className="relative z-20">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-lg bg-green-700 px-3 py-2 text-sm font-medium text-white shadow [&::-webkit-details-marker]:hidden">
+            <Plus size={16} /> Enregistrer une sortie <ChevronDown size={16} />
+          </summary>
+          <div className="absolute right-0 top-full mt-1 min-w-40 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg">
+            <Link href={`/finances?annee=${annee}&nouvelle=groupe`} className="block min-h-11 px-4 py-3 text-sm text-gray-800 hover:bg-green-50">Vente</Link>
+            <Link href={`/finances?annee=${annee}&nouvelle=mort`} className="block min-h-11 border-t px-4 py-3 text-sm text-gray-800 hover:bg-gray-50">Mort</Link>
+          </div>
+        </details>}
       </div>
 
       <FinancesTabs active="economie" />
@@ -280,10 +275,12 @@ export default async function FinancesPage({ searchParams }: PageProps) {
         </Link>
       </div>
 
+      {!showForm && <TicketsVente key={annee} tickets={data.tickets} marchands={data.marchands} animaux={animaux} />}
+
       <CoutAlimentation />
 
       {/* Formulaire nouvelle sortie */}
-      {showForm && <SortieForm key={groupSale ? "groupe" : "simple"} animaux={animaux} annee={annee} initialAnimalId={sp.animal} initialAnimalIds={groupSale ? [] : undefined} />}
+      {showForm && <SortieForm key={groupSale ? "groupe" : mortality ? "mort" : "simple"} initialNature={mortality ? "MORT" : "VENTE"} animaux={animaux} annee={annee} initialAnimalId={sp.animal} initialAnimalIds={groupSale ? [] : undefined} />}
 
       {/* CA Total */}
       <div
