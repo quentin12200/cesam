@@ -39,10 +39,42 @@ function databaseLabel(host: string): string {
   return host.split(".")[0] ?? "";
 }
 
+function configuredDatabaseUrl(env: GuardEnv): string | undefined {
+  return env.DATABASE_URL?.trim() || undefined;
+}
+
+/** Adresse de la base à ouvrir pour ce déploiement. En production, sans
+ *  DATABASE_URL, c'est la vraie base : un fichier SQLite local n'existe pas sur
+ *  Vercel (incident du 7 décembre 2026 : « ./prisma/dev.db: 14 »). */
+export function resolveDatabaseUrl(env: GuardEnv): string {
+  const configured = configuredDatabaseUrl(env);
+  if (configured) return configured;
+  return deploymentEnvironment(env) === "production"
+    ? `libsql://${PRODUCTION_DATABASE_HOST}`
+    : "file:./prisma/dev.db";
+}
+
+/** La production n'ouvre que la vraie base : jamais une copie (les saisies y
+ *  seraient perdues) ni un fichier local. */
+function productionDatabaseError(env: GuardEnv): string | null {
+  const configured = configuredDatabaseUrl(env);
+  if (!configured) return null;
+  const expected = databaseLabel(PRODUCTION_DATABASE_HOST);
+  const host = databaseHost(configured);
+  if (!host) {
+    return `Production : DATABASE_URL n'est pas l'adresse de la base ${expected}. Corriger ou supprimer la variable Production dans Vercel.`;
+  }
+  if (databaseLabel(host) !== expected) {
+    return `Production branchée sur ${databaseLabel(host)} au lieu de ${expected} : accès refusé pour ne pas enregistrer les saisies dans une copie. Corriger DATABASE_URL (Production) dans Vercel.`;
+  }
+  return null;
+}
+
 /** Message d'erreur si la base configurée est interdite pour ce déploiement, sinon null. */
 export function databaseGuardError(env: GuardEnv): string | null {
   const target = deploymentEnvironment(env);
-  if (target === "production" || target === "local") return null;
+  if (target === "local") return null;
+  if (target === "production") return productionDatabaseError(env);
 
   const expected = `cesam-${target}`;
   const host = databaseHost(env.DATABASE_URL);
