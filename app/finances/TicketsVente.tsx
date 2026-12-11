@@ -78,6 +78,8 @@ export default function TicketsVente({ tickets, marchands }: { tickets: SaleTick
 
   function renderTicket(t: SaleTicket) {
     const m = missing(t);
+    const title = `Vente du ${dateFr(t.date)} · ${t.lignes.length === 1 ? `n° ${t.lignes[0].numero}` : `${t.lignes.length} animaux`}`;
+    const numeros = t.lignes.slice(0, 4).map(l => l.numero).join(", ");
     const detail = [
       !t.merchant || t.mixedMerchants ? "Marchand à vérifier" : "",
       m.poids ? `${m.poids} poids manquant${m.poids > 1 ? "s" : ""}` : "",
@@ -86,8 +88,9 @@ export default function TicketsVente({ tickets, marchands }: { tickets: SaleTick
     return <button key={t.key} type="button" onClick={() => open(t)}
       className="flex min-h-14 w-full items-center justify-between gap-2 rounded-lg border border-gray-200 px-3 py-1.5 text-left">
       <span className="min-w-0">
-        <strong className="block truncate">{t.merchant ?? "Marchand non renseigné"} · {dateFr(t.date)}</strong>
-        <span className="block text-xs text-gray-700">{t.lignes.length} {t.lignes.length > 1 ? "animaux" : "animal"}{detail && ` · ${detail}`}</span>
+        <strong className="block">{title}</strong>
+        {t.lignes.length > 1 && <span className="block text-sm text-gray-700">N° {numeros}{t.lignes.length > 4 ? "…" : ""}</span>}
+        <span className="block text-xs text-gray-700">{t.merchant && !t.mixedMerchants ? t.merchant : ""}{detail && ` · ${detail}`}</span>
       </span>
       <span className="shrink-0 text-sm font-semibold text-green-800">Ouvrir →</span>
     </button>;
