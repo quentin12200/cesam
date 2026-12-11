@@ -13,11 +13,21 @@ export function groupedSaleTotal(
   animalIds: readonly string[],
   weights: Readonly<Record<string, string>>,
   pricePerKg: string,
+  animalPrices: Readonly<Record<string, string>> = {},
 ): number | null {
-  const price = Number(pricePerKg);
-  if (!Number.isFinite(price) || price <= 0) return null;
-  const totalWeight = animalIds.reduce((total, id) => total + (Number(weights[id]) || 0), 0);
-  return totalWeight > 0 ? Math.round(totalWeight * price * 100) / 100 : null;
+  let totalCents = 0;
+  let priced = false;
+  for (const id of new Set(animalIds)) {
+    const priceValue = animalPrices[id]?.trim() || pricePerKg.trim();
+    const price = Number(priceValue.replace(",", "."));
+    const weight = Number(weights[id]?.replace(",", "."));
+    if (!priceValue || !Number.isFinite(price) || price < 0 || !Number.isFinite(weight) || weight <= 0) continue;
+    const cents = Math.round(weight * price * 100);
+    if (!Number.isSafeInteger(cents)) continue;
+    priced = true;
+    totalCents += cents;
+  }
+  return priced && Number.isSafeInteger(totalCents) ? totalCents / 100 : null;
 }
 
 // Injection de transaction pour tests sans base : le verrou doit être acquis avant la création.
@@ -79,4 +89,43 @@ export function buildExitPatch(
   }
   data.updatedAt = new Date();
   return data;
+}
+
+type SalePriceRecord = {
+  type: string;
+  modeVente: string | null;
+  prixKilo: number | null;
+  prixKgVif: number | null;
+  prixKgCarcasse: number | null;
+};
+
+export function missingPriceMode(sale: SalePriceRecord): "VIF" | "CARCASSE" | null {
+  if (sale.type !== "ELEVAGE" && sale.type !== "BOUCHERIE") return null;
+  const mode = sale.modeVente ?? (sale.type === "ELEVAGE" ? "VIF" : "CARCASSE");
+  if (mode !== "VIF" && mode !== "CARCASSE") return null;
+  if (sale.prixKilo !== null || (mode === "VIF" ? sale.prixKgVif : sale.prixKgCarcasse) !== null) return null;
+  return mode;
+}
+
+export function parseSaleUnitPrice(value: string): number | null {
+  const clean = value.trim().replace(",", ".");
+  if (!/^\d+(?:\.\d{1,2})?$/.test(clean)) return null;
+  const price = Number(clean);
+  return Number.isFinite(price) && price > 0 && price <= Number.MAX_SAFE_INTEGER / 100 ? price : null;
+}
+
+export function missingPricePatch(sale: SalePriceRecord & {
+  poids: number | null;
+  poidsVifVente: number | null;
+  poidsCarcasse: number | null;
+  prixPrevuHT: number | null;
+}, mode: "VIF" | "CARCASSE", price: number) {
+  if (missingPriceMode(sale) !== mode) return null;
+  const weight = (mode === "VIF" ? sale.poidsVifVente : sale.poidsCarcasse) ?? sale.poids;
+  const cents = weight === null ? 0 : Math.round(weight * price * 100);
+  return {
+    prixKilo: price,
+    ...(mode === "VIF" ? { prixKgVif: price } : { prixKgCarcasse: price }),
+    ...(sale.prixPrevuHT === null && cents > 0 && Number.isSafeInteger(cents) ? { prixPrevuHT: cents / 100 } : {}),
+  };
 }

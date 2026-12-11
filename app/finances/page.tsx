@@ -221,7 +221,8 @@ export default async function FinancesPage({ searchParams }: PageProps) {
   if (sp.onglet === "performances") return <PerformancesOverview />;
 
   const annee = sp.annee ? parseInt(sp.annee) : ANNEE_COURANTE;
-  const showForm = sp.nouvelle === "1";
+  const groupSale = sp.nouvelle === "groupe";
+  const showForm = sp.nouvelle === "1" || groupSale;
 
   const [data, animaux] = await Promise.all([
     getFinancesData(annee),
@@ -244,8 +245,13 @@ export default async function FinancesPage({ searchParams }: PageProps) {
 
   return (
     <div className="p-4 space-y-4 max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto">
-      <div className="flex items-center gap-3 mt-2">
+      <div className="flex flex-wrap items-center gap-3 mt-2">
         <h2 className="text-xl font-bold text-gray-800 flex-1">Finances</h2>
+        {!showForm && (
+          <Link href={`/finances?annee=${annee}&nouvelle=groupe`} className="flex min-h-11 items-center gap-1.5 rounded-lg bg-green-700 px-3 py-2 text-sm font-medium text-white shadow">
+            <Plus size={16} /> Vente groupée
+          </Link>
+        )}
         {!showForm && (
           <Link
             href={`/finances?annee=${annee}&nouvelle=1`}
@@ -277,7 +283,7 @@ export default async function FinancesPage({ searchParams }: PageProps) {
       <CoutAlimentation />
 
       {/* Formulaire nouvelle sortie */}
-      {showForm && <SortieForm animaux={animaux} annee={annee} initialAnimalId={sp.animal} />}
+      {showForm && <SortieForm key={groupSale ? "groupe" : "simple"} animaux={animaux} annee={annee} initialAnimalId={sp.animal} initialAnimalIds={groupSale ? [] : undefined} />}
 
       {/* CA Total */}
       <div
