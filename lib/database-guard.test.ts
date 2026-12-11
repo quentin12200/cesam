@@ -4,6 +4,7 @@ import {
   PRODUCTION_DATABASE_HOST,
   databaseGuardError,
   deploymentEnvironment,
+  resolveDatabaseUrl,
   seedGuardError,
 } from "./database-guard.ts";
 
@@ -23,6 +24,30 @@ test("production et local ne sont pas bloqués", () => {
   assert.equal(databaseGuardError({ VERCEL_ENV: "production", DATABASE_URL: PROD }), null);
   assert.equal(databaseGuardError({ DATABASE_URL: PROD }), null);
   assert.equal(databaseGuardError({}), null);
+});
+
+test("production sans DATABASE_URL ouvre la vraie base, jamais le fichier local", () => {
+  assert.equal(resolveDatabaseUrl({ VERCEL_ENV: "production" }), PROD);
+  assert.equal(resolveDatabaseUrl({ VERCEL_ENV: "production", DATABASE_URL: "  " }), PROD);
+  assert.equal(databaseGuardError({ VERCEL_ENV: "production" }), null);
+});
+
+test("la base configurée reste prioritaire, le poste local garde son fichier", () => {
+  assert.equal(resolveDatabaseUrl({ VERCEL_ENV: "production", DATABASE_URL: PROD }), PROD);
+  assert.equal(resolveDatabaseUrl({ VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "beta", DATABASE_URL: BETA }), BETA);
+  assert.equal(resolveDatabaseUrl({ DATABASE_URL: "file:./tmp/lab.db" }), "file:./tmp/lab.db");
+  assert.equal(resolveDatabaseUrl({}), "file:./prisma/dev.db");
+});
+
+test("production branchée sur une copie ou un fichier local bloquée", () => {
+  assert.match(databaseGuardError({ VERCEL_ENV: "production", DATABASE_URL: BETA }) ?? "", /cesam-beta/);
+  assert.match(databaseGuardError({ VERCEL_ENV: "production", DATABASE_URL: LAB }) ?? "", /cesam-lab/);
+  assert.match(databaseGuardError({ VERCEL_ENV: "production", DATABASE_URL: "file:./prisma/dev.db" }) ?? "", /DATABASE_URL/);
+});
+
+test("production accepte une autre forme d'adresse de la vraie base", () => {
+  assert.equal(databaseGuardError({ VERCEL_ENV: "production", DATABASE_URL: "libsql://cesam-quentin12200.turso.io" }), null);
+  assert.equal(databaseGuardError({ VERCEL_ENV: "production", DATABASE_URL: `https://${PRODUCTION_DATABASE_HOST}` }), null);
 });
 
 test("aucune préversion ne peut ouvrir la base de production", () => {

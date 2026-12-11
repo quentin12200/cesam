@@ -77,6 +77,8 @@ Projet `cesam` sur vercel.com → *Settings*.
 
 *Environment Variables* : ouvre chaque variable existante (*Edit*) et vérifie la case **Preview**. Si elle est cochée, décoche-la pour ne garder que *Production*. Sinon, les préversions utilisent les vraies clés.
 
+**Ne décoche jamais Production, et ne transforme pas une variable de production en variable de test** : pour `beta` et `labo`, ajoute de nouvelles variables (*Add New*, étape 3.2). En production, `DATABASE_URL` vaut `libsql://cesam-quentin12200.aws-eu-west-1.turso.io` et `TURSO_AUTH_TOKEN` est le jeton de la base `cesam`. Sans `DATABASE_URL` en production, l'app ouvre quand même `cesam` (journal Vercel : `DATABASE_URL absente en production`).
+
 ### 3.2 Ajouter les valeurs de test
 
 *Add New* → coche uniquement **Preview** et laisse le champ de branche vide (= toutes les préversions, donc `labo` et les PR) :
@@ -131,7 +133,7 @@ Les variables ne s'appliquent qu'au prochain déploiement. *Deployments* → der
 
 Si la connexion échoue avec `auth/unauthorized-domain` : l'adresse n'est pas dans les domaines autorisés (étape 2.3) ou elle est mal recopiée.
 
-Si l'app s'ouvre mais que rien ne se charge : Vercel → *Deployments* → le déploiement → *Logs*, cherche `[CESAM] Base bloquée`. Le message indique la variable à corriger.
+Si l'app s'ouvre mais que rien ne se charge : Vercel → *Deployments* → le déploiement → *Logs*, cherche `[CESAM] Base bloquée`. Le message indique la variable à corriger. En production, le même message apparaît si `DATABASE_URL` pointe vers une copie (`cesam-beta`, `cesam-lab`) : les saisies n'y sont jamais enregistrées.
 
 L'adresse Google utilisée doit faire partie de la liste `AUTHORIZED_EMAILS` de `lib/cesam-auth.ts`.
 
