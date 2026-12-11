@@ -1,9 +1,10 @@
+import { billedKeys, billedRecordFits, type BilledGroup } from "@/lib/sale-ticket-summary";
 import { randomUUID } from "node:crypto";
 import { claimAnimalForExit } from "@/lib/grouped-sale";
 import { delaisInconnus, getAttenteInfoForTraitement } from "@/lib/withdrawal";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { readSaleTicketGroups } from "@/lib/sale-ticket-groups";
+import { readSaleTicketBilled, readSaleTicketGroups } from "@/lib/sale-ticket-groups";
 import { cleanBuyerName, parseTicketValue, saleTicketIdentity, saleTicketMode, ticketAmountsPatch } from "@/lib/sale-tickets";
 
 const CONFLICT = "TICKET_MODIFIE";
@@ -35,10 +36,21 @@ export async function PATCH(request: Request) {
   }
   const added = [...addedValues.keys()];
   const membershipChange = removed.length > 0 || added.length > 0;
+  const billed: BilledGroup[] | undefined = body.facture === undefined ? undefined : [];
+  if (billed) {
+    if (!Array.isArray(body.facture) || body.facture.length > billedKeys.length || membershipChange) return invalid();
+    for (const item of body.facture) {
+      if (!item || !billedKeys.some(k=>k===item.key) || billed.some(r=>r.key===item.key)) return invalid();
+      const poids = parseTicketValue(item.poids,"poids");
+      const prix = item.prix == null || item.prix === "" ? null : parseTicketValue(item.prix,"prix");
+      if (poids===null || (prix===null && item.prix!=null && item.prix!=="")) return invalid();
+      billed.push({key:item.key,poids,prix});
+    }
+  }
   const changes = new Map<string, Change>();
   for (const line of body.lignes) {
     if (typeof line?.id !== "string" || !line.id || changes.has(line.id) || typeof line.version !== "string" ||
-      (!membershipChange && date === undefined && marchand === undefined && line.poids === undefined && line.prix === undefined)) return invalid();
+      (!membershipChange && !billed && date === undefined && marchand === undefined && line.poids === undefined && line.prix === undefined)) return invalid();
     const poids = line.poids === undefined ? undefined : parseTicketValue(line.poids, "poids");
     const prix = line.prix === undefined ? undefined : parseTicketValue(line.prix, "prix");
     if (poids === null || prix === null) return invalid();
@@ -53,13 +65,21 @@ export async function PATCH(request: Request) {
       const groups = await readSaleTicketGroups(tx);
       const sales = await tx.sortie.findMany({ where: { id: { in: [...changes.keys()] } } });
       if (sales.length !== changes.size) throw new Error(CONFLICT);
-      if (membershipChange || marchand !== undefined || date !== undefined) {
+      if (membershipChange || billed || marchand !== undefined || date !== undefined) {
         const first = sales[0];
         const from = new Date(saleTicketIdentity(first, groups).date);
         const to = new Date(from.getTime() + 86400000);
         const daySales = await tx.sortie.findMany({ where: { date: { gte: from, lt: to }, type: { in: ["ELEVAGE", "BOUCHERIE"] } } });
         const allLines = daySales.filter(s => saleTicketIdentity(s, groups).key === body.ticket);
         if (allLines.length !== changes.size || !allLines.every(s => changes.has(s.id))) throw new Error(CONFLICT);
+      }
+      const currentGroup = groups.get(sales[0].id);
+      if (membershipChange && currentGroup && (await readSaleTicketBilled(tx)).get(currentGroup)?.rows.length)
+        throw new Error("LOT_BORDEREAU_EXISTANT");
+      if (billed) {
+        const animals = await tx.animal.findMany({where:{id:{in:sales.map(s=>s.animalId)}},select:{id:true,sexbov:true}});
+        const sexes = new Map(animals.map(a=>[a.id,a.sexbov]));
+        if (!billedRecordFits(billed,sales.map(s=>({sexe:s.sexeSortie??sexes.get(s.animalId)??null,mode:saleTicketMode(s)})))) return Promise.reject(new Error("LOT_BORDEREAU"));
       }
       const idsRestants: string[] = [];
       const exemplar = sales[0];
@@ -119,15 +139,20 @@ export async function PATCH(request: Request) {
           idsRestants.push(sortie.id);
         }
       }
-      if (membershipChange || date !== undefined) {
+      const group = currentGroup ?? randomUUID();
+      if (billed) await tx.actionLog.create({data:{type:"SALE_TICKET_BILLED",description:"Poids et tarifs du bordereau de vente",
+        revertData:JSON.stringify({group, ids:idsRestants, rows:billed})}});
+      if (membershipChange || date !== undefined || (billed && !currentGroup)) {
         const previousGroups = [...new Set(sales.map(s=>groups.get(s.id)).filter((v): v is string=>!!v))];
         await tx.actionLog.create({ data: {
           type: "SALE_TICKET_MEMBERSHIP", description: "Composition ou date du ticket de vente corrigée",
-          revertData: JSON.stringify({ group: previousGroups[0] ?? randomUUID(), ids: idsRestants, previousGroups, retires: removed }),
+          revertData: JSON.stringify({ group, ids: idsRestants, previousGroups, retires: removed }),
         } });
       }
     });
   } catch (error) {
+    if (error instanceof Error && error.message === "LOT_BORDEREAU_EXISTANT") return NextResponse.json({error:"Retire d’abord les poids du bordereau avant de changer les animaux du lot."},{status:409});
+    if (error instanceof Error && error.message === "LOT_BORDEREAU") return NextResponse.json({error:"Vérifie les groupes du bordereau : pas de poids global et par sexe pour la même pesée."},{status:400});
     if (error instanceof Error && error.message === "LOT_DATE_NAISSANCE") return NextResponse.json({ error: "La date de vente ne peut pas précéder la naissance d’un animal du lot." }, { status: 409 });
     if (error instanceof Error && error.message === "LOT_AMBIGU") return NextResponse.json({ error: "Renseigne un marchand unique avant d’ajouter un animal à ce lot." }, { status: 409 });
     if (error instanceof Error && error.message === "LOT_DELAI_VIANDE") return NextResponse.json({ error: "Un délai viande n’est pas terminé ou pas renseigné. Rien n’a été modifié." }, { status: 409 });

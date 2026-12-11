@@ -7,7 +7,7 @@ import EconomyYearSelector from "./EconomyYearSelector";
 import SortieForm from "./SortieForm";
 import TicketsVente from "./TicketsVente";
 import { buyerKey, cleanBuyerName, groupSaleTickets } from "@/lib/sale-tickets";
-import { readSaleTicketGroups } from "@/lib/sale-ticket-groups";
+import { readSaleTicketBilled, readSaleTicketGroups } from "@/lib/sale-ticket-groups";
 import AnnulerSortieButton from "./AnnulerSortieButton";
 import EditSortieDrawer from "./EditSortieDrawer";
 import CoutAlimentation from "./CoutAlimentation";
@@ -36,7 +36,7 @@ async function getFinancesData(annee: number) {
   const debut = new Date(`${annee}-01-01`);
   const fin = new Date(`${annee + 1}-01-01`);
 
-  const [sorties, ventesHistoriques, lots, marchands] = await Promise.all([
+  const [sorties, ventesHistoriques, lots, billed, marchands] = await Promise.all([
     prisma.sortie.findMany({
       where: { date: { gte: debut, lt: fin } },
       include: {
@@ -51,6 +51,7 @@ async function getFinancesData(annee: number) {
       orderBy: { date: "desc" },
     }),
     readSaleTicketGroups(),
+    readSaleTicketBilled(),
     prisma.marchand.findMany({ select: { nom: true }, orderBy: { nom: "asc" } }),
 
   ]);
@@ -132,7 +133,11 @@ async function getFinancesData(annee: number) {
   for (const s of [...ventesElevage, ...ventesBoucherie]) countBuyer(s.acheteur, s.prixDefinitifHT ?? s.prixPrevuHT ?? 0);
   for (const v of ventesHistoriquesFinancieres) countBuyer(v.acheteur, v.total ?? 0);
   const topBuyers = [...buyerMap.values()].sort((a, b) => b.total - a.total).slice(0, 5);
-  const tickets = groupSaleTickets(sorties, lots);
+  const tickets = groupSaleTickets(sorties, lots).map(t => {
+    const detail = billed.get(lots.get(t.lignes[0].id) ?? "");
+    const currentIds = new Set(t.lignes.map(l=>l.id));
+    return { ...t, billed:detail?.rows, billedStale: !!detail?.rows.length && (detail.ids.length!==currentIds.size || detail.ids.some(id=>!currentIds.has(id))) };
+  });
 
   // CA by animal category
   const caVeauxVif = ventesElevage

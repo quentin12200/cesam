@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { billedSummary, billedRecordFits, saleTicketSummary, type BilledGroup } from "@/lib/sale-ticket-summary";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { cleanBuyerName, parseTicketValue, type SaleTicket, type TicketMode } from "@/lib/sale-tickets";
@@ -8,13 +10,33 @@ const style = "min-h-11 w-full rounded-lg border border-gray-300 bg-white px-2 t
 const primary = "min-h-11 rounded-lg bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50";
 const dateFr = (date: string) => date.split("-").reverse().join("/");
 const value = (n: number | null) => n === null ? "" : String(n).replace(".", ",");
-const missing = (ticket: SaleTicket) => ({
-  poids: ticket.lignes.filter(l => l.poids === null).length,
-  prix: ticket.lignes.filter(l => l.prix === null).length,
-});
+const missing = (ticket: DisplayTicket) => {
+  const applies = (l:SaleTicket["lignes"][number]) => !ticket.billedStale &&
+    ticket.billed?.find(r=>r.key===`lot-${l.mode}` || r.key===`${l.sexe}-${l.mode}`);
+  return {
+    poids: ticket.lignes.filter(l => l.poids === null && !applies(l)).length,
+    prix: ticket.lignes.filter(l => l.prix === null && !applies(l)).length +
+      (!ticket.billedStale ? (ticket.billed??[]).filter(r=>r.prix===null).length : 0),
+  };
+};
 
-type Animal = { id: string; nutrav: string; nobovi: string | null };
-export default function TicketsVente({ tickets, marchands, animaux }: { tickets: SaleTicket[]; marchands: string[]; animaux: Animal[] }) {
+type DisplayTicket = SaleTicket & { billed?:BilledGroup[]; billedStale?:boolean };
+type BilledDraft = Record<string,{poids:string;prix:string}>;
+type Animal = { id: string; nutrav: string; nobovi: string | null; sexbov: string | null };
+const sexes = ["M", "F", "?"] as const;
+const sexOf = (s: string | null) => s === "M" || s === "F" ? s : "?";
+const sexLabel = { M:"Mâles", F:"Femelles", "?":"Sexe non renseigné" };
+const kg = new Intl.NumberFormat("fr-FR", {maximumFractionDigits:2});
+const eur = new Intl.NumberFormat("fr-FR", {style:"currency",currency:"EUR"});
+const numOrder = (a: {numero:string}, b:{numero:string}) => a.numero.localeCompare(b.numero,"fr",{numeric:true});
+function Summary({lines}: {lines: {poids:number|null; prix:number|null}[]}) {
+  const s = saleTicketSummary(lines);
+  return <p className="text-sm text-gray-800">
+    {s.weighed ? <>{s.weighed < s.count ? `Poids saisis (${s.weighed}/${s.count}) : ` : "Poids total : "}{kg.format(s.totalKg)} kg · {kg.format(s.averageKg!)} kg en moyenne</> : "Poids non renseignés"}
+    {s.priced > 0 && <> · {s.priced < s.count ? `Montant saisi (${s.priced}/${s.count}) : ` : "Total : "}{eur.format(s.totalHT)} HT · {eur.format(s.weightedPrice!)}/kg en moyenne</>}
+  </p>;
+}
+export default function TicketsVente({ tickets, marchands, animaux }: { tickets: DisplayTicket[]; marchands: string[]; animaux: Animal[] }) {
   const router = useRouter();
   const [removed, setRemoved] = useState<string[]>([]);
   const [added, setAdded] = useState<Animal[]>([]);
@@ -22,22 +44,25 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
   const [query, setQuery] = useState("");
   const [date, setDate] = useState("");
   const [merchant, setMerchant] = useState("");
-  const [selected, setSelected] = useState<SaleTicket | null>(null);
+  const [selected, setSelected] = useState<DisplayTicket | null>(null);
   const [edited, setEdited] = useState<Record<string, { poids: string; prix: string }>>({});
-  const [showCommon, setShowCommon] = useState(false);
-  const [common, setCommon] = useState<Partial<Record<TicketMode, string>>>({});
+  const [billed, setBilled] = useState<BilledDraft>({});
+  const [billedChanged, setBilledChanged] = useState(false);
+  const [showBilled,setShowBilled] = useState(false);
+  const [common, setCommon] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
 
-  function open(t: SaleTicket) {
+  function open(t: DisplayTicket) {
     setSelected(t);
     setDate(t.date);
     setRemoved([]); setAdded([]); setAddId("");
     setMerchant(t.mixedMerchants ? "" : t.merchant ?? "");
     setEdited(Object.fromEntries(t.lignes.map(l => [l.id, { poids: value(l.poids), prix: value(l.prix) }])));
     setCommon({});
-    setShowCommon(false);
+    setBilled(Object.fromEntries((t.billed??[]).map(r=>[r.key,{poids:value(r.poids),prix:value(r.prix)}])));
+    setBilledChanged(false);setShowBilled(Boolean(t.billed?.length));
     setError("");
     setNotice("");
   }
@@ -51,6 +76,18 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
     const name = cleanBuyerName(merchant);
     const changeName = name !== (selected.mixedMerchants ? "" : selected.merchant ?? "");
     if (changeName && !name) { setError("Choisis un marchand ou laisse le nom actuel."); return; }
+    const facture = [];
+    if (billedChanged) {
+      if (membersChanged) {setError("Enregistre d’abord la composition du lot, puis renseigne le bordereau.");return;}
+      for (const [key, r] of Object.entries(billed)) {
+        if (!r.poids.trim() && !r.prix.trim()) continue;
+        const poids=parseTicketValue(r.poids,"poids");
+        const prix=r.prix.trim() ? parseTicketValue(r.prix,"prix") : null;
+        if(poids===null || (r.prix.trim() && prix===null)){setError("Vérifie le poids et le prix du bordereau.");return;}
+        facture.push({key,poids,prix,raw:r});
+      }
+      if (!billedRecordFits(facture,editorRows)) {setError("Pour une même pesée, choisis le poids du lot entier ou des poids par sexe, pas les deux.");return;}
+    }
     const lignes: Array<{ id: string; version: string; poids?: string; prix?: string }> = [];
     for (const l of selected.lignes) {
       const row = edited[l.id];
@@ -64,7 +101,7 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
         }
         changes[champ] = typed;
       }
-      if (membersChanged || dateChanged || changeName || changes.poids !== undefined || changes.prix !== undefined) lignes.push(changes);
+      if (membersChanged || dateChanged || changeName || billedChanged || changes.poids !== undefined || changes.prix !== undefined) lignes.push(changes);
     }
     const ajoutes = [];
     for (const a of added) {
@@ -81,7 +118,7 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
     try {
       const response = await fetch("/api/sorties/tickets", {
         method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ticket: selected.key, lignes, ...(changeName ? { marchand: name } : {}), ...(dateChanged ? { date } : {}), ...(membersChanged ? { retires: removed, ajoutes } : {}) }),
+        body: JSON.stringify({ ticket: selected.key, lignes, ...(billedChanged ? {facture:facture.map(r=>({key:r.key,...r.raw}))} : {}), ...(changeName ? { marchand: name } : {}), ...(dateChanged ? { date } : {}), ...(membersChanged ? { retires: removed, ajoutes } : {}) }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Impossible d’enregistrer le ticket.");
@@ -93,14 +130,35 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
     } finally { setPending(false); }
   }
 
-  const visible = tickets.filter(t => t.lignes.some(l => l.numero.includes(query.trim())));
-  const pendingTickets = visible.filter(t => { const m = missing(t); return !t.merchant || t.mixedMerchants || m.poids + m.prix > 0; });
-  const completeTickets = visible.filter(t => { const m = missing(t); return !!t.merchant && !t.mixedMerchants && m.poids + m.prix === 0; });
+  const editorRows = selected ? [...selected.lignes.filter(l => !removed.includes(l.id)),
+    ...added.map(a => ({ id:a.id, numero:a.nutrav, sexe:a.sexbov, mode:selected.lignes[0].mode }))].sort(numOrder) : [];
+  const draftValues = (lines: typeof editorRows) => lines.map(l => ({
+    poids: parseTicketValue(edited[l.id]?.poids, "poids"), prix: parseTicketValue(edited[l.id]?.prix, "prix"),
+  }));
 
-  function renderTicket(t: SaleTicket) {
+  function billedField(key:string,label:string,count:number){
+    const row=billed[key]??{poids:"",prix:""};
+    const poids=parseTicketValue(row.poids,"poids"),prix=parseTicketValue(row.prix,"prix");
+    const result=poids===null ? null : billedSummary({key,poids,prix},count);
+    const set=(field:"poids"|"prix",v:string)=>{setBilled(prev=>({...prev,[key]:{...row,[field]:v}}));setBilledChanged(true);};
+    return <div key={key} className="space-y-1 rounded border p-2">
+      <p className="font-semibold">{label} · {count}</p>
+      <div className="grid grid-cols-2 gap-2">
+        <label className="text-sm">Poids facturé (kg)<input className={style} inputMode="decimal" value={row.poids} onChange={e=>set("poids",e.target.value)}/></label>
+        <label className="text-sm">Prix facturé (€/kg)<input className={style} inputMode="decimal" value={row.prix} onChange={e=>set("prix",e.target.value)}/></label>
+      </div>
+      {result?.averageKg!=null && (!selected?.billedStale || billedChanged) && <p className="text-sm">{kg.format(result.averageKg)} kg par animal en moyenne{result.totalHT!==null && <> · {eur.format(result.totalHT)} HT</>}</p>}
+    </div>;
+  }
+
+  const visible = tickets.filter(t => t.lignes.some(l => l.numero.includes(query.trim())));
+  const pendingTickets = visible.filter(t => { const m = missing(t); return !t.merchant || t.mixedMerchants || t.billedStale || m.poids + m.prix > 0; });
+  const completeTickets = visible.filter(t => { const m = missing(t); return !!t.merchant && !t.mixedMerchants && !t.billedStale && m.poids + m.prix === 0; });
+
+  function renderTicket(t: DisplayTicket) {
     const m = missing(t);
     const title = `Vente du ${dateFr(t.date)} · ${t.lignes.length === 1 ? `n° ${t.lignes[0].numero}` : `${t.lignes.length} animaux`}`;
-    const sexes = (["F", "M", "?"] as const).map(sexe => {
+    const groups = sexes.map(sexe => {
       const numeros = t.lignes.filter(l => sexe === "?" ? l.sexe !== "M" && l.sexe !== "F" : l.sexe === sexe).map(l => l.numero);
       const n = numeros.length;
       const label = sexe === "F" ? (n === 1 ? "femelle" : "femelles") : sexe === "M" ? (n === 1 ? "mâle" : "mâles") : "sexe non renseigné";
@@ -108,6 +166,7 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
     });
     const detail = [
       !t.merchant || t.mixedMerchants ? "Marchand à vérifier" : "",
+      t.billedStale ? "Bordereau à revérifier" : "",
       m.poids ? `${m.poids} poids manquant${m.poids > 1 ? "s" : ""}` : "",
       m.prix ? `${m.prix} prix manquant${m.prix > 1 ? "s" : ""}` : "",
     ].filter(Boolean).join(" · ");
@@ -116,7 +175,7 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
       <span className="min-w-0">
         {t.merchant && !t.mixedMerchants && <strong className="block text-lg">{t.merchant}</strong>}
         <strong className="block">{title}</strong>
-        {sexes.filter(g => g.numeros.length > 0).map(g => <span className="block text-sm text-gray-700" key={g.sexe}>{g.numeros.length} {g.label} : {g.numeros.join(", ")}</span>)}
+        {groups.filter(g => g.numeros.length > 0).map(g => <span className="block text-sm text-gray-700" key={g.sexe}>{g.numeros.length} {g.label} : {g.numeros.join(", ")}</span>)}
         {detail && <span className="block text-sm text-amber-900">À compléter : {detail}</span>}
       </span>
       <span className="shrink-0 text-sm font-semibold text-green-800">Ouvrir →</span>
@@ -140,26 +199,56 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
         <datalist id="marchands-ticket">{marchands.map(nom => <option key={nom} value={nom} />)}</datalist>
         {selected.mixedMerchants && <p className="text-sm text-amber-900">Ce lot contient plusieurs libellés de marchand. Choisis celui à appliquer au lot, ou laisse vide pour ne rien changer.</p>}
 
-        <div className="rounded-lg bg-green-50 px-2">
-          <button type="button" className="min-h-11 text-sm font-semibold text-green-900" aria-expanded={showCommon}
-            onClick={() => setShowCommon(!showCommon)}>Appliquer un prix commun</button>
-          {showCommon && [...new Set(selected.lignes.map(l => l.mode))].map(mode => <div key={mode} className="mt-2 flex items-end gap-2">
-            <label className="min-w-0 flex-1 text-xs font-semibold">Prix commun (€/kg {mode === "VIF" ? "vif" : "carcasse"})
-              <input inputMode="decimal" className={style} value={common[mode] ?? ""} onChange={e => setCommon({ ...common, [mode]: e.target.value })} />
-            </label>
-            <button type="button" className={primary} disabled={parseTicketValue(common[mode], "prix") === null}
-              onClick={() => {
-                const remplissables = [...selected.lignes.filter(l => l.mode === mode && !removed.includes(l.id)), ...added.filter(() => selected.lignes[0]?.mode === mode)];
-                setEdited({ ...edited, ...Object.fromEntries(remplissables.map(l => [l.id, { ...edited[l.id], prix: common[mode]! }])) });
-                setNotice(remplissables.length ? "Prix reporté. Tu peux ensuite corriger une ligne avant d’enregistrer." : "Aucune ligne de ce type.");
-              }}>Appliquer au lot</button>
-          </div>)}
+        <div className="space-y-2 rounded-lg bg-gray-50 p-2">
+          <button type="button" className="min-h-11 font-semibold text-green-900" aria-expanded={showBilled} onClick={()=>setShowBilled(v=>!v)}>Bordereau : poids facturés par lot</button>
+          {showBilled && <>
+            <p className="text-sm">Saisis le poids du lot entier ou un poids par sexe, sans répartir les kilos par animal. Ces montants restent séparés du chiffre d’affaires.</p>
+            {(() => {
+              const rows = Object.entries(billed).map(([key,r])=>({key,poids:parseTicketValue(r.poids,"poids"),prix:parseTicketValue(r.prix,"prix")}))
+                .filter((r):r is BilledGroup=>r.poids!==null);
+              if (!rows.length || !billedRecordFits(rows,editorRows) || (selected.billedStale && !billedChanged)) return null;
+              const covered = (l:typeof editorRows[number])=>rows.some(r=>r.key===`lot-${l.mode}` || r.key===`${l.sexe}-${l.mode}`);
+              const totalKg=rows.reduce((sum,r)=>sum+r.poids,0);
+              const totalCents = rows.reduce((sum,r)=>sum+(r.prix===null?0:Math.round(r.poids*r.prix*100)),0);
+              return <p className="font-semibold">{editorRows.every(covered) ? "Poids facturé total" : "Poids facturé renseigné"} : {new Set(rows.map(r=>r.key.split("-")[1])).size===1 ? `${kg.format(totalKg)} kg` : "vif et carcasse séparés"}{rows.every(r=>r.prix!==null) && <> · {eur.format(totalCents/100)} HT</>}</p>;
+            })()}
+            {selected.billedStale && <p className="text-sm text-amber-900">La composition a changé. Vérifie le poids facturé avant de calculer les moyennes.</p>}
+            {(["VIF","CARCASSE"] as TicketMode[]).map(mode=>{
+              const rows=editorRows.filter(r=>r.mode===mode);
+              if(!rows.length)return null;
+              const basis=mode==="VIF"?"vif":"carcasse";
+              return <div key={mode} className="space-y-2">
+                {billedField(`lot-${mode}`,`Tout le lot (${basis})`,rows.length)}
+                {(["M","F"] as const).map(sex=>{const n=rows.filter(r=>r.sexe===sex).length;return n ? billedField(`${sex}-${mode}`,`${sexLabel[sex]} (${basis})`,n):null;})}
+              </div>;
+            })}
+          </>}
         </div>
-        <div className="grid grid-cols-[minmax(2.6rem,0.8fr)_1fr_1fr_auto] gap-2 px-1 text-xs font-bold text-gray-600">
-          <span>Animal</span><span>Poids (kg)</span><span>Prix (€/kg)</span><span></span>
-        </div>
-        {[...selected.lignes.filter(l => !removed.includes(l.id)), ...added.map(a => ({ id:a.id, numero:a.nutrav, mode:selected.lignes[0].mode }))].map(l => <div key={l.id} className="grid grid-cols-[minmax(2.6rem,0.8fr)_1fr_1fr_auto] items-center gap-2 border-t px-1 py-1.5">
-          <span className="min-w-0"><strong className="block">{l.numero}</strong><span className="block truncate text-xs text-gray-600">{l.mode === "VIF" ? "Vif" : "Carcasse"}</span></span>
+        {new Set(editorRows.map(l => l.mode)).size === 1 && <div className="rounded-lg bg-green-50 p-2"><Summary lines={draftValues(editorRows)} /></div>}
+        {sexes.map(sex => {
+          const group = editorRows.filter(l=>sexOf(l.sexe)===sex);
+          if (!group.length) return null;
+          return <section key={sex} aria-label={sexLabel[sex]} className="space-y-2 rounded-lg border p-2">
+            <h5 className="font-bold">{sexLabel[sex]} · {group.length}</h5>
+            {(["VIF","CARCASSE"] as TicketMode[]).map(mode => {
+              const rows = group.filter(l=>l.mode===mode);
+              if (!rows.length) return null;
+              const key = `${sex}-${mode}`;
+              const basis = mode === "VIF" ? "vif" : "carcasse";
+              return <div key={mode} className="space-y-1">
+                <p className="text-xs font-semibold">{mode === "VIF" ? "Poids vif" : "Poids carcasse"}</p><Summary lines={draftValues(rows)} />
+                <div className="flex items-end gap-2">
+                  <label className="min-w-0 flex-1 text-xs font-semibold">Prix commun · {sexLabel[sex]} (€/kg {basis})
+                    <input inputMode="decimal" className={style} value={common[key] ?? ""} onChange={e=>setCommon({...common,[key]:e.target.value})} />
+                  </label>
+                  <button type="button" className={primary} disabled={parseTicketValue(common[key],"prix")===null}
+                    onClick={()=>setEdited(prev=>({...prev,...Object.fromEntries(rows.map(l=>[l.id,{...prev[l.id],prix:common[key]}]))}))}>Appliquer à ce groupe</button>
+                </div>
+                <div className="grid grid-cols-[minmax(2.6rem,0.8fr)_1fr_1fr_auto] gap-2 px-1 text-xs font-bold text-gray-600">
+                  <span>Animal</span><span>Poids (kg)</span><span>Prix (€/kg)</span><span></span>
+                </div>
+                {rows.map(l => <div key={l.id} className="grid grid-cols-[minmax(2.6rem,0.8fr)_1fr_1fr_auto] items-center gap-2 border-t px-1 py-1.5">
+          <span className="min-w-0"><Link href={`/troupeau/${encodeURIComponent(l.numero)}`} target="_blank" rel="noopener noreferrer" className="block font-bold text-green-900 underline" aria-label={`Ouvrir la fiche de l’animal ${l.numero} dans un nouvel onglet`}>{l.numero}</Link><span className="text-xs font-bold">{sexOf(l.sexe)}</span><span className="block truncate text-xs text-gray-600">{l.mode === "VIF" ? "Vif" : "Carcasse"}</span></span>
           {(["poids", "prix"] as const).map(champ =>
             <input key={champ} aria-label={`${champ === "poids" ? "Poids" : "Prix"} de l’animal ${l.numero}`} className={style} inputMode="decimal"
               placeholder="—" value={edited[l.id][champ]}
@@ -169,6 +258,10 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
             disabled={selected.lignes.length - removed.length + added.length === 1}
             onClick={() => added.some(a=>a.id===l.id) ? setAdded(added.filter(a=>a.id!==l.id)) : setRemoved([...removed,l.id])}>×</button>
         </div>)}
+              </div>;
+            })}
+          </section>;
+        })}
         {removed.map(id => <button key={id} type="button" className="block min-h-11 text-sm text-green-900 underline" onClick={()=>setRemoved(removed.filter(x=>x!==id))}>Garder finalement le n° {selected.lignes.find(l=>l.id===id)?.numero}</button>)}
         <div className="flex flex-wrap items-end gap-2">
           <label className="min-w-32 flex-1 text-sm font-semibold">Ajouter un animal
