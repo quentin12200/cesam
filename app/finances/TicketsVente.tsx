@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { billedSummary, billedRecordFits, billedValuesByAnimal, saleTicketSummary, type BilledGroup } from "@/lib/sale-ticket-summary";
+import { billedSummary, billedRecordFits, billedValuesByAnimal, saleTicketSummary, ticketTotals, type BilledGroup } from "@/lib/sale-ticket-summary";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { cleanBuyerName, parseTicketValue, type SaleTicket, type TicketMode } from "@/lib/sale-tickets";
 
 const style = "min-h-11 w-full rounded-lg border border-gray-300 bg-white px-2 text-base";
+const compactField = `${style} sm:min-h-9`;
 const animalColumns = "grid grid-cols-[minmax(2.6rem,0.8fr)_minmax(0,1fr)_minmax(0,1fr)_2.75rem] gap-x-2 px-1 sm:grid-cols-[minmax(2.6rem,0.8fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_2.75rem]";
 const primary = "min-h-11 rounded-lg bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50";
 const dateFr = (date: string) => date.split("-").reverse().join("/");
@@ -136,6 +137,7 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
   const editorRows = selected ? [...selected.lignes.filter(l => !removed.includes(l.id)),
     ...added.map(a => ({ id:a.id, numero:a.nutrav, sexe:a.sexbov, mode:selected.lignes[0].mode }))].sort(numOrder) : [];
   const draftValues = (lines: typeof editorRows) => lines.map(l => ({
+    id: l.id, mode: l.mode,
     poids: parseTicketValue(edited[l.id]?.poids, "poids"), prix: parseTicketValue(edited[l.id]?.prix, "prix"),
   }));
 
@@ -147,15 +149,17 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
     (!!selected?.billedStale || added.length > 0 || removed.length > 0) && !billedChanged,
   );
 
+  const totals = ticketTotals(draftValues(editorRows), billedPerAnimal);
+
   function billedField(key:string,label:string,count:number,whole=false){
     const row=billed[key]??{poids:"",prix:""};
     const poids=parseTicketValue(row.poids,"poids"),prix=parseTicketValue(row.prix,"prix");
     const result=poids===null ? null : billedSummary({key,poids,prix},count);
     const set=(field:"poids"|"prix",v:string)=>{setBilled(prev=>({...prev,[key]:{...row,[field]:v}}));setBilledChanged(true);};
     return <div key={key} className="space-y-1 rounded border p-2">
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <label className="text-sm font-semibold">{label} (kg)<input className={style} inputMode="decimal" value={row.poids} onChange={e=>set("poids",e.target.value)}/></label>
-        {(row.poids || row.prix) && <label className="text-sm">Prix facturé (€/kg)<input className={style} inputMode="decimal" value={row.prix} onChange={e=>set("prix",e.target.value)}/></label>}
+      <div className="grid grid-cols-2 gap-2">
+        <label className="text-sm font-semibold">{label} (kg)<input className={compactField} inputMode="decimal" value={row.poids} onChange={e=>set("poids",e.target.value)}/></label>
+        {(row.poids || row.prix) && <label className="text-sm">Prix facturé (€/kg)<input className={compactField} inputMode="decimal" value={row.prix} onChange={e=>set("prix",e.target.value)}/></label>}
       </div>
       {result?.averageKg!=null && (!selected?.billedStale || billedChanged) && <p className="text-sm font-semibold" aria-live="polite">Moyenne {whole ? "du lot" : "du groupe"} : {kg.format(result.averageKg)} kg par animal{result.totalHT!==null && <> · {eur.format(result.totalHT)} HT</>}</p>}
     </div>;
@@ -196,42 +200,50 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
     <h3 id="titre-tickets" className="font-bold text-gray-900">Tickets de vente</h3>
     {!selected && <label className="block text-sm font-semibold">Rechercher un animal dans les tickets<input className={style} type="search" inputMode="numeric" placeholder="Numéro de travail" value={query} onChange={e => setQuery(e.target.value)} /></label>}
     {notice && <p role="status" className="text-sm font-semibold text-green-800">{notice}</p>}
-    {selected ? <form onSubmit={save} onKeyDown={e => { if (e.key === "Enter" && e.target instanceof HTMLInputElement && !e.nativeEvent.isComposing) e.preventDefault(); }} aria-label="Modifier le ticket" className="space-y-3 rounded-lg border border-green-200 p-2 sm:p-3">
+    {selected ? <form onSubmit={save} onKeyDown={e => { if (e.key === "Enter" && e.target instanceof HTMLInputElement && !e.nativeEvent.isComposing) e.preventDefault(); }} aria-label="Modifier le ticket" className="space-y-2 rounded-lg border border-green-200 p-2">
       <div className="flex items-center justify-between gap-2">
         <h4 className="font-bold">{selected.merchant ?? "Marchand non renseigné"} · {dateFr(selected.date)}</h4>
         <button type="button" disabled={pending} className="min-h-11 rounded-lg bg-gray-100 px-4 font-bold text-gray-800" onClick={() => setSelected(null)}>Fermer</button>
       </div>
+      <div aria-live="polite" className="flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-950">
+        <p><span className="font-semibold">{totals.priced > 0 && totals.priced < editorRows.length ? "Total HT renseigné" : "Total du ticket HT"}</span>{" "}
+          <strong className="text-xl tabular-nums">{totals.totalHT === null ? "—" : eur.format(totals.totalHT)}</strong>
+        </p>
+        <span>{totals.priced < editorRows.length && totals.priced > 0 ? `${totals.priced}/` : ""}{editorRows.length} animaux</span>
+        {Array.from(totals.weights, ([mode, poids]) => <span key={mode}>{kg.format(poids)} kg {mode === "VIF" ? "vif" : "carcasse"}</span>)}
+      </div>
       <fieldset disabled={pending} className="space-y-2">
-        <label className="block text-sm font-semibold">Date de vente<input className={style} type="date" required value={date} onChange={e => setDate(e.target.value)} /></label>
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="min-w-40 flex-1 text-sm font-semibold">Marchand du lot
-            {customMerchant ? (
-              <input autoFocus className={style} value={merchant} maxLength={120} placeholder="Saisir le nom"
-                onFocus={e => e.currentTarget.select()} onChange={e => setMerchant(e.target.value)} />
-            ) : (
-              <select className={style} value={merchant} onChange={e => setMerchant(e.target.value)}>
-                <option value="" disabled={!!selected.merchant && !selected.mixedMerchants}>Choisir un marchand</option>
-                {selected.merchant && !selected.mixedMerchants && !marchands.includes(selected.merchant) &&
-                  <option value={selected.merchant}>{selected.merchant}</option>}
-                {marchands.map(name => <option key={name} value={name}>{name}</option>)}
-              </select>
-            )}
-          </label>
-          <button type="button" className="min-h-11 rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold text-green-900"
-            onClick={() => {
-              if (customMerchant && !marchands.includes(merchant)) {
-                setMerchant(selected.mixedMerchants ? "" : selected.merchant ?? "");
-              }
-              setCustomMerchant(!customMerchant);
-            }}>
-            {customMerchant ? "Liste des marchands" : "Saisir un autre marchand"}
-          </button>
+        <div className="grid gap-2 sm:grid-cols-[10rem_minmax(0,1fr)]">
+          <label className="block text-sm font-semibold">Date de vente<input className={compactField} type="date" required value={date} onChange={e => setDate(e.target.value)} /></label>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="min-w-40 flex-1 text-sm font-semibold">Marchand du lot
+              {customMerchant ? (
+                <input autoFocus className={compactField} value={merchant} maxLength={120} placeholder="Saisir le nom"
+                  onFocus={e => e.currentTarget.select()} onChange={e => setMerchant(e.target.value)} />
+              ) : (
+                <select className={compactField} value={merchant} onChange={e => setMerchant(e.target.value)}>
+                  <option value="" disabled={!!selected.merchant && !selected.mixedMerchants}>Choisir un marchand</option>
+                  {selected.merchant && !selected.mixedMerchants && !marchands.includes(selected.merchant) &&
+                    <option value={selected.merchant}>{selected.merchant}</option>}
+                  {marchands.map(name => <option key={name} value={name}>{name}</option>)}
+                </select>
+              )}
+            </label>
+            <button type="button" className="min-h-11 rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold text-green-900 sm:min-h-9"
+              onClick={() => {
+                if (customMerchant && !marchands.includes(merchant)) {
+                  setMerchant(selected.mixedMerchants ? "" : selected.merchant ?? "");
+                }
+                setCustomMerchant(!customMerchant);
+              }}>
+              {customMerchant ? "Liste des marchands" : "Saisir un autre marchand"}
+            </button>
+          </div>
         </div>
         {customMerchant && <p className="text-sm text-gray-700">Enregistre le ticket pour ajouter ce nom à la liste des marchands.</p>}
         {selected.mixedMerchants && <p className="text-sm text-amber-900">Ce lot contient plusieurs libellés de marchand. Choisis celui à appliquer au lot, ou laisse vide pour ne rien changer.</p>}
 
         {selected.billedStale && <p className="text-sm text-amber-900">La composition a changé. Vérifie le poids facturé avant de calculer les moyennes.</p>}
-        {new Set(editorRows.map(l => l.mode)).size === 1 && <div className="rounded-lg bg-green-50 p-2"><Summary lines={draftValues(editorRows)} /></div>}
         {sexes.map(sex => {
           const group = editorRows.filter(l=>sexOf(l.sexe)===sex);
           if (!group.length) return null;
@@ -244,14 +256,16 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
               const basis = mode === "VIF" ? "vif" : "carcasse";
               return <div key={mode} className="space-y-1">
                 <p className="text-xs font-semibold">{mode === "VIF" ? "Poids vif" : "Poids carcasse"}</p><Summary lines={draftValues(rows)} />
-                <div className="flex items-end gap-2">
-                  <label className="min-w-0 flex-1 text-xs font-semibold">Prix commun · {sexLabel[sex]} (€/kg {basis})
-                    <input inputMode="decimal" className={style} value={common[key] ?? ""} onChange={e=>setCommon({...common,[key]:e.target.value})} />
-                  </label>
-                  <button type="button" className={primary} disabled={parseTicketValue(common[key],"prix")===null}
-                    onClick={()=>setEdited(prev=>({...prev,...Object.fromEntries(rows.map(l=>[l.id,{...prev[l.id],prix:common[key]}]))}))}>Appliquer à ce groupe</button>
+                <div className="grid items-start gap-2 md:grid-cols-2">
+                  <div className="flex items-end gap-2">
+                    <label className="min-w-0 flex-1 text-xs font-semibold">Prix commun · {sexLabel[sex]} (€/kg {basis})
+                      <input inputMode="decimal" className={compactField} value={common[key] ?? ""} onChange={e=>setCommon({...common,[key]:e.target.value})} />
+                    </label>
+                    <button type="button" className={`${primary} sm:min-h-9`} disabled={parseTicketValue(common[key],"prix")===null}
+                      onClick={()=>setEdited(prev=>({...prev,...Object.fromEntries(rows.map(l=>[l.id,{...prev[l.id],prix:common[key]}]))}))}>Appliquer à ce groupe</button>
+                  </div>
+                  {sex !== "?" && billedField(key,"Poids total facturé",rows.length)}
                 </div>
-                {sex !== "?" && billedField(key,"Poids total facturé",rows.length)}
                 <div className={`${animalColumns} text-xs font-bold text-gray-600`}>
                   <span>Animal</span><span>Poids (kg)</span><span>Prix (€/kg)</span>
                   <span className="hidden sm:block">Montant facturé HT</span>
@@ -260,10 +274,10 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
                   const billedLine = billedPerAnimal.get(l.id);
                   const billedPrice = billedLine?.price == null ? null : pricePerKg.format(billedLine.price);
                   const billedTotal = billedLine?.totalHT == null ? null : eur.format(billedLine.totalHT);
-                  return <div key={l.id} className={`${animalColumns} items-start border-t py-1.5`}>
-                    <span className="min-w-0"><Link href={`/troupeau/${encodeURIComponent(l.numero)}`} target="_blank" rel="noopener noreferrer" className="block font-bold text-green-900 underline" aria-label={`Ouvrir la fiche de l’animal ${l.numero} dans un nouvel onglet`}>{l.numero}</Link><span className="text-xs font-bold">{sexOf(l.sexe)}</span><span className="block truncate text-xs text-gray-600">{l.mode === "VIF" ? "Vif" : "Carcasse"}</span></span>
+                  return <div key={l.id} className={`${animalColumns} items-start border-t py-1`}>
+                    <span className="min-w-0"><Link href={`/troupeau/${encodeURIComponent(l.numero)}`} target="_blank" rel="noopener noreferrer" className="block pt-2 text-sm font-bold text-green-900 underline" aria-label={`Ouvrir la fiche de l’animal ${l.numero} dans un nouvel onglet`}>{l.numero}</Link></span>
                     <div className="min-w-0">
-                      <input aria-label={`Pesée individuelle de l’animal ${l.numero}`} className={style} inputMode="decimal"
+                      <input aria-label={`Pesée individuelle de l’animal ${l.numero}`} className={compactField} inputMode="decimal"
                         placeholder={billedLine ? kg.format(billedLine.averageKg) : "—"} value={edited[l.id].poids}
                         onChange={e => setEdited({ ...edited, [l.id]: { ...edited[l.id], poids: e.target.value } })} />
                       {billedLine && <p className="mt-1 text-xs text-gray-700">
@@ -273,18 +287,18 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
                     </div>
                     <div className="min-w-0">
                       <input aria-label={`Prix de l’animal ${l.numero}`} aria-describedby={billedPrice !== null ? `prix-facture-${l.id}` : undefined}
-                        className={billedPrice === null ? style : `${style} placeholder:text-gray-900 placeholder:opacity-100`}
+                        className={billedPrice === null ? compactField : `${compactField} placeholder:text-gray-900 placeholder:opacity-100`}
                         inputMode="decimal" placeholder={billedPrice ?? "—"} value={edited[l.id].prix}
                         onChange={e => setEdited({ ...edited, [l.id]: { ...edited[l.id], prix: e.target.value } })} />
                       {billedPrice !== null && <p id={`prix-facture-${l.id}`} className="mt-1 text-xs text-gray-700">
                         {edited[l.id].prix ? <><strong>{billedPrice} €/kg</strong> · prix du bordereau</> : "Prix du bordereau"}
                       </p>}
                     </div>
-                    {billedTotal !== null && <p className="col-start-3 row-start-2 mt-1 min-w-0 text-xs text-gray-700 sm:col-start-4 sm:row-start-1 sm:mt-0 sm:py-3">
+                    {billedTotal !== null && <p className="col-start-3 row-start-2 mt-1 min-w-0 text-xs text-gray-700 sm:col-start-4 sm:row-start-1 sm:mt-0 sm:py-2">
                       <span className="block sm:sr-only">Montant facturé</span>
                       <strong className="text-sm text-green-900">{billedTotal} HT</strong>
                     </p>}
-                    <button type="button" className="col-start-4 row-start-1 min-h-11 rounded-lg bg-red-50 font-semibold text-red-900 disabled:opacity-40 sm:col-start-5"
+                    <button type="button" className="col-start-4 row-start-1 min-h-11 rounded-lg bg-red-50 font-semibold text-red-900 disabled:opacity-40 sm:col-start-5 sm:min-h-9"
                       aria-label={`Retirer le n° ${l.numero}`}
                       disabled={selected.lignes.length - removed.length + added.length === 1}
                       onClick={() => added.some(a=>a.id===l.id) ? setAdded(added.filter(a=>a.id!==l.id)) : setRemoved([...removed,l.id])}>×</button>
@@ -300,15 +314,6 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
             const count=editorRows.filter(r=>r.mode===mode).length;
             return count ? billedField(`lot-${mode}`,`Poids facturé du lot entier (${mode==="VIF"?"vif":"carcasse"})`,count,true) : null;
           })}
-            {(() => {
-              const rows = billedRows;
-              if (!rows.length || !billedRecordFits(rows,editorRows) || (selected.billedStale && !billedChanged)) return null;
-              const covered = (l:typeof editorRows[number])=>rows.some(r=>r.key===`lot-${l.mode}` || r.key===`${l.sexe}-${l.mode}`);
-              const totalKg=rows.reduce((sum,r)=>sum+r.poids,0);
-              const totalCents = rows.reduce((sum,r)=>sum+(r.prix===null?0:Math.round(r.poids*r.prix*100)),0);
-              return <p className="font-semibold">{editorRows.every(covered) ? "Poids facturé total" : "Poids facturé renseigné"} : {new Set(rows.map(r=>r.key.split("-")[1])).size===1 ? `${kg.format(totalKg)} kg` : "vif et carcasse séparés"}{rows.every(r=>r.prix!==null) && <> · {eur.format(totalCents/100)} HT</>}</p>;
-            })()}
-
         </div>
         {removed.map(id => <button key={id} type="button" className="block min-h-11 text-sm text-green-900 underline" onClick={()=>setRemoved(removed.filter(x=>x!==id))}>Garder finalement le n° {selected.lignes.find(l=>l.id===id)?.numero}</button>)}
         <div className="flex flex-wrap items-end gap-2">

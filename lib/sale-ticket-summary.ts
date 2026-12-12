@@ -29,13 +29,36 @@ export function billedSummary(row: BilledGroup, count: number) {
   return { averageKg: count ? row.poids/count : null, totalHT: cents === null ? null : cents / 100 };
 }
 
+type BilledAnimal = { averageKg: number; price: number | null; totalHT: number | null };
+
+export function ticketTotals<Mode extends string>(
+  lines: (SummaryLine & { id: string; mode: Mode })[],
+  billed: ReadonlyMap<string, BilledAnimal>,
+) {
+  const weights = new Map<Mode, number>();
+  let cents = 0;
+  let priced = 0;
+  for (const line of lines) {
+    const billedLine = billed.get(line.id);
+    const poids = billedLine?.averageKg ?? line.poids;
+    if (poids !== null) weights.set(line.mode, (weights.get(line.mode) ?? 0) + poids);
+
+    const enteredAmount = line.poids === null || line.prix === null ? null : line.poids * line.prix;
+    const amount = billedLine ? billedLine.totalHT : enteredAmount;
+    if (amount === null) continue;
+    cents += Math.round(amount * 100);
+    priced++;
+  }
+  return { totalHT: priced ? cents / 100 : null, priced, weights };
+}
+
 /** Billed values shown alongside individual sale entries. */
 export function billedValuesByAnimal(
   groups: BilledGroup[],
   lines: {id:string; sexe:string|null; mode:string|null}[],
   stale: boolean,
 ) {
-  const result = new Map<string, { averageKg: number; price: number | null; totalHT: number | null }>();
+  const result = new Map<string, BilledAnimal>();
   if (stale || !billedRecordFits(groups, lines)) return result;
   for (const row of groups) {
     const [group, mode] = row.key.split("-");
