@@ -66,10 +66,12 @@ export default function EditAnimalDrawer({
       {/* Bouton édition dans le header */}
       <button
         onClick={() => setOpen(true)}
-        className="ml-auto p-2 bg-white rounded-lg shadow text-green-700 hover:bg-green-50"
-        title="Modifier"
+        className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-white px-2 text-sm font-medium text-green-700 shadow hover:bg-green-50"
+        title="Modifier l’identité"
+        aria-label="Modifier l’identité de l’animal"
       >
-        <Pencil size={18} />
+        <Pencil size={16} aria-hidden="true" />
+        <span>Modifier l’identité</span>
       </button>
 
       {/* Drawer */}

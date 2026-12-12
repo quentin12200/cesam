@@ -507,18 +507,28 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
         </div>
       </div>
 
+      {/* Onglets */}
+      <nav aria-label="Rubriques de la fiche" className="sticky top-0 z-10 border-b border-gray-200 bg-white">
+        <div className="flex">
+          {tabs.map((tab) => (
+            <a
+              key={tab.id}
+              href={tabHref(tab.id)}
+              aria-current={onglet === tab.id ? "page" : undefined}
+              className={`flex-1 min-h-11 text-center py-2.5 text-sm font-semibold border-b-2 transition-colors ${
+                onglet === tab.id
+                  ? "border-green-600 text-green-700"
+                  : "border-transparent text-gray-500 hover:text-gray-700"
+              }`}
+            >
+              {tab.label}
+            </a>
+          ))}
+        </div>
+      </nav>
+
       {animal.sexbov === "F" && (
         <>
-          <div className="px-3">
-            {testReproEnabled ? (
-              <ReproductiveCyclePreview
-                realProps={reproductiveCycleProps}
-                rules={configAffichage.reproductionPreviewRules}
-              />
-            ) : (
-              <ReproductiveCycleTimeline {...reproductiveCycleProps} />
-            )}
-          </div>
           {activeHeat && (
             <ActiveHeatAction
               animalId={animal.id}
@@ -542,38 +552,10 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
         </>
       )}
 
-      {/* Onglets */}
-      <div className="sticky top-0 z-10 bg-gray-50 border-b border-gray-200 mt-2">
-        <div className="flex">
-          {tabs.map((tab) => (
-            <a
-              key={tab.id}
-              href={tabHref(tab.id)}
-              aria-current={onglet === tab.id ? "page" : undefined}
-              className={`flex-1 min-h-11 text-center py-2.5 text-sm font-semibold border-b-2 transition-colors ${
-                onglet === tab.id
-                  ? "border-green-600 text-green-700"
-                  : "border-transparent text-gray-500 hover:text-gray-700"
-              }`}
-            >
-              {tab.label}
-            </a>
-          ))}
-        </div>
-      </div>
-
       <div className="p-3 space-y-3">
         {/* ─── ONGLET IDENTITÉ ─── */}
         {onglet === "identite" && (
           <>
-            <section className="rounded-xl bg-white p-3 shadow space-y-2">
-              <h3 className="font-bold text-gray-900">Santé &amp; traitements</h3>
-              {animal.statut === "ACTIF" && <p className={`text-sm font-semibold ${vaccinesDue ? "text-red-700" : vaccinesUncertain ? "text-amber-800" : "text-gray-700"}`}>Vaccination : {vaccineStatus}</p>}
-              {recentTreatments.length ? recentTreatments.map(t => <p key={t.id} className="text-sm break-words">{formatDate(t.dateDebut)} · {t.medicamentNom} · {t.statut}</p>) : <p className="text-sm text-gray-600">Aucun traitement récent enregistré.</p>}
-              <h4 className="text-sm font-semibold">Échéances vaccinales</h4>
-              {vaccineActions.length ? [...vaccineActions].sort((a,b) => a.dateMin.getTime()-b.dateMin.getTime()).slice(0,3).map(a => <p key={`${a.protocoleId}-${a.etapeId}-${a.dateMin.toISOString()}`} className="text-sm break-words">{a.medicamentNom ?? a.etapeLabel} · {formatDate(a.dateMin)} · {a.statut.replaceAll("_", " ")}</p>) : <p className="text-sm text-gray-600">Aucune échéance vaccinale affichée.</p>}
-              <Link href={tabHref("sante")} className="inline-flex min-h-11 items-center font-semibold text-green-800 underline">Voir le suivi sanitaire complet</Link>
-            </section>
             {/* Identité */}
             <div className="bg-white rounded-xl shadow overflow-hidden">
               <dl className="grid grid-cols-2">
@@ -640,6 +622,15 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                 </div>
               )}
             </div>
+
+            <section className="rounded-xl bg-white p-3 shadow space-y-2">
+              <h3 className="font-bold text-gray-900">Santé &amp; traitements</h3>
+              {animal.statut === "ACTIF" && <p className={`text-sm font-semibold ${vaccinesDue ? "text-red-700" : vaccinesUncertain ? "text-amber-800" : "text-gray-700"}`}>Vaccination : {vaccineStatus}</p>}
+              {recentTreatments.length ? recentTreatments.map(t => <p key={t.id} className="text-sm break-words">{formatDate(t.dateDebut)} · {t.medicamentNom} · {t.statut}</p>) : <p className="text-sm text-gray-600">Aucun traitement récent enregistré.</p>}
+              <h4 className="text-sm font-semibold">Échéances vaccinales</h4>
+              {vaccineActions.length ? [...vaccineActions].sort((a,b) => a.dateMin.getTime()-b.dateMin.getTime()).slice(0,3).map(a => <p key={`${a.protocoleId}-${a.etapeId}-${a.dateMin.toISOString()}`} className="text-sm break-words">{a.medicamentNom ?? a.etapeLabel} · {formatDate(a.dateMin)} · {a.statut.replaceAll("_", " ")}</p>) : <p className="text-sm text-gray-600">Aucune échéance vaccinale affichée.</p>}
+              <Link href={tabHref("sante")} className="inline-flex min-h-11 items-center font-semibold text-green-800 underline">Voir le suivi sanitaire complet</Link>
+            </section>
 
             {/* Pesées — tous animaux, tous âges */}
             <div className="bg-white rounded-xl shadow p-3">
@@ -956,6 +947,89 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
         {/* ─── ONGLET REPRODUCTION ─── */}
         {onglet === "reproduction" && isFemelle && (
           <>
+          <div className="pb-0">
+            {testReproEnabled ? (
+              <ReproductiveCyclePreview
+                realProps={reproductiveCycleProps}
+                rules={configAffichage.reproductionPreviewRules}
+              />
+            ) : (
+              <ReproductiveCycleTimeline {...reproductiveCycleProps} />
+            )}
+          </div>
+
+            {/* Saillies */}
+            {animal.saillies.length > 0 && (
+              <div className="bg-white rounded-xl shadow p-4">
+                <h3 className="font-semibold text-gray-800 mb-3">
+                  Saillies et inséminations ({animal.saillies.length})
+                </h3>
+                <div className="space-y-2">
+                  {animal.saillies.map((saillie, index) => (
+                    <div
+                      key={saillie.id}
+                      className={`rounded-lg border p-3 text-sm ${index === 0 ? "border-green-200 bg-green-50/50" : "border-gray-100"}`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-medium">
+                          {formatDate(saillie.date)}
+                          {index === 0 && <span className="ml-2 text-xs font-medium text-green-800">La plus récente</span>}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {saillie.estimation && (
+                            <span className="text-xs bg-violet-50 text-violet-700 px-2 py-0.5 rounded">
+                              {saillie.type === "IA"
+                                ? "IA probable estimée par échographie"
+                                : "Saillie probable estimée par échographie"}
+                            </span>
+                          )}
+                          <span className="text-xs bg-gray-100 px-2 py-0.5 rounded">
+                            {saillie.type === "IA" ? "Insémination" : saillie.type === "NATURELLE" ? "Saillie naturelle" : saillie.type}
+                          </span>
+                        </div>
+                      </div>
+                      {saillie.taureau && (
+                        <div className="text-xs text-gray-500 mt-1">
+                          Taureau:{" "}
+                          <span className="font-medium">
+                            {saillie.taureau.nopere ?? saillie.taureau.nupere}
+                          </span>
+                          {saillie.taureau.present && (
+                            <span className="ml-2 bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded text-xs font-semibold">
+                              Présent
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {saillie.gestation && (
+                        <div className="mt-1.5 flex items-center gap-2 flex-wrap">
+                          <span
+                            className={`text-xs font-bold px-2 py-0.5 rounded-full ${getBadgeClass(
+                              saillie.gestation.etat as "VERT" | "JAUNE" | "ROUGE" | "ROSE" | "GRIS"
+                            )}`}
+                          >
+                            {getEtatLabel(
+                              saillie.gestation.etat as "VERT" | "JAUNE" | "ROUGE" | "ROSE" | "GRIS"
+                            )}
+                          </span>
+                          {saillie.gestation.dateVelagePrevue && (
+                            <span className="text-xs text-gray-500">
+                              Vélage prévu: {formatDate(saillie.gestation.dateVelagePrevue)}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      <DeleteHistoriqueButton
+                        endpoint={`/api/saillies/${saillie.id}`}
+                        label="🗑 Supprimer cette saillie"
+                        confirmLabel="Supprimer saillie + gestation ?"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* État gestation courant */}
             {etat && (
               <div
@@ -1011,75 +1085,6 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               }))}
               testReproEnabled={testReproEnabled}
             />
-
-            {/* Saillies */}
-            {animal.saillies.length > 0 && (
-              <div className="bg-white rounded-xl shadow p-4">
-                <h3 className="font-semibold text-gray-800 mb-3">
-                  Saillies ({animal.saillies.length})
-                </h3>
-                <div className="space-y-2">
-                  {animal.saillies.map((saillie) => (
-                    <div
-                      key={saillie.id}
-                      className="border border-gray-100 rounded-lg p-3 text-sm"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-medium">{formatDate(saillie.date)}</span>
-                        <div className="flex items-center gap-1.5">
-                          {saillie.estimation && (
-                            <span className="text-xs bg-violet-50 text-violet-700 px-2 py-0.5 rounded">
-                              {saillie.type === "IA"
-                                ? "IA probable estimée par échographie"
-                                : "Saillie probable estimée par échographie"}
-                            </span>
-                          )}
-                          <span className="text-xs bg-gray-100 px-2 py-0.5 rounded">
-                            {saillie.type}
-                          </span>
-                        </div>
-                      </div>
-                      {saillie.taureau && (
-                        <div className="text-xs text-gray-500 mt-1">
-                          Taureau:{" "}
-                          <span className="font-medium">
-                            {saillie.taureau.nopere ?? saillie.taureau.nupere}
-                          </span>
-                          {saillie.taureau.present && (
-                            <span className="ml-2 bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded text-xs font-semibold">
-                              Présent
-                            </span>
-                          )}
-                        </div>
-                      )}
-                      {saillie.gestation && (
-                        <div className="mt-1.5 flex items-center gap-2 flex-wrap">
-                          <span
-                            className={`text-xs font-bold px-2 py-0.5 rounded-full ${getBadgeClass(
-                              saillie.gestation.etat as "VERT" | "JAUNE" | "ROUGE" | "ROSE" | "GRIS"
-                            )}`}
-                          >
-                            {getEtatLabel(
-                              saillie.gestation.etat as "VERT" | "JAUNE" | "ROUGE" | "ROSE" | "GRIS"
-                            )}
-                          </span>
-                          {saillie.gestation.dateVelagePrevue && (
-                            <span className="text-xs text-gray-500">
-                              Vélage prévu: {formatDate(saillie.gestation.dateVelagePrevue)}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                      <DeleteHistoriqueButton
-                        endpoint={`/api/saillies/${saillie.id}`}
-                        label="🗑 Supprimer cette saillie"
-                        confirmLabel="Supprimer saillie + gestation ?"
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
 
             {/* Historique vélages + IVV */}
             {animal.velagesVache.length > 0 && (
