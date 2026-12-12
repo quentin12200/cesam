@@ -794,6 +794,14 @@ function ReproductionContent() {
         </button>
       </div>
 
+      <Link
+        href="/reproduction/historique"
+        className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-semibold text-green-900 hover:bg-green-100"
+      >
+        Historique des saillies et IA
+        <span aria-hidden="true">→</span>
+      </Link>
+
       {/* Message de retour */}
       {message && (
         <div className="bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-xl text-sm flex items-center justify-between">
