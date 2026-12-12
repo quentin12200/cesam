@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, CheckCircle2, ChevronDown, Pencil, Pill, Clock, AlertTriangle } from "lucide-react";
+import { HeartPulse, ChevronDown, Pencil, Pill, Clock, AlertTriangle, Search } from "lucide-react";
 import { addDays } from "date-fns";
 import Link from "next/link";
 import { formatDate } from "@/lib/utils";
@@ -70,46 +70,85 @@ function formatValeur(r: ReponseRow): string {
   }
 }
 
-function TraitementCard({ t, affichageDelaiAttente, onTerminer, nested }: {
-  t: TraitementRow;
-  affichageDelaiAttente?: string;
-  onTerminer: (id: string) => void;
-  nested?: boolean;
+function SoinCard({ id, title, date, dateLabel, detail, status, statusClass, warning, children }: {
+  id: string;
+  title: string;
+  date: Date;
+  dateLabel?: string;
+  detail?: string;
+  status?: string;
+  statusClass?: string;
+  warning?: React.ReactNode;
+  children: React.ReactNode;
 }) {
-  const router = useRouter();
-  const { hrefWithOrigin } = useOriginNavigation();
-  const [editionOuverte, setEditionOuverte] = useState(false);
+  return (
+    <details id={id} className="scroll-mt-24 rounded-2xl border border-emerald-200 bg-white [&[open]>summary>svg]:rotate-180">
+      <summary className="flex min-h-16 cursor-pointer list-none items-start gap-2 rounded-2xl px-3 py-3 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-700 [&::-webkit-details-marker]:hidden sm:px-4">
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <span className="break-words font-bold text-emerald-950">{title}</span>
+            {status && <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${statusClass}`}>{status}</span>}
+          </div>
+          {detail && <p className="break-words text-sm text-slate-700">{detail}</p>}
+          <time dateTime={date.toISOString().slice(0, 10)} className="block text-xs font-medium text-slate-600">{dateLabel && `${dateLabel} · `}{formatDate(date)}</time>
+          {warning}
+        </div>
+        <ChevronDown size={18} aria-hidden="true" className="mt-1 shrink-0 text-emerald-800 transition-transform motion-reduce:transition-none" />
+      </summary>
+      <div className="border-t border-emerald-100 bg-slate-50/60 px-3 py-2 sm:px-4">{children}</div>
+    </details>
+  );
+}
+
+function getSuiviTraitement(t: TraitementRow, affichageDelaiAttente?: string) {
   const now = new Date();
   const dateDebut = new Date(t.dateDebut);
   const dateFin = addDays(dateDebut, t.dureeJours);
   const enCours = now < dateFin && t.statut === "EN_COURS";
   const attente = getAttenteInfo(dateFin, t.delaiAttenteViandeJ, t.delaiAttenteLaitJ, now);
-  const dateFinAttenteViande = attente.dateFinAttenteViande;
-  const dateFinAttenteLait = attente.dateFinAttenteLait;
-  const enAttente = attente.enAttenteViande && doitAfficherViande(affichageDelaiAttente);
-  const enAttenteLait = attente.enAttenteLait && doitAfficherLait(affichageDelaiAttente);
+  const warnings = [
+    attente.viandeInterdite ? "Viande : interdit" : null,
+    attente.laitInterdit && doitAfficherLait(affichageDelaiAttente) ? "Lait : interdit" : null,
+    attente.enAttenteViande && doitAfficherViande(affichageDelaiAttente) && attente.dateFinAttenteViande
+      ? `Attente viande jusqu’au ${formatDate(attente.dateFinAttenteViande)}` : null,
+    attente.enAttenteLait && doitAfficherLait(affichageDelaiAttente) && attente.dateFinAttenteLait
+      ? `Attente lait jusqu’au ${formatDate(attente.dateFinAttenteLait)}` : null,
+  ].filter(Boolean);
+  return { dateDebut, dateFin, enCours, warnings };
+}
+
+function AvertissementSoin({ warnings }: { warnings: readonly (string | null)[] }) {
+  if (!warnings.length) return null;
+  return <p className="flex items-start gap-1.5 text-xs font-semibold text-amber-900">
+    <AlertTriangle size={14} aria-hidden="true" className="shrink-0" /> {warnings.join(" · ")}
+  </p>;
+}
+
+function TraitementCard({ t, affichageDelaiAttente, onTerminer, evenement }: {
+  t: TraitementRow;
+  affichageDelaiAttente?: string;
+  onTerminer: (id: string) => void;
+  evenement?: string;
+}) {
+  const router = useRouter();
+  const { hrefWithOrigin } = useOriginNavigation();
+  const [editionOuverte, setEditionOuverte] = useState(false);
+  const { dateDebut, dateFin, enCours, warnings } = getSuiviTraitement(t, affichageDelaiAttente);
 
   async function supprimer() {
     await fetch(`/api/traitements/${t.id}`, { method: "DELETE" });
     router.refresh();
   }
 
+  const status = t.statut === "ANNULE" ? "Annulé" : enCours ? "En cours" : t.statut === "TERMINE" ? "Terminé" : undefined;
+  const statusClass = enCours ? "bg-blue-100 text-blue-900" : "bg-slate-100 text-slate-700";
   return (
-    <div id={`traitement-${t.id}`} className={`scroll-mt-24 border rounded-lg p-3 text-sm ${
-      nested ? "bg-white" : "border-l-4 border-l-blue-400"
-    } ${
-      enCours ? "border-blue-200 bg-blue-50" : enAttente ? "border-orange-200 bg-orange-50" : "border-gray-100"
-    }`}>
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <Pill size={12} className="text-blue-500 shrink-0" />
-            <span className="font-medium text-gray-800">{t.medicamentNom}</span>
-            {!nested && (
-              <span className="text-[10px] font-medium bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full">
-                Sans événement associé
-              </span>
-            )}
+    <SoinCard id={`traitement-${t.id}`} title={t.medicamentNom} date={dateDebut}
+      detail={[t.motif, evenement].filter(Boolean).join(" · ")} status={status} statusClass={statusClass}
+      warning={<AvertissementSoin warnings={warnings} />}>
+      <div className="flex items-start justify-between gap-2 text-sm">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
             {t.voie && <span className="text-xs bg-gray-100 px-1.5 py-0.5 rounded">{t.voie}</span>}
             {t.frequence && <span className="text-xs bg-gray-100 px-1.5 py-0.5 rounded">{t.frequence}</span>}
             {t.dose != null && (
@@ -121,9 +160,8 @@ function TraitementCard({ t, affichageDelaiAttente, onTerminer, nested }: {
               </span>
             )}
           </div>
-          {t.motif && <div className="text-xs text-gray-500 mt-0.5">{t.motif}</div>}
-          <div className="text-xs text-gray-400 mt-1 flex flex-wrap gap-2">
-            <span>Du {formatDate(dateDebut)} — {t.dureeJours}j</span>
+          <div className="mt-1 flex flex-wrap gap-2 text-xs text-slate-700">
+            <span>Durée · {t.dureeJours} j</span>
             {t.veterinaire && <span>Vét. {t.veterinaire}</span>}
             {t.ordonnanceNumero && (
               t.ordonnanceId ? (
@@ -142,23 +180,6 @@ function TraitementCard({ t, affichageDelaiAttente, onTerminer, nested }: {
             {enCours && (
               <span className="flex items-center gap-1 text-blue-600">
                 <Clock size={10} /> jusqu&apos;au {formatDate(dateFin)}
-              </span>
-            )}
-            {attente.viandeInterdite && <span className="text-red-700 font-semibold">Viande : interdit</span>}
-            {attente.laitInterdit && doitAfficherLait(affichageDelaiAttente) && <span className="text-red-700 font-semibold">Lait : interdit</span>}
-            {enAttente && dateFinAttenteViande && (
-              <span className="flex items-center gap-1 text-orange-600 font-medium">
-                <AlertTriangle size={10} /> Attente viande jusqu&apos;au {formatDate(dateFinAttenteViande)}
-              </span>
-            )}
-            {enAttenteLait && dateFinAttenteLait && (
-              <span className="flex items-center gap-1 text-blue-600 font-medium">
-                <AlertTriangle size={10} /> Attente lait jusqu&apos;au {formatDate(dateFinAttenteLait)}
-              </span>
-            )}
-            {!enCours && !enAttente && t.statut !== "EN_COURS" && (
-              <span className="flex items-center gap-1 text-green-600">
-                <CheckCircle2 size={10} /> Terminé
               </span>
             )}
           </div>
@@ -184,7 +205,7 @@ function TraitementCard({ t, affichageDelaiAttente, onTerminer, nested }: {
           onSaved={() => router.refresh()}
         />
       )}
-    </div>
+    </SoinCard>
   );
 }
 
@@ -236,19 +257,23 @@ function EvenementCard({ animalId, evt, affichageDelaiAttente, onTerminer }: {
     }
   }
 
+  const medicaments = [...new Set(evt.traitements.map((traitement) => traitement.medicamentNom))];
+  const preview = medicaments.slice(0, 2).join(" · ") + (medicaments.length > 2 ? ` · +${medicaments.length - 2}` : "");
+  const warnings = [...new Set(evt.traitements.flatMap((t) => getSuiviTraitement(t, affichageDelaiAttente).warnings))];
+  const planned = evt.categorie === "ACTION_ECHO" || (evt.categorie === "REPRODUCTION" && /à prévoir|à revérifier/i.test(evt.type));
+
   return (
-    <div className={`border rounded-lg p-3 text-sm border-l-4 ${
-      evt.resolu ? "border-green-200 border-l-green-400" : "border-red-200 border-l-red-400"
-    }`}>
-      <div className="flex items-start justify-between gap-2">
+    <SoinCard id={`evenement-${evt.id}`} title={evt.type} date={evt.date}
+      dateLabel={evt.categorie === "ACTION_ECHO" ? "Échéance" : undefined} detail={preview}
+      status={evt.resolu ? "Résolu" : planned ? "À prévoir" : "Ouvert"}
+      statusClass={evt.resolu ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}
+      warning={<AvertissementSoin warnings={warnings} />}>
+      <div className="flex items-start justify-between gap-2 text-sm">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="font-medium">{evt.type}</span>
-            {evt.categorie && (
-              <span className="text-xs bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded-full">
-                {evt.categorie==="ACTION_ECHO"?"Action planifiée":getCategorieLabel(evt.categorie)}
-              </span>
-            )}
+          <div className="flex flex-wrap items-center gap-2">
+            {evt.categorie && <span className="text-xs font-medium text-slate-700">
+              {evt.categorie === "ACTION_ECHO" ? "Action planifiée" : getCategorieLabel(evt.categorie)}
+            </span>}
             {editTemp ? (
               <span className="flex items-center gap-1">
                 <input
@@ -274,19 +299,11 @@ function EvenementCard({ animalId, evt, affichageDelaiAttente, onTerminer }: {
               ))}
             </div>
           )}
-          <div className="text-xs text-gray-500 mt-0.5">
-            {evt.categorie==="ACTION_ECHO"?"Échéance : ":""}{formatDate(evt.date)}{evt.moment ? ` — ${evt.moment}` : ""}
-            {evt.constatePar ? ` · Constaté par ${evt.constatePar}` : ""}
-          </div>
+          {(evt.moment || evt.constatePar) && <div className="mt-1 text-xs text-slate-600">
+            {[evt.moment, evt.constatePar ? `Constaté par ${evt.constatePar}` : null].filter(Boolean).join(" · ")}
+          </div>}
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          <span
-            className={`text-xs px-1.5 py-0.5 rounded-full ${
-              evt.resolu ? "bg-green-100 text-green-700" : "bg-red-100 text-red-600"
-            }`}
-          >
-            {evt.resolu ? "Résolu" : (evt.categorie === "ACTION_ECHO" || evt.categorie === "REPRODUCTION" && /à prévoir|À revérifier/i.test(evt.type)) ? "À prévoir" : "En cours"}
-          </span>
           <RecordActionsMenu
             onEdit={() => setEditionOuverte((value) => !value)}
             editLabel="Modifier l’événement"
@@ -342,7 +359,7 @@ function EvenementCard({ animalId, evt, affichageDelaiAttente, onTerminer }: {
           </div>
           <div className="space-y-1.5">
             {evt.traitements.map((t) => (
-              <TraitementCard key={t.id} t={t} affichageDelaiAttente={affichageDelaiAttente} onTerminer={onTerminer} nested />
+              <TraitementCard key={t.id} t={t} affichageDelaiAttente={affichageDelaiAttente} onTerminer={onTerminer} />
             ))}
           </div>
         </div>
@@ -354,7 +371,7 @@ function EvenementCard({ animalId, evt, affichageDelaiAttente, onTerminer }: {
           className="flex items-center gap-1 text-xs px-2 py-1 rounded border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100"
         >
           <Pill size={12} />
-          {ajoutTraitementOuvert ? "Fermer" : "Médicament"}
+          {ajoutTraitementOuvert ? "Fermer" : "Ajouter un médicament"}
         </button>
       </div>
 
@@ -377,7 +394,7 @@ function EvenementCard({ animalId, evt, affichageDelaiAttente, onTerminer }: {
           onChanged={() => router.refresh()}
         />
       )}
-    </div>
+    </SoinCard>
   );
 }
 
@@ -391,6 +408,9 @@ interface Props {
 export default function EvenementsSection({ animalId, evenements, traitementsOrphelins, affichageDelaiAttente }: Props) {
   const router = useRouter();
 
+  const [view, setView] = useState<"all" | "traitements" | "evenements">("all");
+  const [query, setQuery] = useState("");
+
   async function terminer(id: string) {
     await fetch(`/api/traitements/${id}`, {
       method: "PATCH",
@@ -402,39 +422,67 @@ export default function EvenementsSection({ animalId, evenements, traitementsOrp
 
   type Item =
     | { kind: "evenement"; date: number; evt: EvenementRow }
-    | { kind: "traitement"; date: number; t: TraitementRow };
+    | { kind: "traitement"; date: number; t: TraitementRow; evenement?: string };
 
-  const items: Item[] = [
-    ...evenements.map((evt): Item => ({ kind: "evenement", date: evt.date.getTime(), evt })),
-    ...traitementsOrphelins.map((t): Item => ({ kind: "traitement", date: new Date(t.dateDebut).getTime(), t })),
-  ].sort((a, b) => b.date - a.date);
+  const events = evenements.map((evt): Item => ({ kind: "evenement", date: evt.date.getTime(), evt }));
+  const standalone = traitementsOrphelins.map((t): Item => ({ kind: "traitement", date: new Date(t.dateDebut).getTime(), t }));
+  const treatments = [
+    ...standalone,
+    ...evenements.flatMap((evt) => evt.traitements.map((t): Item => ({
+      kind: "traitement", date: new Date(t.dateDebut).getTime(), t, evenement: evt.type,
+    }))),
+  ];
+  const views = [
+    { id: "all", label: "Tout", items: [...events, ...standalone] },
+    { id: "traitements", label: "Traitements", items: treatments },
+    { id: "evenements", label: "Événements", items: events },
+  ] as const;
+
+  const normalize = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("fr");
+  const search = normalize(query.trim());
+  const items = (views.find((entry) => entry.id === view)?.items ?? [])
+    .filter((item) => {
+      const fields = item.kind === "evenement"
+        ? [item.evt.type, item.evt.description, ...item.evt.traitements.flatMap((t) => [t.medicamentNom, t.motif, t.ordonnanceNumero])]
+        : [item.t.medicamentNom, item.t.motif, item.evenement, item.t.ordonnanceNumero];
+      return !search || fields.some((field) => field && normalize(field).includes(search));
+    })
+    .sort((a, b) => b.date - a.date);
 
   return (
-    <div className="bg-white rounded-xl shadow p-4">
-      <div className="flex items-center mb-3">
-        <h3 className="font-semibold text-gray-800 flex items-center gap-2">
-          <AlertCircle size={16} className="text-red-500" />
-          Événements
-          {items.length > 0 && (
-            <span className="text-xs bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded-full">{items.length}</span>
-          )}
-        </h3>
-      </div>
-
-      {items.length === 0 ? (
-        <div className="text-center py-6 text-gray-400 text-sm">Aucun événement enregistré</div>
-      ) : (
-        <div className="space-y-2 mt-2">
-          {items.map((item) =>
-            item.kind === "evenement" ? (
-              <EvenementCard key={`e-${item.evt.id}`} animalId={animalId} evt={item.evt} affichageDelaiAttente={affichageDelaiAttente} onTerminer={terminer} />
-            ) : (
-              <TraitementCard key={`t-${item.t.id}`} t={item.t} affichageDelaiAttente={affichageDelaiAttente} onTerminer={terminer} />
-            )
-          )}
+    <div className="space-y-3">
+      <h3 className="flex items-center gap-2 font-bold text-emerald-950">
+        <HeartPulse size={18} aria-hidden="true" /> Historique des soins
+      </h3>
+      {views[0].items.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Filtrer les soins" className="flex flex-wrap gap-1.5">
+            {views.map((entry) => (
+              <button key={entry.id} type="button" aria-pressed={view === entry.id} onClick={() => setView(entry.id)}
+                className={`min-h-11 rounded-full border px-3 text-xs font-bold transition-colors sm:text-sm ${view === entry.id ? "border-emerald-800 bg-emerald-100 text-emerald-950" : "border-emerald-200 bg-white text-emerald-900 hover:bg-emerald-50"}`}>
+                {entry.label} · {entry.items.length}
+              </button>
+            ))}
+          </div>
+          <label className="flex min-h-11 w-full min-w-0 items-center gap-2 rounded-xl border border-emerald-200 bg-white px-3 text-emerald-900 sm:w-auto sm:flex-1 sm:basis-48 sm:max-w-xs">
+            <Search size={16} aria-hidden="true" className="shrink-0" />
+            <span className="sr-only">Rechercher un soin</span>
+            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher un soin"
+              className="min-h-11 min-w-0 flex-1 bg-transparent text-sm outline-none focus-visible:outline-2 focus-visible:outline-emerald-700" />
+          </label>
         </div>
       )}
+      {items.length > 0 ? (
+        <div className="space-y-2">
+          {items.map((item) => item.kind === "evenement" ? (
+            <EvenementCard key={`e-${item.evt.id}`} animalId={animalId} evt={item.evt} affichageDelaiAttente={affichageDelaiAttente} onTerminer={terminer} />
+          ) : (
+            <TraitementCard key={`t-${item.t.id}`} t={item.t} evenement={item.evenement} affichageDelaiAttente={affichageDelaiAttente} onTerminer={terminer} />
+          ))}
+        </div>
+      ) : <p role="status" className="rounded-2xl border border-emerald-100 bg-white p-4 text-sm text-slate-700">
+        {views[0].items.length === 0 ? "Aucun soin enregistré." : search ? "Aucun soin trouvé." : "Aucune saisie dans cette vue."}
+      </p>}
     </div>
   );
 }
-

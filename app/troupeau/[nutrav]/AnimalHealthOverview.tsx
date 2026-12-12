@@ -132,12 +132,14 @@ export default function AnimalHealthOverview({ actions, history, active, uncerta
   const [chosenPeriod, setChosenPeriod] = useState<Period | null>(null);
   const [productFilter, setProductFilter] = useState<string | null>(null);
   const [requestedTreatment, setRequestedTreatment] = useState<string | null>(null);
+  const [returnToVaccins, setReturnToVaccins] = useState(false);
 
   useEffect(() => {
     function syncHash() {
       const hash = window.location.hash;
       setView(viewFromHash(hash));
       setRequestedTreatment(hash.startsWith("#traitement-") ? hash.slice(1) : null);
+      setReturnToVaccins(false);
     }
     syncHash();
     window.addEventListener("hashchange", syncHash);
@@ -147,6 +149,7 @@ export default function AnimalHealthOverview({ actions, history, active, uncerta
   useEffect(() => {
     if (view !== "soins" || !requestedTreatment) return;
     const target = document.getElementById(requestedTreatment);
+    for (let panel = target?.closest("details"); panel; panel = panel.parentElement?.closest("details")) panel.open = true;
     target?.scrollIntoView({ block: "start" });
     target?.querySelector<HTMLButtonElement>('button[aria-label="Modifier le traitement"]')?.focus({ preventScroll: true });
   }, [requestedTreatment, view]);
@@ -154,6 +157,7 @@ export default function AnimalHealthOverview({ actions, history, active, uncerta
   function openView(next: View, treatmentId?: string) {
     setView(next);
     setRequestedTreatment(treatmentId ?? null);
+    setReturnToVaccins(view === "vaccins-faits" && Boolean(treatmentId));
     window.history.replaceState(window.history.state, "", `#${treatmentId ?? next}`);
   }
 
@@ -285,13 +289,13 @@ export default function AnimalHealthOverview({ actions, history, active, uncerta
       </section>
 
       <section id="soins" hidden={view !== "soins"} aria-label="Soins et événements" className={`scroll-mt-24 p-3 sm:p-5 ${styles.reveal}`}>
-        {requestedTreatment && <button type="button" onClick={() => {
+        {returnToVaccins && <button type="button" onClick={() => {
           openView("vaccins-faits");
           document.getElementById("vaccins-faits")?.parentElement?.scrollIntoView({ block: "start" });
         }} className="mb-2 inline-flex min-h-11 items-center gap-2 text-sm font-bold text-emerald-900 underline underline-offset-2">
           <ArrowLeft size={16} aria-hidden="true" /> Revenir aux vaccins
         </button>}
-        {children}
+        <div key={requestedTreatment ?? "soins"}>{children}</div>
       </section>
       <footer className="border-t border-emerald-100 px-3 sm:px-5">
         <Link href="/sanitaire/vaccins" className="inline-flex min-h-11 items-center text-sm font-semibold text-emerald-900 underline underline-offset-2">

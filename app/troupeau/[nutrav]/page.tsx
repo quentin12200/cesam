@@ -503,7 +503,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
         category: "sante",
         title: `Traitement · ${t.medicamentNom}`,
         detail: t.motif ?? undefined,
-        link: { href: tabHref("sante"), label: "Voir le suivi sanitaire" },
+        link: { href: `${tabHref("sante")}#traitement-${t.id}`, label: "Voir le traitement" },
       })),
     ...pesees.map((p): JournalEntry => ({
       id: `pesee-${p.id}`,
