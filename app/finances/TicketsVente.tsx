@@ -206,7 +206,7 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
         <button type="button" disabled={pending} className="min-h-11 rounded-lg bg-gray-100 px-4 font-bold text-gray-800" onClick={() => setSelected(null)}>Fermer</button>
       </div>
       <div aria-live="polite" className="flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-950">
-        <p><span className="font-semibold">{totals.priced > 0 && totals.priced < editorRows.length ? "Total HT renseigné" : "Total du ticket HT"}</span>{" "}
+        <p><span className="font-semibold">{totals.priced > 0 && totals.priced < editorRows.length ? "Total renseigné" : "Total du ticket"}</span>{" "}
           <strong className="text-xl tabular-nums">{totals.totalHT === null ? "—" : eur.format(totals.totalHT)}</strong>
         </p>
         <span>{totals.priced < editorRows.length && totals.priced > 0 ? `${totals.priced}/` : ""}{editorRows.length} animaux</span>
