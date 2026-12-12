@@ -31,3 +31,29 @@ body {
   opacity: 0.42;
   filter: grayscale(0.35);
 }
+
+/* Sur iPhone, les petits champs déclenchent un zoom au focus qui peut
+   rester après la fermeture d'un formulaire (par exemple Saillie / IA). */
+@media (hover: none) and (pointer: coarse) {
+  :where(
+    input:not([type]),
+    input:is([type="text"], [type="search"], [type="email"], [type="url"], [type="tel"], [type="password"], [type="number"], [type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"]),
+    select,
+    textarea,
+    [contenteditable=""],
+    [contenteditable="true"],
+    [contenteditable="plaintext-only"]
+  ) {
+    font-size: max(16px, 1rem);
+  }
+}
+
+/* Évite le zoom accidentel au double-tap, tout en gardant le pincement.
+   Les contrôles qui gèrent leur propre geste (touch-none) restent prioritaires. */
+@layer base {
+  @media (hover: none) and (pointer: coarse) {
+    :where(html, a, button, input, select, textarea) {
+      touch-action: manipulation;
+    }
+  }
+}
