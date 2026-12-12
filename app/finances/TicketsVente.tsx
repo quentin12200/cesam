@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { cleanBuyerName, parseTicketValue, type SaleTicket, type TicketMode } from "@/lib/sale-tickets";
 
 const style = "min-h-11 w-full rounded-lg border border-gray-300 bg-white px-2 text-base";
+const animalColumns = "grid grid-cols-[minmax(2.6rem,0.8fr)_minmax(0,1fr)_minmax(0,1fr)_2.75rem] gap-x-2 px-1 sm:grid-cols-[minmax(2.6rem,0.8fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_2.75rem]";
 const primary = "min-h-11 rounded-lg bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50";
 const dateFr = (date: string) => date.split("-").reverse().join("/");
 const value = (n: number | null) => n === null ? "" : String(n).replace(".", ",");
@@ -251,14 +252,15 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
                     onClick={()=>setEdited(prev=>({...prev,...Object.fromEntries(rows.map(l=>[l.id,{...prev[l.id],prix:common[key]}]))}))}>Appliquer à ce groupe</button>
                 </div>
                 {sex !== "?" && billedField(key,"Poids total facturé",rows.length)}
-                <div className="grid grid-cols-[minmax(2.6rem,0.8fr)_1fr_1fr_auto] gap-2 px-1 text-xs font-bold text-gray-600">
-                  <span>Animal</span><span>Poids (kg)</span><span>Prix (€/kg)</span><span></span>
+                <div className={`${animalColumns} text-xs font-bold text-gray-600`}>
+                  <span>Animal</span><span>Poids (kg)</span><span>Prix (€/kg)</span>
+                  <span className="hidden sm:block">Montant facturé HT</span>
                 </div>
                 {rows.map(l => {
                   const billedLine = billedPerAnimal.get(l.id);
                   const billedPrice = billedLine?.price == null ? null : pricePerKg.format(billedLine.price);
                   const billedTotal = billedLine?.totalHT == null ? null : eur.format(billedLine.totalHT);
-                  return <div key={l.id} className="grid grid-cols-[minmax(2.6rem,0.8fr)_1fr_1fr_auto] items-center gap-2 border-t px-1 py-1.5">
+                  return <div key={l.id} className={`${animalColumns} items-start border-t py-1.5`}>
                     <span className="min-w-0"><Link href={`/troupeau/${encodeURIComponent(l.numero)}`} target="_blank" rel="noopener noreferrer" className="block font-bold text-green-900 underline" aria-label={`Ouvrir la fiche de l’animal ${l.numero} dans un nouvel onglet`}>{l.numero}</Link><span className="text-xs font-bold">{sexOf(l.sexe)}</span><span className="block truncate text-xs text-gray-600">{l.mode === "VIF" ? "Vif" : "Carcasse"}</span></span>
                     <div className="min-w-0">
                       <input aria-label={`Pesée individuelle de l’animal ${l.numero}`} className={style} inputMode="decimal"
@@ -277,11 +279,12 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
                       {billedPrice !== null && <p id={`prix-facture-${l.id}`} className="mt-1 text-xs text-gray-700">
                         {edited[l.id].prix ? <><strong>{billedPrice} €/kg</strong> · prix du bordereau</> : "Prix du bordereau"}
                       </p>}
-                      {billedTotal !== null && <p className="mt-1 text-xs text-gray-700">
-                        Montant facturé <strong className="block text-sm text-green-900">{billedTotal} HT</strong>
-                      </p>}
                     </div>
-                    <button type="button" className="min-h-11 rounded-lg bg-red-50 px-3 font-semibold text-red-900 disabled:opacity-40"
+                    {billedTotal !== null && <p className="col-start-3 row-start-2 mt-1 min-w-0 text-xs text-gray-700 sm:col-start-4 sm:row-start-1 sm:mt-0 sm:py-3">
+                      <span className="block sm:sr-only">Montant facturé</span>
+                      <strong className="text-sm text-green-900">{billedTotal} HT</strong>
+                    </p>}
+                    <button type="button" className="col-start-4 row-start-1 min-h-11 rounded-lg bg-red-50 font-semibold text-red-900 disabled:opacity-40 sm:col-start-5"
                       aria-label={`Retirer le n° ${l.numero}`}
                       disabled={selected.lignes.length - removed.length + added.length === 1}
                       onClick={() => added.some(a=>a.id===l.id) ? setAdded(added.filter(a=>a.id!==l.id)) : setRemoved([...removed,l.id])}>×</button>
