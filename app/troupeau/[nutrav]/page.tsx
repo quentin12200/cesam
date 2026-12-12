@@ -367,7 +367,13 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
   }));
   const vaccinesDue = vaccineActions.some(a => a.statut === "A_FAIRE" || a.statut === "EN_RETARD");
   const vaccinesUncertain = vaccineCells.some(c => c.aValider || c.motifSansEcheance === "CALCUL_A_CONFIRMER" || c.motifSansEcheance === "ACQUIS_SANS_PREUVE");
-  const vaccineStatus = vaccinesDue ? "Non à jour" : vaccinesUncertain ? "À vérifier" : vaccineCells.some(c => c.statut !== "VIDE") ? "À jour selon le planning" : "Aucune échéance calculable";
+  const vaccineAssessment = vaccinesDue ? "due" : vaccinesUncertain ? "review" : vaccineCells.some(c => c.statut !== "VIDE") ? "current" : "unknown";
+  const vaccineStatus = {
+    due: "Non à jour",
+    review: "À vérifier",
+    current: "À jour selon le planning",
+    unknown: "Aucune échéance calculable",
+  }[vaccineAssessment];
   const recentTreatments = animal.traitements.filter(t => t.dateDebut <= new Date() && t.statut !== "ANNULE").slice(0,3);
 
   const affichageDelaiAttente = configAffichage.affichageDelaiAttente;
@@ -869,6 +875,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               history={historiqueVaccinalSante}
               active={animal.statut === "ACTIF"}
               uncertain={vaccinesUncertain}
+              assessment={vaccineAssessment}
               careHref={withReturnTo(`/sanitaire/nouvel-evenement?animal=${encodeURIComponent(animal.nutrav)}`, tabHref("sante"))}
               mhe={mheStatus}
               careCount={animal.evenements.length + animal.traitements.filter((t) => !t.evenementId).length}

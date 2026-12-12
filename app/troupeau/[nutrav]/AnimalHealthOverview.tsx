@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDownRight, ArrowLeft, ArrowRight, CalendarClock, HeartPulse, Plus, Syringe } from "lucide-react";
+import { ArrowDownRight, ArrowLeft, ArrowRight, CalendarClock, CircleCheck, HeartPulse, Plus, Syringe } from "lucide-react";
 import type { ActionPrevue } from "@/lib/vaccine-grid";
 import { nomVaccinComparable } from "@/lib/vaccine-history";
 import type { LigneHistoriqueVaccinalSante } from "@/lib/vaccine-health-history";
@@ -10,7 +10,7 @@ import styles from "./AnimalHealthOverview.module.css";
 
 const views = [
   { id: "vaccins-a-faire", label: "À suivre", icon: CalendarClock },
-  { id: "vaccins-faits", label: "Injections", icon: Syringe },
+  { id: "vaccins-faits", label: "Vaccins", icon: Syringe },
   { id: "soins", label: "Soins", icon: HeartPulse },
 ] as const;
 type View = (typeof views)[number]["id"];
@@ -31,11 +31,17 @@ const statuses = {
   PREVU: { label: "Prévu", color: "bg-slate-100 text-slate-700", dateLabel: "Dès le" },
 } satisfies Record<ActionPrevue["statut"], { label: string; color: string; dateLabel: string }>;
 
-const dayFormat = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", timeZone: "Europe/Paris" });
-const monthFormat = new Intl.DateTimeFormat("fr-FR", { month: "short", year: "numeric", timeZone: "Europe/Paris" });
 const fullFormat = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" });
+const shortFormat = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Paris" });
 
-type TimelineItem = { key: string; date: Date; title: string };
+type TimelineItem = { key: string; date: Date; title: string; detail?: string };
+
+const vaccineStatus = {
+  due: { label: "Vaccins à faire", color: "bg-rose-100 text-rose-950" },
+  review: { label: "Vaccins à vérifier", color: "bg-amber-100 text-amber-950" },
+  current: { label: "À jour selon le planning", color: "bg-emerald-100 text-emerald-950" },
+  unknown: { label: "Statut vaccinal indéterminé", color: "bg-slate-100 text-slate-800" },
+};
 
 function Timeline<T extends TimelineItem>({ items, renderDetail, label }: {
   items: T[];
@@ -82,12 +88,13 @@ function Timeline<T extends TimelineItem>({ items, renderDetail, label }: {
           {items.map((item, position) => (
             <li key={item.key} className="w-[8.5rem] shrink-0 snap-start sm:w-40">
               <button type="button" aria-pressed={item.key === current.key} onClick={() => select(position)}
-                className={`relative flex min-h-28 w-full flex-col items-start rounded-2xl border px-3 py-2 text-left transition-colors ${item.key === current.key ? "border-emerald-900 bg-emerald-900 text-white" : "border-emerald-200 bg-white text-emerald-950 hover:bg-emerald-50"}`}>
-                <time dateTime={item.date.toISOString().slice(0, 10)} className="flex flex-wrap items-baseline gap-x-1.5">
-                  <span className="text-2xl font-bold leading-tight">{dayFormat.format(item.date)}</span>
-                  <span className={`text-xs font-medium ${item.key === current.key ? "text-emerald-100" : "text-emerald-800"}`}>{monthFormat.format(item.date)}</span>
+                className={`flex h-full min-h-24 w-full flex-col items-start gap-1 rounded-2xl border px-3 py-2.5 text-left transition-colors ${item.key === current.key ? "border-emerald-900 bg-emerald-900 text-white" : "border-emerald-200 bg-white text-emerald-950 hover:bg-emerald-50"}`}>
+                <span className="w-full break-words text-sm font-bold leading-snug">{item.title}</span>
+                {item.detail && <span className="w-full break-words text-xs font-medium">{item.detail}</span>}
+                <time dateTime={item.date.toISOString().slice(0, 10)}
+                  className={`mt-auto pt-1 text-xs font-medium ${item.key === current.key ? "text-emerald-100" : "text-slate-700"}`}>
+                  {shortFormat.format(item.date)}
                 </time>
-                <span className="mt-1 break-words text-xs font-semibold">{item.title}</span>
               </button>
             </li>
           ))}
@@ -110,11 +117,12 @@ function dateOfAction(action: HealthAction) {
   return action.statut === "EN_RETARD" || action.statut === "A_FAIRE" ? action.dateMax : action.dateMin;
 }
 
-export default function AnimalHealthOverview({ actions, history, active, uncertain, careHref, mhe, careCount, children }: {
+export default function AnimalHealthOverview({ actions, history, active, uncertain, assessment, careHref, mhe, careCount, children }: {
   actions: HealthAction[];
   history: LigneHistoriqueVaccinalSante[];
   active: boolean;
   uncertain: boolean;
+  assessment: keyof typeof vaccineStatus;
   careHref: string;
   mhe: { vendable: boolean; reason: string };
   careCount: number;
@@ -160,12 +168,14 @@ export default function AnimalHealthOverview({ actions, history, active, uncerta
     key: JSON.stringify([action.protocoleId, action.etapeId, action.dateMin]),
     date: dateOfAction(action),
     title: action.medicamentNom,
+    detail: statuses[action.statut].label,
   }));
   const injections = history.filter((acte) => !productFilter || nomVaccinComparable(acte.medicament) === nomVaccinComparable(productFilter))
     .map((acte, index) => ({
       ...acte,
       key: `${acte.sourceType}:${acte.sourceId ?? index}:${acte.date.toISOString()}`,
       title: acte.medicament,
+      detail: acte.etape === "Injection" ? undefined : acte.etape,
     }));
   const counts = { "vaccins-a-faire": due.length + soon.length + later.length, "vaccins-faits": history.length, soins: careCount };
 
@@ -173,9 +183,15 @@ export default function AnimalHealthOverview({ actions, history, active, uncerta
     <div className="scroll-mt-24 overflow-hidden rounded-[1.65rem] border border-emerald-200 bg-[#f7faf6] shadow-sm">
       <header className="bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 p-4 text-white sm:px-6 sm:py-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="flex items-center gap-2 text-xl font-bold tracking-tight">
-            <HeartPulse size={22} className="text-emerald-200" aria-hidden="true" /> Suivi santé
-          </h3>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h3 className="flex items-center gap-2 text-xl font-bold tracking-tight">
+              <HeartPulse size={22} className="text-emerald-200" aria-hidden="true" /> Suivi santé
+            </h3>
+            {active && <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${vaccineStatus[assessment].color}`}>
+              {assessment === "current" && <CircleCheck size={14} aria-hidden="true" />}
+              {vaccineStatus[assessment].label}
+            </span>}
+          </div>
           {active && <Link href={careHref} className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-emerald-100 px-4 text-sm font-bold text-emerald-950 hover:bg-white">
             <Plus size={18} aria-hidden="true" /> Noter un soin
           </Link>}
@@ -214,16 +230,16 @@ export default function AnimalHealthOverview({ actions, history, active, uncerta
                 const status = statuses[action.statut];
                 return (
                   <article className="rounded-2xl border border-emerald-200 bg-white p-4 sm:p-5">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <h5 className="break-words text-xl font-bold text-emerald-950">{action.medicamentNom}</h5>
+                    {action.etapeLabel !== action.medicamentNom && <p className="text-sm text-slate-600">{action.etapeLabel}</p>}
+                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
                       <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${status.color}`}>{status.label}</span>
                       <p className="text-sm text-slate-700">{status.dateLabel} <time dateTime={action.date.toISOString().slice(0, 10)}>{fullFormat.format(action.date)}</time></p>
                     </div>
-                    <h5 className="mt-2 break-words text-xl font-bold text-emerald-950">{action.medicamentNom}</h5>
-                    {action.etapeLabel !== action.medicamentNom && <p className="text-sm text-slate-600">{action.etapeLabel}</p>}
                     <div className="mt-2 flex flex-wrap items-center gap-x-5">
                       <button type="button" onClick={() => { setProductFilter(action.medicamentNom); openView("vaccins-faits"); }}
                         className="inline-flex min-h-11 items-center gap-1.5 text-left text-sm font-bold text-emerald-900 underline underline-offset-2">
-                        <ArrowDownRight size={16} aria-hidden="true" /> Voir ses injections pour ce vaccin
+                        <ArrowDownRight size={16} aria-hidden="true" /> Voir l’historique de ce vaccin
                       </button>
                     </div>
                   </article>
@@ -240,18 +256,18 @@ export default function AnimalHealthOverview({ actions, history, active, uncerta
       </section>
 
       <section id="vaccins-faits" hidden={view !== "vaccins-faits"} aria-labelledby="vaccins-faits-title" className={`min-w-0 scroll-mt-24 p-3 sm:p-5 ${styles.reveal}`}>
-        <h4 id="vaccins-faits-title" className="sr-only">Injections faites</h4>
+        <h4 id="vaccins-faits-title" className="sr-only">Vaccins faits</h4>
         {productFilter && <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 rounded-xl bg-emerald-100 px-3 py-1 text-sm text-emerald-950">
           <span className="break-words font-bold">{productFilter}</span>
           <button type="button" onClick={() => setProductFilter(null)} className="min-h-11 font-semibold underline underline-offset-2">Voir tous les vaccins</button>
         </div>}
         {injections.length === 0 ? <p className="rounded-2xl border border-emerald-100 bg-white p-4 text-sm text-slate-700">
-          {productFilter ? "Aucune injection datée enregistrée pour ce vaccin." : "Aucune injection datée enregistrée."}
+          {productFilter ? "Aucun acte daté pour ce vaccin." : "Aucun vaccin daté enregistré."}
         </p> : (
-          <Timeline key={productFilter ?? "all"} label="Frise des injections" items={injections} renderDetail={(acte) => (
+          <Timeline key={productFilter ?? "all"} label="Frise des vaccins" items={injections} renderDetail={(acte) => (
             <article className="rounded-2xl border border-emerald-200 bg-white p-4 sm:p-5">
+              <h5 className="break-words text-xl font-bold text-emerald-950">{acte.medicament}</h5>
               <time dateTime={acte.date.toISOString().slice(0, 10)} className="text-sm font-medium text-slate-600">{fullFormat.format(acte.date)}</time>
-              <h5 className="mt-1 break-words text-xl font-bold text-emerald-950">{acte.medicament}</h5>
               <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
                 <div><dt className="text-slate-600">Étape</dt><dd className="font-semibold">{acte.etape}</dd></div>
                 {acte.voie && <div><dt className="text-slate-600">Voie</dt><dd className="font-semibold">{acte.voie}</dd></div>}
@@ -273,7 +289,7 @@ export default function AnimalHealthOverview({ actions, history, active, uncerta
           openView("vaccins-faits");
           document.getElementById("vaccins-faits")?.parentElement?.scrollIntoView({ block: "start" });
         }} className="mb-2 inline-flex min-h-11 items-center gap-2 text-sm font-bold text-emerald-900 underline underline-offset-2">
-          <ArrowLeft size={16} aria-hidden="true" /> Revenir aux injections
+          <ArrowLeft size={16} aria-hidden="true" /> Revenir aux vaccins
         </button>}
         {children}
       </section>
