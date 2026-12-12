@@ -76,7 +76,7 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
     setError("");
     const dateChanged = date !== selected.date;
     const name = cleanBuyerName(merchant);
-    const changeName = name !== (selected.mixedMerchants ? "" : selected.merchant ?? "");
+    const changeName = customMerchant || name !== (selected.mixedMerchants ? "" : selected.merchant ?? "");
     if (changeName && !name) { setError("Choisis un marchand ou laisse le nom actuel."); return; }
     const facture = [];
     if (billedChanged) {
@@ -120,12 +120,12 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
     try {
       const response = await fetch("/api/sorties/tickets", {
         method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ticket: selected.key, lignes, ...(billedChanged ? {facture:facture.map(r=>({key:r.key,...r.raw}))} : {}), ...(changeName ? { marchand: name } : {}), ...(dateChanged ? { date } : {}), ...(membersChanged ? { retires: removed, ajoutes } : {}) }),
+        body: JSON.stringify({ ticket: selected.key, lignes, ...(billedChanged ? {facture:facture.map(r=>({key:r.key,...r.raw}))} : {}), ...(changeName ? { marchand: name } : {}), ...(customMerchant ? { enregistrerMarchand: true } : {}), ...(dateChanged ? { date } : {}), ...(membersChanged ? { retires: removed, ajoutes } : {}) }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Impossible d’enregistrer le ticket.");
       setSelected(null);
-      setNotice("Ticket enregistré.");
+      setNotice(customMerchant ? "Ticket enregistré. Le marchand est disponible dans la liste." : "Ticket enregistré.");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Impossible d’enregistrer le ticket.");
@@ -226,6 +226,7 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
             {customMerchant ? "Liste des marchands" : "Saisir un autre marchand"}
           </button>
         </div>
+        {customMerchant && <p className="text-sm text-gray-700">Enregistre le ticket pour ajouter ce nom à la liste des marchands.</p>}
         {selected.mixedMerchants && <p className="text-sm text-amber-900">Ce lot contient plusieurs libellés de marchand. Choisis celui à appliquer au lot, ou laisse vide pour ne rien changer.</p>}
 
         {selected.billedStale && <p className="text-sm text-amber-900">La composition a changé. Vérifie le poids facturé avant de calculer les moyennes.</p>}

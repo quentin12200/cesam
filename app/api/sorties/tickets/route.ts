@@ -2,6 +2,7 @@ import { billedKeys, billedRecordFits, type BilledGroup } from "@/lib/sale-ticke
 import { randomUUID } from "node:crypto";
 import { claimAnimalForExit } from "@/lib/grouped-sale";
 import { delaisInconnus, getAttenteInfoForTraitement } from "@/lib/withdrawal";
+import { cleNomMarchand, formaterNomMarchand } from "@/lib/marchands";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { readSaleTicketBilled, readSaleTicketGroups } from "@/lib/sale-ticket-groups";
@@ -16,12 +17,13 @@ export async function PATCH(request: Request) {
   if (typeof body?.ticket !== "string" || !Array.isArray(body.lignes) || body.lignes.length < 1 || body.lignes.length > 200) return invalid();
 
   if (body.marchand !== undefined && (typeof body.marchand !== "string" || !body.marchand.trim() || body.marchand.length > 120)) return invalid();
+  if (body.enregistrerMarchand !== undefined && (body.enregistrerMarchand !== true || body.marchand === undefined)) return invalid();
   const rawDate: unknown = body.date;
   if (rawDate !== undefined && (typeof rawDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(rawDate))) return invalid();
   const date = typeof rawDate === "string" ? new Date(rawDate) : undefined;
   if (date && (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== rawDate))
     return invalid();
-  const marchand = body.marchand === undefined ? undefined : cleanBuyerName(body.marchand);
+  const nomMarchand = body.marchand === undefined ? undefined : cleanBuyerName(body.marchand);
   const removed: unknown = body.retires ?? [];
   const additions: unknown = body.ajoutes ?? [];
   if (!Array.isArray(removed) || !Array.isArray(additions) || removed.length > 200 || additions.length > 200 ||
@@ -50,7 +52,7 @@ export async function PATCH(request: Request) {
   const changes = new Map<string, Change>();
   for (const line of body.lignes) {
     if (typeof line?.id !== "string" || !line.id || changes.has(line.id) || typeof line.version !== "string" ||
-      (!membershipChange && !billed && date === undefined && marchand === undefined && line.poids === undefined && line.prix === undefined)) return invalid();
+      (!membershipChange && !billed && date === undefined && nomMarchand === undefined && line.poids === undefined && line.prix === undefined)) return invalid();
     const poids = line.poids === undefined ? undefined : parseTicketValue(line.poids, "poids");
     const prix = line.prix === undefined ? undefined : parseTicketValue(line.prix, "prix");
     if (poids === null || prix === null) return invalid();
@@ -65,13 +67,26 @@ export async function PATCH(request: Request) {
       const groups = await readSaleTicketGroups(tx);
       const sales = await tx.sortie.findMany({ where: { id: { in: [...changes.keys()] } } });
       if (sales.length !== changes.size) throw new Error(CONFLICT);
-      if (membershipChange || billed || marchand !== undefined || date !== undefined) {
+      if (membershipChange || billed || nomMarchand !== undefined || date !== undefined) {
         const first = sales[0];
         const from = new Date(saleTicketIdentity(first, groups).date);
         const to = new Date(from.getTime() + 86400000);
         const daySales = await tx.sortie.findMany({ where: { date: { gte: from, lt: to }, type: { in: ["ELEVAGE", "BOUCHERIE"] } } });
         const allLines = daySales.filter(s => saleTicketIdentity(s, groups).key === body.ticket);
         if (allLines.length !== changes.size || !allLines.every(s => changes.has(s.id))) throw new Error(CONFLICT);
+      }
+      let marchand = nomMarchand;
+      if (body.enregistrerMarchand && marchand !== undefined) {
+        const nom = formaterNomMarchand(marchand);
+        const cle = cleNomMarchand(nom);
+        const connus = await tx.marchand.findMany({ select: { nom: true }, orderBy: { nom: "asc" } });
+        const existant = connus.find(item => item.nom === nom) ?? connus.find(item => cleNomMarchand(item.nom) === cle);
+        marchand = existant?.nom ?? (await tx.marchand.upsert({
+          where: { nom },
+          create: { nom },
+          update: {},
+          select: { nom: true },
+        })).nom;
       }
       const currentGroup = groups.get(sales[0].id);
       if (membershipChange && currentGroup && (await readSaleTicketBilled(tx)).get(currentGroup)?.rows.length)
