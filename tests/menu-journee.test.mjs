@@ -55,3 +55,17 @@ test("le résumé du jour reste calme",()=>{
  const blocks=read("app/components/JourneeBlocs.tsx");
  assert.doesNotMatch(blocks,/red-/);
 });
+
+test("le + ouvre cinq actions en éventail sans supprimer les raccourcis d'accueil", () => {
+  const nav = read("components/TopNav.tsx");
+  const actions = nav.slice(nav.indexOf("const NOTER_ACTIONS"), nav.indexOf("const PLUS_GROUPS"));
+  assert.deepEqual([...actions.matchAll(/label: "([^"]+)"/g)].map(([,label]) => label),
+    ["Vêlage", "Saillie / IA", "Chaleur", "Pesée", "Événement"]);
+  assert.match(nav, /<FanQuickActions anchor=\{noterAnchor.current\}/);
+  assert.match(nav, /\/troupeau\/pesee.*animal=/s);
+  assert.match(read("app/page.tsx"), /<AccueilQuickActions\s*\/>/);
+  const component = read("components/FanQuickActions.tsx");
+  assert.match(component, /showModal\(\)/);
+  assert.match(component, /onCancel=/);
+  assert.match(read("components/FanQuickActions.module.css"), /prefers-reduced-motion: reduce/);
+});

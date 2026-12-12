@@ -1,0 +1,90 @@
+"use client";
+
+import Link from "next/link";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ComponentType } from "react";
+import { X } from "lucide-react";
+import type { ActionRapide } from "@/app/components/AccueilQuickActions";
+import styles from "./FanQuickActions.module.css";
+
+type BaseAction = { label: string; icon: ComponentType<{ size?: number }>; colors: string };
+export type FanAction = BaseAction & ({ action: ActionRapide } | { href: string });
+export const fanSpread = [
+  [-0.96, 0.31], [-0.66, 0.79], [0, 1], [0.66, 0.79], [0.96, 0.31],
+] as const;
+
+export default function FanQuickActions({ anchor, actions, onClose, onAction }: {
+  anchor: HTMLElement;
+  actions: readonly FanAction[];
+  onClose: () => void;
+  onAction: (action: ActionRapide) => void;
+}) {
+  const panel = useRef<HTMLDialogElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const [place, setPlace] = useState<{ x: number; y: number; radius: number; sign: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const dialog = panel.current;
+    if (!dialog) return;
+    function measure() {
+      const rect = anchor.getBoundingClientRect();
+      const width = document.documentElement.clientWidth;
+      const radius = Math.max(70, Math.min(163, (width - 72) / 2));
+      const edge = radius + 36;
+      const center = rect.left + rect.width / 2;
+      const x = Math.max(edge, Math.min(width - edge, center));
+      const y = rect.top + rect.height / 2;
+      setPlace({ x, y, radius, sign: y > window.innerHeight / 2 ? -1 : 1 });
+    }
+    measure();
+    dialog.showModal();
+    closeButton.current?.focus({ preventScroll: true });
+    window.addEventListener("resize", measure);
+    return () => {
+      window.removeEventListener("resize", measure);
+      if (dialog.open) dialog.close();
+    };
+  }, [anchor]);
+
+  return (
+    <dialog
+      ref={panel}
+      id="cesam-fan-actions"
+      aria-label="Actions rapides à noter"
+      className={styles.overlay}
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+    >
+      {place && actions.map((item, index) => {
+        const [u, v] = fanSpread[index];
+        const dx = place.radius * u;
+        const dy = place.radius * place.sign * v;
+        const coords = {
+          left: place.x + dx, top: place.y + dy,
+          "--fan-x": `${dx}px`, "--fan-y": `${dy}px`,
+        } as CSSProperties;
+        const content = <>
+          <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full shadow-md ring-1 ring-black/5 ${item.colors}`}>
+            <item.icon size={23} />
+          </span>
+          <span className="whitespace-nowrap rounded-full bg-white px-1.5 py-0.5 text-[11px] font-bold leading-tight text-green-950 shadow-sm">
+            {item.label}
+          </span>
+        </>;
+        const cls = `${styles.bubble} flex min-h-16 w-[68px] touch-manipulation flex-col items-center justify-center gap-1 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white`;
+        return <div key={item.label} style={coords} className={styles.spot}>
+          {"action" in item
+            ? <button type="button" className={cls} onClick={() => { onClose(); onAction(item.action); }}>{content}</button>
+            : <Link href={item.href} className={cls} onClick={onClose}>{content}</Link>}
+        </div>;
+      })}
+      <button
+        ref={closeButton}
+        type="button"
+        aria-label="Fermer les actions rapides"
+        onClick={onClose}
+        style={place ? { left: place.x, top: place.y } : undefined}
+        className={`${styles.spot} flex h-14 w-14 touch-manipulation items-center justify-center rounded-full bg-ocre-500 text-ocre-900 shadow-lg ring-4 ring-white`}
+      ><X size={28} aria-hidden="true" /></button>
+    </dialog>
+  );
+}

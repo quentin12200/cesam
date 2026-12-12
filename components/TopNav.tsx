@@ -14,7 +14,6 @@ import {
   HeartHandshake,
   HeartPulse,
   LayoutGrid,
-  LogOut,
   Network,
   Pill,
   Plus,
@@ -30,7 +29,9 @@ import {
 import BullHeadIcon from "@/components/BullHeadIcon";
 import HoofPrintIcon from "@/components/HoofPrintIcon";
 import { ACTION_VISUALS } from "@/components/action-visuals";
-import { useActionRapide, type ActionRapide } from "@/app/components/AccueilQuickActions";
+import FanQuickActions, { type FanAction } from "@/components/FanQuickActions";
+import { useOriginNavigation } from "@/lib/use-origin-navigation";
+import { useActionRapide } from "@/app/components/AccueilQuickActions";
 
 // Menu principal CESAM.
 // Téléphone : barre en bas de l'écran, à portée de pouce, avec « Noter » au centre.
@@ -55,19 +56,12 @@ const SANTE: Destination = {
 };
 const PLUS_PATHS = ["/finances", "/config", "/soutien"];
 
-type NoterAction =
-  | { kind: "animal"; action: ActionRapide; label: string; hint: string; icon: Icon; className: string }
-  | { kind: "lien"; href: string; label: string; hint: string; icon: Icon; className: string };
-
-const NOTER_ACTIONS: NoterAction[] = [
-  { kind: "lien", href: "/finances?nouvelle=choix", label: "Une sortie", hint: "Vente ou mortalité", icon: LogOut, className: "border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100" },
-  { kind: "animal", action: "chaleur", label: "Une chaleur", hint: "Vache vue en chaleur", icon: ACTION_VISUALS.chaleur.icon, className: ACTION_VISUALS.chaleur.className },
-  { kind: "animal", action: "saillie", label: "Une saillie ou IA", hint: "Taureau ou insémination", icon: ACTION_VISUALS.saillieIA.icon, className: ACTION_VISUALS.saillieIA.className },
-  { kind: "animal", action: "evenement", label: "Un soin ou un souci", hint: "Traitement, boiterie, observation", icon: ACTION_VISUALS.evenementSanitaire.icon, className: ACTION_VISUALS.evenementSanitaire.className },
-  { kind: "lien", href: "/velage?nouveau=1", label: "Un vêlage", hint: "Naissance d'un veau", icon: Baby, className: "border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100" },
-  { kind: "lien", href: "/troupeau/pesee", label: "Une pesée", hint: "Séance de pesée", icon: Scale, className: "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100" },
-  { kind: "lien", href: "/troupeau/identification", label: "Un bouclage", hint: "Veaux à identifier", icon: Tags, className: "border-orange-300 bg-orange-50 text-orange-800 hover:bg-orange-100" },
-  { kind: "lien", href: "/parage", label: "Un parage", hint: "Soin des pieds", icon: HoofPrintIcon, className: "border-green-300 bg-green-50 text-green-800 hover:bg-green-100" },
+const NOTER_ACTIONS: FanAction[] = [
+  { href: "/velage?nouveau=1", label: "Vêlage", icon: Baby, colors: "bg-rose-100 text-rose-900" },
+  { action: "saillie", label: "Saillie / IA", icon: ACTION_VISUALS.saillieIA.icon, colors: "bg-fuchsia-100 text-fuchsia-900" },
+  { action: "chaleur", label: "Chaleur", icon: ACTION_VISUALS.chaleur.icon, colors: "bg-orange-100 text-orange-900" },
+  { href: "/troupeau/pesee", label: "Pesée", icon: Scale, colors: "bg-green-100 text-green-900" },
+  { action: "evenement", label: "Événement", icon: ACTION_VISUALS.evenementSanitaire.icon, colors: "bg-sky-100 text-sky-900" },
 ];
 
 const PLUS_GROUPS: { title: string; links: { href: string; label: string; icon: Icon }[] }[] = [
@@ -132,6 +126,16 @@ export default function TopNav() {
   const pathname = usePathname();
   const [sheet, setSheet] = useState<"noter" | "plus" | null>(null);
   const { ouvrir, picker } = useActionRapide();
+  const { hrefWithOrigin } = useOriginNavigation();
+  const noterAnchor = useRef<HTMLSpanElement>(null);
+  const animalFromFiche = /^\/troupeau\/(\d+)\/?$/.exec(pathname)?.[1];
+  const fanActions = NOTER_ACTIONS.map(item => {
+    if (!("href" in item)) return item;
+    const link = item.href === "/troupeau/pesee" && animalFromFiche
+      ? `${item.href}?animal=${encodeURIComponent(animalFromFiche)}`
+      : item.href;
+    return { ...item, href: hrefWithOrigin(link) };
+  });
   const [mounted, setMounted] = useState(false);
 
   const fermer = useCallback(() => setSheet(null), []);
@@ -167,15 +171,17 @@ export default function TopNav() {
           <button
             type="button"
             aria-haspopup="dialog"
+            aria-label="Ouvrir les actions rapides"
+            aria-controls={sheet === "noter" ? "cesam-fan-actions" : undefined}
             aria-expanded={sheet === "noter"}
             onClick={() => setSheet("noter")}
             className={`${itemClass} text-green-800 md:bg-ocre-500 md:text-ocre-900 md:hover:bg-ocre-400`}
           >
-            <span className="-mt-6 flex h-14 w-14 items-center justify-center rounded-full bg-ocre-500 text-ocre-900 shadow-lg ring-4 ring-white md:mt-0 md:h-auto md:w-auto md:bg-transparent md:text-ocre-900 md:shadow-none md:ring-0">
+            <span ref={noterAnchor} className="-mt-6 flex h-14 w-14 items-center justify-center rounded-full bg-ocre-500 text-ocre-900 shadow-lg ring-4 ring-white md:mt-0 md:h-auto md:w-auto md:bg-transparent md:text-ocre-900 md:shadow-none md:ring-0">
               <Plus size={28} className="md:hidden" />
               <Plus size={20} className="hidden md:block" />
             </span>
-            <span>Noter</span>
+            <span className="invisible md:visible">Noter</span>
           </button>
 
           {(() => {
@@ -205,40 +211,8 @@ export default function TopNav() {
         </div>
       </nav>
 
-      {mounted && sheet === "noter" && createPortal(
-        <Sheet title="Qu'est-ce que tu veux noter ?" onClose={fermer}>
-          <div className="grid grid-cols-2 gap-2 pb-2">
-            {NOTER_ACTIONS.map((item) => {
-              const content = (
-                <>
-                  <item.icon size={22} className="shrink-0" />
-                  <span className="min-w-0 text-left">
-                    <span className="block text-sm font-bold leading-tight">{item.label}</span>
-                    <span className="block text-[11px] font-medium leading-tight opacity-80">{item.hint}</span>
-                  </span>
-                </>
-              );
-              const className = `flex min-h-16 items-center gap-2.5 rounded-2xl border px-3 py-2.5 ${item.className}`;
-              return item.kind === "animal" ? (
-                <button
-                  key={item.label}
-                  type="button"
-                  className={className}
-                  onClick={() => {
-                    setSheet(null);
-                    ouvrir(item.action);
-                  }}
-                >
-                  {content}
-                </button>
-              ) : (
-                <Link key={item.label} href={item.href} className={className} onClick={() => setSheet(null)}>
-                  {content}
-                </Link>
-              );
-            })}
-          </div>
-        </Sheet>,
+      {mounted && sheet === "noter" && noterAnchor.current && createPortal(
+        <FanQuickActions anchor={noterAnchor.current} actions={fanActions} onClose={fermer} onAction={ouvrir} />,
         document.body,
       )}
 
