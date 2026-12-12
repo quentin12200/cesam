@@ -7,6 +7,7 @@ import EconomyYearSelector from "./EconomyYearSelector";
 import SortieForm from "./SortieForm";
 import TicketsVente from "./TicketsVente";
 import { groupSaleTickets } from "@/lib/sale-tickets";
+import { billedSalesById, saleTicketsWithBilled, shownSaleAmount } from "@/lib/sale-ticket-finances";
 import { readSaleTicketBilled, readSaleTicketGroups } from "@/lib/sale-ticket-groups";
 import AnnulerSortieButton from "./AnnulerSortieButton";
 import EditSortieDrawer from "./EditSortieDrawer";
@@ -56,6 +57,10 @@ async function getFinancesData(annee: number) {
 
   ]);
 
+  const tickets = saleTicketsWithBilled(groupSaleTickets(sorties, lots), lots, billed);
+  const billedById = billedSalesById(tickets);
+  const saleAmount = (sale: (typeof sorties)[number]) => shownSaleAmount(sale, billedById.get(sale.id)) ?? 0;
+
   const ventesElevage = sorties.filter((s) => s.type === "ELEVAGE");
   const ventesBoucherie = sorties.filter((s) => s.type === "BOUCHERIE");
   const morts = sorties.filter((s) => s.type === "MORT");
@@ -73,23 +78,26 @@ async function getFinancesData(annee: number) {
 
   const caVeaux = ventesElevage
     .filter((s) => s.animal.velageVeau !== null)
-    .reduce((sum, s) => sum + (s.prixDefinitifHT ?? s.prixPrevuHT ?? 0), 0)
+    .reduce((sum, s) => sum + saleAmount(s), 0)
     + veauxHistoriques.reduce((sum, v) => sum + (v.total ?? 0), 0);
 
   const caVaches = [
     ...ventesElevage.filter((s) => s.animal.velageVeau === null),
     ...ventesBoucherie,
-  ].reduce((sum, s) => sum + (s.prixDefinitifHT ?? s.prixPrevuHT ?? 0), 0)
+  ].reduce((sum, s) => sum + saleAmount(s), 0)
     + vachesHistoriques.reduce((sum, v) => sum + (v.total ?? 0), 0);
 
   const caTotal = caVeaux + caVaches;
 
   const veauxVendus = ventesElevage.filter((s) => s.animal.velageVeau !== null);
   const veauxVendusCount = veauxVendus.length + veauxHistoriques.length;
-  // Moyenne en poids VIF uniquement : jamais de poids carcasse et jamais de zéro
-  // implicite pour les animaux dont le poids de vente est inconnu.
+  // Priorité au poids vif facturé, sans modifier la pesée individuelle.
   const poidsVeauxConnus = [
-    ...veauxVendus.map((s) => s.poidsVifVente ?? s.poidsVif ?? (s.modeVente !== "CARCASSE" ? s.poids : null)),
+    ...veauxVendus.map((s) => {
+      const facture = billedById.get(s.id);
+      return (facture?.mode === "VIF" ? facture.averageKg : null)
+        ?? s.poidsVifVente ?? s.poidsVif ?? (s.modeVente !== "CARCASSE" ? s.poids : null);
+    }),
     ...veauxHistoriques.map((v) => v.poidsVif),
   ].filter((poids): poids is number => typeof poids === "number" && Number.isFinite(poids) && poids > 0);
   const poidsMoyenVeau = poidsVeauxConnus.length > 0
@@ -99,7 +107,10 @@ async function getFinancesData(annee: number) {
 
   const vachesBoucherie = ventesBoucherie;
   const vachesBoucherieCount = vachesBoucherie.length + vachesHistoriques.length;
-  const poidsCarcasseTotal = vachesBoucherie.reduce((sum, s) => sum + (s.poids ?? 0), 0)
+  const poidsCarcasseTotal = vachesBoucherie.reduce((sum, s) => {
+    const facture = billedById.get(s.id);
+    return sum + ((facture?.mode === "CARCASSE" ? facture.averageKg : null) ?? s.poidsCarcasse ?? s.poids ?? 0);
+  }, 0)
     + vachesHistoriques.reduce((sum, v) => sum + (v.poidsCarc ?? v.poidsVif ?? 0), 0);
   const poidsMoyenCarcasse =
     vachesBoucherieCount > 0 ? poidsCarcasseTotal / vachesBoucherieCount : null;
@@ -112,7 +123,7 @@ async function getFinancesData(annee: number) {
     const monthHistoriques = ventesHistoriquesFinancieres.filter((v) => new Date(v.date).getMonth() === i);
     return {
       label,
-      ca: monthSorties.reduce((sum, s) => sum + (s.prixDefinitifHT ?? s.prixPrevuHT ?? 0), 0)
+      ca: monthSorties.reduce((sum, s) => sum + saleAmount(s), 0)
         + monthHistoriques.reduce((sum, v) => sum + (v.total ?? 0), 0),
       count: monthSorties.length + monthHistoriques.length,
     };
@@ -126,7 +137,7 @@ async function getFinancesData(annee: number) {
       const existing = buyerMap.get(s.acheteur) ?? { count: 0, total: 0 };
       buyerMap.set(s.acheteur, {
         count: existing.count + 1,
-        total: existing.total + (s.prixDefinitifHT ?? s.prixPrevuHT ?? 0),
+        total: existing.total + saleAmount(s),
       });
     }
   }
@@ -144,26 +155,22 @@ async function getFinancesData(annee: number) {
     .slice(0, 5)
     .map(([name, stats]) => ({ name, ...stats }));
 
-  const tickets = groupSaleTickets(sorties, lots).map(t => {
-    const detail = billed.get(lots.get(t.lignes[0].id) ?? "");
-    const currentIds = new Set(t.lignes.map(l=>l.id));
-    return { ...t, billed:detail?.rows, billedStale: !!detail?.rows.length && (detail.ids.length!==currentIds.size || detail.ids.some(id=>!currentIds.has(id))) };
-  });
+
 
   // CA by animal category
   const caVeauxVif = ventesElevage
     .filter((s) => s.animal.velageVeau !== null)
-    .reduce((sum, s) => sum + (s.prixDefinitifHT ?? s.prixPrevuHT ?? 0), 0)
+    .reduce((sum, s) => sum + saleAmount(s), 0)
     + veauxHistoriques.reduce((sum, v) => sum + (v.total ?? 0), 0);
   const caGenisses = ventesElevage
     .filter((s) => s.animal.velageVeau === null && s.animal.estGenisse)
-    .reduce((sum, s) => sum + (s.prixDefinitifHT ?? s.prixPrevuHT ?? 0), 0);
+    .reduce((sum, s) => sum + saleAmount(s), 0);
   const caVachesBoucherie = ventesBoucherie
-    .reduce((sum, s) => sum + (s.prixDefinitifHT ?? s.prixPrevuHT ?? 0), 0)
+    .reduce((sum, s) => sum + saleAmount(s), 0)
     + vachesHistoriques.reduce((sum, v) => sum + (v.total ?? 0), 0);
   const caVachesElevage = ventesElevage
     .filter((s) => s.animal.velageVeau === null && !s.animal.estGenisse && s.animal.sexbov === "F")
-    .reduce((sum, s) => sum + (s.prixDefinitifHT ?? s.prixPrevuHT ?? 0), 0);
+    .reduce((sum, s) => sum + saleAmount(s), 0);
 
   // Statistiques mortalité — toutes années confondues pour le taux de troupeau
   const allTimeTotal = await prisma.animal.count();
@@ -187,6 +194,7 @@ async function getFinancesData(annee: number) {
 
   return {
     sorties,
+    billedById,
     ventesHistoriques: ventesHistoriquesUniques,
     caVeaux,
     caVaches,
@@ -333,7 +341,7 @@ export default async function FinancesPage({ searchParams }: PageProps) {
           <div className="text-xs text-gray-500 mt-0.5">animaux</div>
           {data.poidsMoyenVeau && (
             <div className="text-xs text-gray-400 mt-1">
-              Poids vif moy. {formatPoids(data.poidsMoyenVeau)} · {data.veauxAvecPoidsCount} veaux pesés
+              Poids vif moy. {formatPoids(data.poidsMoyenVeau)} · {data.veauxAvecPoidsCount} veaux avec un poids de vente
             </div>
           )}
           {data.prixMoyenVeau && (
@@ -500,7 +508,8 @@ export default async function FinancesPage({ searchParams }: PageProps) {
                     const prixAffiche = sortie.modeVente === "VIF"
                       ? (sortie.prixKgVif ?? sortie.prixKilo)
                       : (sortie.prixKgCarcasse ?? sortie.prixKilo);
-                    const totalAffiche = sortie.prixDefinitifHT ?? sortie.prixPrevuHT;
+                    const facture = data.billedById.get(sortie.id);
+                    const totalAffiche = shownSaleAmount(sortie, facture);
                     return (
                       <div key={`s-${sortie.id}`} className="border border-gray-100 bg-white rounded-lg px-2.5 py-2">
                         <div className="flex items-center justify-between gap-2">
@@ -535,6 +544,10 @@ export default async function FinancesPage({ searchParams }: PageProps) {
                             {prixAffiche != null && `${prixAffiche.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €/kg`}
                           </span>
                           <div className="flex items-center gap-0.5 shrink-0">
+                            {facture && <span className="text-xs text-gray-500 mr-1">
+                              {facture.averageKg.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} kg fact. moy.
+                              {facture.price !== null && ` × ${facture.price.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €/kg`}
+                            </span>}
                             {totalAffiche != null && <span className="font-bold text-sm text-green-700 mr-1">{formatEuro(totalAffiche)}</span>}
                             <EditSortieDrawer sortie={{
                             id: sortie.id,

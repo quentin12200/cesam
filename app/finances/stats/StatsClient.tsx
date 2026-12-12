@@ -4,6 +4,7 @@ import { useState, useCallback, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { TrendingUp, TrendingDown, Minus, Sparkles, X, Loader2, Pencil, BarChart2, List, ChevronDown } from "lucide-react";
 import type { AnneeStats, SortieDetail, VenteHisto } from "./page";
+import { shownSaleAmount } from "@/lib/sale-ticket-finances";
 import SortieEditorModal, { SortieEditorValues } from "../SortieEditorModal";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -15,7 +16,7 @@ function pct(curr: number, prev: number) {
 
 function fmtEuro(v: number | null) {
   if (v == null || v === 0) return "—";
-  return v.toLocaleString("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+  return v.toLocaleString("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 2 });
 }
 
 function fmtKg(v: number | null) {
@@ -196,9 +197,10 @@ function PrixMensuelChart({ sortiesParAnnee, anneeSelectionnee }: {
 
   for (const s of sorties) {
     const mois = new Date(s.date).getMonth();
-    if (s.prixKilo) {
-      if (s.isVeau || s.type === "ELEVAGE") veauxParMois[mois].prix.push(s.prixKilo);
-      else if (s.type === "BOUCHERIE") vachesParMois[mois].prix.push(s.prixKilo);
+    const prix = s.facture?.price ?? s.prixKilo;
+    if (prix !== null) {
+      if (s.isVeau || s.type === "ELEVAGE") veauxParMois[mois].prix.push(prix);
+      else if (s.type === "BOUCHERIE") vachesParMois[mois].prix.push(prix);
     }
   }
 
@@ -507,10 +509,13 @@ function SortieRow({ s, onEdit }: { s: SortieDetail; onEdit: (s: SortieDetail) =
           <span>{fmtDate(s.date)}</span>
           {s.poidsVif && <span>{fmtKg(s.poidsVif)} vif{s.rendementCarcasse ? ` → ${s.rendementCarcasse}%` : ""}</span>}
           {s.poids && <span>{fmtKg(s.poids)}{s.type === "BOUCHERIE" ? " carc." : ""}</span>}
-          {s.prixKilo && <span>{s.prixKilo.toFixed(2)} €/kg</span>}
-          {(s.prixDefinitifHT ?? s.prixPrevuHT) && (
+          {s.facture
+            ? <span>{s.facture.averageKg.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} kg fact. moy.
+                {s.facture.price !== null ? ` × ${fmtPrix(s.facture.price)}` : ""}</span>
+            : s.prixKilo !== null && <span>{s.prixKilo.toFixed(2)} €/kg</span>}
+          {shownSaleAmount(s, s.facture) !== null && (
             <span className="font-semibold text-green-700">
-              {fmtEuro(s.prixDefinitifHT ?? s.prixPrevuHT)}
+              {fmtEuro(shownSaleAmount(s, s.facture))}
             </span>
           )}
           {s.acheteur && <span className="text-gray-400">→ {s.acheteur}</span>}
@@ -568,7 +573,7 @@ function VueDetail({ stats, sortiesParAnnee, ventesHisto, anneesSelectionnees }:
   ])].sort((a, b) => b - a);
 
   const caTotal =
-    sortiesFiltrees.reduce((sum, s) => sum + (s.prixDefinitifHT ?? s.prixPrevuHT ?? 0), 0) +
+    sortiesFiltrees.reduce((sum, s) => sum + (shownSaleAmount(s, s.facture) ?? 0), 0) +
     ventesFiltrees.reduce((sum, v) => sum + (v.total ?? 0), 0);
   const nbTotal = sortiesFiltrees.length + ventesFiltrees.length;
 
@@ -599,7 +604,7 @@ function VueDetail({ stats, sortiesParAnnee, ventesHisto, anneesSelectionnees }:
           const sortiesAnnee = sortiesFiltrees.filter((s) => s.anneeNum === annee);
           const ventesAnnee = ventesFiltrees.filter((v) => v.annee === annee);
           const caAnnee =
-            sortiesAnnee.reduce((sum, s) => sum + (s.prixDefinitifHT ?? s.prixPrevuHT ?? 0), 0) +
+            sortiesAnnee.reduce((sum, s) => sum + (shownSaleAmount(s, s.facture) ?? 0), 0) +
             ventesAnnee.reduce((sum, v) => sum + (v.total ?? 0), 0);
           return (
             <div key={annee} className="bg-white rounded-xl shadow overflow-hidden">
@@ -766,15 +771,17 @@ export default function StatsClient({ stats, sortiesParAnnee, ventesHisto }: {
     filtreAnneesGraph.includes(s.annee)
   ).map((s) => {
     if (filtreSexe === "all") return s;
-    // Pour les veaux : filtrer par sexe (M ou F)
+    const detail = s.veauxParSexe?.[filtreSexe];
+    // Repli au prorata seulement pour les années sans détail par animal.
     const ratio = s.veauxCount > 0
       ? (filtreSexe === "M" ? s.veauxMCount / s.veauxCount : s.veauxFCount / s.veauxCount)
       : 0;
     return {
       ...s,
       veauxCount: filtreSexe === "M" ? s.veauxMCount : s.veauxFCount,
-      veauxKgTotal: Math.round(s.veauxKgTotal * ratio),
-      veauxCA: Math.round(s.veauxCA * ratio),
+      veauxKgTotal: detail?.kg ?? Math.round(s.veauxKgTotal * ratio),
+      veauxCA: detail?.ca ?? Math.round(s.veauxCA * ratio),
+      veauxPrixMoyen: detail ? detail.prix : s.veauxPrixMoyen,
     };
   });
 

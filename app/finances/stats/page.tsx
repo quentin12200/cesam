@@ -1,6 +1,9 @@
 export const dynamic = "force-dynamic";
 
 import { prisma } from "@/lib/prisma";
+import { billedSalesById, saleTicketsWithBilled, shownSaleAmount, type BilledSaleLine } from "@/lib/sale-ticket-finances";
+import { readSaleTicketBilled, readSaleTicketGroups } from "@/lib/sale-ticket-groups";
+import { groupSaleTickets, saleTicketMode } from "@/lib/sale-tickets";
 import StatsClient from "./StatsClient";
 
 import BackButton from "@/app/components/BackButton";
@@ -12,6 +15,7 @@ export interface AnneeStats {
   veauxKgTotal: number;
   veauxPrixMoyen: number | null;
   veauxCA: number;
+  veauxParSexe?: { M: StatsVeaux; F: StatsVeaux };
   vachesCount: number;
   vachesKgCarcasse: number;
   vachesPrixMoyen: number | null;
@@ -20,6 +24,8 @@ export interface AnneeStats {
   tauxProductivite: number | null;
   isHistorique?: boolean;
 }
+
+type StatsVeaux = { kg: number; ca: number; prix: number | null };
 
 export interface SortieDetail {
   id: string;
@@ -32,6 +38,7 @@ export interface SortieDetail {
   prixKilo: number | null;
   prixDefinitifHT: number | null;
   prixPrevuHT: number | null;
+  facture: BilledSaleLine | null;
   notes: string | null;
   causeMortalite: string | null;
   categorieSortie: string | null;
@@ -67,7 +74,7 @@ export interface VenteHisto {
 async function getStatsPluri(): Promise<{ stats: AnneeStats[]; sortiesParAnnee: Record<number, SortieDetail[]>; ventesHisto: VenteHisto[] }> {
   const anneeMin = new Date().getFullYear() - 10;
 
-  const [sorties, velagesParAnneeRaw, historiques, ventesHistoRaw] = await Promise.all([
+  const [sorties, velagesParAnneeRaw, historiques, ventesHistoRaw, lots, billed] = await Promise.all([
     prisma.sortie.findMany({
       where: { date: { gte: new Date(`${anneeMin}-01-01`) } },
       include: {
@@ -86,7 +93,19 @@ async function getStatsPluri(): Promise<{ stats: AnneeStats[]; sortiesParAnnee: 
     }),
     prisma.statsAnnuelle.findMany({ orderBy: { annee: "asc" } }).catch(() => []),
     prisma.venteHistorique.findMany({ orderBy: [{ annee: "asc" }, { date: "asc" }] }),
+    readSaleTicketGroups(),
+    readSaleTicketBilled(),
   ]);
+
+  const billedById = billedSalesById(saleTicketsWithBilled(groupSaleTickets(sorties, lots), lots, billed));
+  const amount = (sale: (typeof sorties)[number]) => shownSaleAmount(sale, billedById.get(sale.id)) ?? 0;
+  const price = (sale: (typeof sorties)[number]) => billedById.get(sale.id)?.price
+    ?? (saleTicketMode(sale) === "CARCASSE" ? sale.prixKgCarcasse : sale.prixKgVif) ?? sale.prixKilo;
+  const vif = (sale: (typeof sorties)[number]) => {
+    const fact = billedById.get(sale.id);
+    return (fact?.mode === "VIF" ? fact.averageKg : null)
+      ?? sale.poidsVifVente ?? sale.poidsVif ?? (saleTicketMode(sale) === "VIF" ? sale.poids : null) ?? 0;
+  };
 
   const velagesCountByAnnee = new Map<number, number>();
   for (const v of velagesParAnneeRaw) {
@@ -123,37 +142,45 @@ async function getStatsPluri(): Promise<{ stats: AnneeStats[]; sortiesParAnnee: 
     const vachesHisto = ventesHistoAnnee.filter((v) => v.typeAnimal.trim().toLowerCase().startsWith("vache"));
 
     const veauxCount = veaux.length + veauxHisto.length;
-    const veauxKgTotal = veaux.reduce((s, v) => s + (v.poids ?? 0), 0)
-      + veauxHisto.reduce((s, v) => s + (v.poidsVif ?? v.poidsCarc ?? 0), 0);
-    const veauxPrix = [
-      ...veaux.filter((v) => v.prixKilo).map((v) => v.prixKilo!),
-      ...veauxHisto.map((v) => v.prixKgVif ?? v.prixKgCarc).filter((v): v is number => v != null),
-    ];
-    const veauxPrixMoyen = veauxPrix.length ? veauxPrix.reduce((a, b) => a + b, 0) / veauxPrix.length : null;
-    const veauxCA = veaux.reduce((s, v) => s + (v.prixDefinitifHT ?? v.prixPrevuHT ?? 0), 0)
-      + veauxHisto.reduce((s, v) => s + (v.total ?? 0), 0);
+    const summarizeVeaux = (live: typeof veaux, history: typeof veauxHisto): StatsVeaux => {
+      const prices = [...live.map(price), ...history.map(v => v.prixKgVif ?? v.prixKgCarc)]
+        .filter((value): value is number => value !== null);
+      return {
+        kg: live.reduce((sum, sale) => sum + vif(sale), 0) + history.reduce((sum, sale) => sum + (sale.poidsVif ?? 0), 0),
+        ca: live.reduce((sum, sale) => sum + amount(sale), 0) + history.reduce((sum, sale) => sum + (sale.total ?? 0), 0),
+        prix: prices.length ? prices.reduce((a, b) => a + b, 0) / prices.length : null,
+      };
+    };
+    const { kg: veauxKgTotal, prix: veauxPrixMoyen, ca: veauxCA } = summarizeVeaux(veaux, veauxHisto);
+    const veauxSexe = (sexe: "M" | "F") => veaux.filter(v => (v.sexeSortie ?? v.animal.sexbov) === sexe);
+    const histoSexe = (sexe: "M" | "F") => veauxHisto.filter(v => v.sexe?.toUpperCase() === sexe);
+    const veauxParSexe = {
+      M: summarizeVeaux(veauxSexe("M"), histoSexe("M")),
+      F: summarizeVeaux(veauxSexe("F"), histoSexe("F")),
+    };
 
     const vachesCount = vaches.length + vachesHisto.length;
-    const vachesKgCarcasse = vaches.reduce((s, v) => s + (v.poids ?? 0), 0)
+    const vachesKgCarcasse = vaches.reduce((sum, sale) => {
+      const fact = billedById.get(sale.id);
+      return sum + ((fact?.mode === "CARCASSE" ? fact.averageKg : null) ?? sale.poidsCarcasse ?? sale.poids ?? 0);
+    }, 0)
       + vachesHisto.reduce((s, v) => s + (v.poidsCarc ?? v.poidsVif ?? 0), 0);
     const vachesPrix = [
-      ...vaches.filter((v) => v.prixKilo).map((v) => v.prixKilo!),
+      ...vaches.map(price).filter((v): v is number => v !== null),
       ...vachesHisto.map((v) => v.prixKgCarc ?? v.prixKgVif).filter((v): v is number => v != null),
     ];
     const vachesPrixMoyen = vachesPrix.length ? vachesPrix.reduce((a, b) => a + b, 0) / vachesPrix.length : null;
     const vachesCA = [...vaches, ...elevageVaches].reduce(
-      (s, v) => s + (v.prixDefinitifHT ?? v.prixPrevuHT ?? 0), 0
+      (s, v) => s + amount(v), 0
     ) + vachesHisto.reduce((s, v) => s + (v.total ?? 0), 0);
 
     const caTotal = veauxCA + vachesCA;
     const velagesAnnee = velagesCountByAnnee.get(annee) ?? 0;
     const tauxProductivite = velagesAnnee > 0 ? Math.round((veauxCount / velagesAnnee) * 100) : null;
 
-    const veauxMCount = veaux.filter((v) => v.animal.sexbov === "M").length
-      + veauxHisto.filter((v) => v.sexe?.toUpperCase() === "M").length;
-    const veauxFCount = veaux.filter((v) => v.animal.sexbov === "F").length
-      + veauxHisto.filter((v) => v.sexe?.toUpperCase() === "F").length;
-    return { annee, veauxCount, veauxMCount, veauxFCount, veauxKgTotal, veauxPrixMoyen, veauxCA, vachesCount, vachesKgCarcasse, vachesPrixMoyen, vachesCA, caTotal, tauxProductivite, isHistorique: ventesHistoAnnee.length > 0 };
+    const veauxMCount = veauxSexe("M").length + histoSexe("M").length;
+    const veauxFCount = veauxSexe("F").length + histoSexe("F").length;
+    return { annee, veauxCount, veauxMCount, veauxFCount, veauxKgTotal, veauxPrixMoyen, veauxCA, veauxParSexe, vachesCount, vachesKgCarcasse, vachesPrixMoyen, vachesCA, caTotal, tauxProductivite, isHistorique: ventesHistoAnnee.length > 0 };
   });
 
   // Fusionner avec historiques (les années historiques qui n'ont pas de sorties réelles)
@@ -192,6 +219,7 @@ async function getStatsPluri(): Promise<{ stats: AnneeStats[]; sortiesParAnnee: 
       prixKilo: s.prixKilo,
       prixDefinitifHT: s.prixDefinitifHT,
       prixPrevuHT: s.prixPrevuHT,
+      facture: billedById.get(s.id) ?? null,
       notes: s.notes,
       causeMortalite: s.causeMortalite,
       categorieSortie: s.categorieSortie,
