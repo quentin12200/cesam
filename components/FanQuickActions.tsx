@@ -12,10 +12,6 @@ const fanSpread = [
   [-0.96, 0.31], [-0.66, 0.79], [0, 1], [0.66, 0.79], [0.96, 0.31],
 ] as const;
 
-const cornerSpread = [
-  [-1, 0.12], [-0.87, 0.56], [-0.62, 0.91], [-0.29, 1.29], [0, 1.69],
-] as const;
-
 export default function FanQuickActions({ anchor, corner = false, actions, onClose, onAction }: {
   anchor: HTMLElement;
   corner?: boolean;
@@ -51,6 +47,12 @@ export default function FanQuickActions({ anchor, corner = false, actions, onClo
     };
   }, [anchor, corner, onClose]);
 
+  function control(item: FanAction, className: string, content: React.ReactNode) {
+    return "action" in item
+      ? <button type="button" className={className} onClick={() => { onClose(); onAction(item.action); }}>{content}</button>
+      : <Link href={item.href} className={className} onClick={onClose}>{content}</Link>;
+  }
+
   return (
     <dialog
       ref={panel}
@@ -60,8 +62,21 @@ export default function FanQuickActions({ anchor, corner = false, actions, onClo
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
     >
-      {place && actions.map((item, index) => {
-        const [u, v] = (corner ? cornerSpread : fanSpread)[index];
+      {place && corner && (
+        <ul aria-label="Raccourcis" className={`${styles.column} absolute flex w-48 flex-col gap-2 overflow-auto px-1 py-1`}
+          style={{ right: `calc(100% - ${place.x + 32}px)`, bottom: `calc(100% - ${place.y - 40}px)`, maxHeight: Math.max(72, place.y - 52) }}>
+          {actions.map(item => (
+            <li key={item.label}>
+              {control(item, "flex min-h-12 w-full items-center justify-between gap-2 rounded-full bg-white py-1 pl-4 pr-1 text-left text-sm font-bold text-green-950 shadow-sm hover:bg-green-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-800", <>
+                <span>{item.label}</span>
+                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${item.colors}`}><item.icon size={20} /></span>
+              </>)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {place && !corner && actions.map((item, index) => {
+        const [u, v] = fanSpread[index];
         const dx = place.radius * u;
         const dy = place.radius * place.sign * v;
         const coords = {
@@ -78,9 +93,7 @@ export default function FanQuickActions({ anchor, corner = false, actions, onClo
         </>;
         const cls = `${styles.bubble} flex min-h-16 w-[68px] touch-manipulation flex-col items-center justify-center gap-1 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white`;
         return <div key={item.label} style={coords} className={styles.spot}>
-          {"action" in item
-            ? <button type="button" className={cls} onClick={() => { onClose(); onAction(item.action); }}>{content}</button>
-            : <Link href={item.href} className={cls} onClick={onClose}>{content}</Link>}
+          {control(item, cls, content)}
         </div>;
       })}
       <button

@@ -43,3 +43,16 @@
 @media print {
   .overlay { display: none; }
 }
+
+.column {
+  animation: rise 160ms ease-out both;
+}
+
+@keyframes rise {
+  from { transform: translateY(10px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .column { animation: none; }
+}

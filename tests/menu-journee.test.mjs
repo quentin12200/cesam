@@ -81,3 +81,10 @@ test("ordinateur : navigation centrée et + flottant ; sortie dans Troupeau, par
   assert.doesNotMatch(troupeau, /label: "Parage"/);
   assert.match(sante, /\/parage.*Parage/);
 });
+
+test("ordinateur : une colonne dans l'ordre des actions ; mobile : l'éventail reste", () => {
+  const component = read("components/FanQuickActions.tsx");
+  assert.match(component, /place && corner && \([\s\S]*<ul[\s\S]*flex-col[\s\S]*actions.map/);
+  assert.match(component, /place && !corner && actions.map[\s\S]*fanSpread\[index\]/);
+  assert.doesNotMatch(component, /cornerSpread/);
+});
