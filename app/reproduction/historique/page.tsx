@@ -10,7 +10,7 @@ export const metadata = { title: "Historique des saillies et IA | Césame" };
 const PATH = "/reproduction/historique";
 const PAGE_SIZE = 30;
 const dateFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeZone: "Europe/Paris" });
-type Params = { q?: string | string[]; type?: string | string[]; page?: string | string[] };
+type Params = { q?: string | string[]; type?: string | string[]; tri?: string | string[]; page?: string | string[] };
 
 function one(value: string | string[] | undefined) {
   return typeof value === "string" ? value : "";
@@ -21,6 +21,7 @@ export default async function HistoriqueSaillies({ searchParams }: { searchParam
   const query = one(params.q).trim().slice(0, 80);
   const typeValue = one(params.type);
   const type = typeValue === "IA" || typeValue === "NATURELLE" ? typeValue : "";
+  const sortByDate = one(params.tri) === "date";
   const requestedPage = Number(one(params.page));
   const terms = [...new Set([query, query.toLocaleUpperCase("fr"), query.toLocaleLowerCase("fr")])];
   const where: Prisma.SaillieWhereInput = {
@@ -39,7 +40,7 @@ export default async function HistoriqueSaillies({ searchParams }: { searchParam
   const page = Number.isSafeInteger(requestedPage) ? Math.min(lastPage, Math.max(1, requestedPage)) : 1;
   const records = await prisma.saillie.findMany({
     where,
-    orderBy: [{ date: "desc" }, { id: "desc" }],
+    orderBy: [sortByDate ? { date: "desc" } : { createdAt: "desc" }, { id: "desc" }],
     skip: (page - 1) * PAGE_SIZE,
     take: PAGE_SIZE,
     select: {
@@ -59,6 +60,7 @@ export default async function HistoriqueSaillies({ searchParams }: { searchParam
     const next = new URLSearchParams();
     if (query) next.set("q", query);
     if (type) next.set("type", type);
+    if (sortByDate) next.set("tri", "date");
     if (n > 1) next.set("page", String(n));
     return next.size ? `${PATH}?${next.toString()}` : PATH;
   }
@@ -70,8 +72,8 @@ export default async function HistoriqueSaillies({ searchParams }: { searchParam
       </Link>
       <h1 className="text-xl font-bold text-gray-900">Historique des saillies et IA</h1>
       <form method="get" action={PATH} className="space-y-3 rounded-xl border border-gray-200 bg-white p-3">
-        <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-          <label className="block min-w-0 text-sm font-medium text-gray-800">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+          <label className="col-span-2 block min-w-0 text-sm font-medium text-gray-800 sm:col-span-1">
             Vache ou taureau
             <input name="q" type="search" defaultValue={query} maxLength={80}
               placeholder="Nom ou numéro" className="mt-1 min-h-11 w-full rounded-lg border border-gray-300 px-3 text-base" />
@@ -84,13 +86,20 @@ export default async function HistoriqueSaillies({ searchParams }: { searchParam
               <option value="NATURELLE">Saillie naturelle</option>
             </select>
           </label>
+          <label className="block text-sm font-medium text-gray-800">
+            Trier par
+            <select name="tri" defaultValue={sortByDate ? "date" : ""} className="mt-1 min-h-11 w-full rounded-lg border border-gray-300 bg-white px-2 text-base">
+              <option value="">Dernières saisies</option>
+              <option value="date">Date de l’acte</option>
+            </select>
+          </label>
         </div>
         <div className="flex items-center gap-4">
           <button type="submit" className="min-h-11 rounded-lg bg-green-700 px-4 font-semibold text-white hover:bg-green-800">Filtrer</button>
-          {(query || type) && <Link href={PATH} className="inline-flex min-h-11 items-center text-sm text-green-800 underline">Effacer les filtres</Link>}
+          {(query || type || sortByDate) && <Link href={PATH} className="inline-flex min-h-11 items-center text-sm text-green-800 underline">Effacer les filtres</Link>}
         </div>
       </form>
-      <p className="text-sm text-gray-600">{total} enregistrement{total !== 1 ? "s" : ""} · du plus récent au plus ancien</p>
+      <p className="text-sm text-gray-600">{total} enregistrement{total !== 1 ? "s" : ""} · {sortByDate ? "dates d’acte les plus récentes d’abord" : "dernières saisies d’abord"}</p>
       {records.length === 0 ? (
         <p className="rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-600">Aucune saillie ni insémination pour cette recherche.</p>
       ) : (
