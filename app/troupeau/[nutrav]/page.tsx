@@ -56,6 +56,7 @@ import ReproductiveCyclePreview, {
 import GroupeButton from "./GroupeButton";
 import EvenementsSection from "./EvenementsSection";
 import DeleteHistoriqueButton from "./DeleteHistoriqueButton";
+import BreedingRecordActions from "@/app/components/BreedingRecordActions";
 import ReproductionStatusEditor from "@/components/ReproductionStatusEditor";
 import type { EtatGestation } from "@/lib/utils";
 import { syncAutomaticEchoRequests } from "@/lib/echo-requests";
@@ -190,7 +191,10 @@ async function getAnimal(nutrav: string, onglet: string) {
       },
       saillies: {
         orderBy: { date: "desc" },
-        include: { gestation: true, taureau: true },
+        include: {
+          gestation: { include: { velage: { select: { id: true } } } },
+          taureau: true,
+        },
       },
       chaleurs: { orderBy: { date: "desc" } },
       demandesEchographie: {
@@ -1070,10 +1074,15 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                           )}
                         </div>
                       )}
-                      <DeleteHistoriqueButton
-                        endpoint={`/api/saillies/${saillie.id}`}
-                        label="🗑 Supprimer cette saillie"
-                        confirmLabel="Supprimer saillie + gestation ?"
+                      <BreedingRecordActions
+                        id={saillie.id}
+                        type={saillie.type}
+                        date={saillie.date.toISOString().slice(0, 10)}
+                        version={saillie.updatedAt.toISOString()}
+                        bullId={saillie.taureauId}
+                        bullName={saillie.taureau?.nopere ?? saillie.taureau?.nupere ?? null}
+                        linkedCalving={Boolean(saillie.gestation?.velage)}
+                        dateLocked={Boolean(saillie.gestation?.dateEcho || saillie.gestation?.dateVelagePrevue || saillie.estimation)}
                       />
                     </div>
                   ))}
