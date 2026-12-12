@@ -7,7 +7,6 @@ import { useRouter } from "next/navigation";
 import { cleanBuyerName, parseTicketValue, type SaleTicket, type TicketMode } from "@/lib/sale-tickets";
 
 const style = "min-h-11 w-full rounded-lg border border-gray-300 bg-white px-2 text-base";
-const customMerchantOption = "__autre_marchand__";
 const primary = "min-h-11 rounded-lg bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50";
 const dateFr = (date: string) => date.split("-").reverse().join("/");
 const value = (n: number | null) => n === null ? "" : String(n).replace(".", ",");
@@ -203,22 +202,30 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
       </div>
       <fieldset disabled={pending} className="space-y-2">
         <label className="block text-sm font-semibold">Date de vente<input className={style} type="date" required value={date} onChange={e => setDate(e.target.value)} /></label>
-        <label className="block text-sm font-semibold">Marchand du lot
-          <select className={style} value={customMerchant ? customMerchantOption : merchant} onChange={e => {
-            const name = e.target.value;
-            setCustomMerchant(name === customMerchantOption);
-            if (name !== customMerchantOption) setMerchant(name);
-          }}>
-            <option value="" disabled={!!selected.merchant && !selected.mixedMerchants}>Choisir un marchand</option>
-            {selected.merchant && !selected.mixedMerchants && !marchands.includes(selected.merchant) &&
-              <option value={selected.merchant}>{selected.merchant}</option>}
-            {marchands.map(name => <option key={name} value={name}>{name}</option>)}
-            <option value={customMerchantOption}>Autre marchand…</option>
-          </select>
-        </label>
-        {customMerchant && <label className="block text-sm font-semibold">Nom du marchand
-          <input className={style} value={merchant} maxLength={120} onChange={e => setMerchant(e.target.value)} />
-        </label>}
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="min-w-40 flex-1 text-sm font-semibold">Marchand du lot
+            {customMerchant ? (
+              <input autoFocus className={style} value={merchant} maxLength={120} placeholder="Saisir le nom"
+                onFocus={e => e.currentTarget.select()} onChange={e => setMerchant(e.target.value)} />
+            ) : (
+              <select className={style} value={merchant} onChange={e => setMerchant(e.target.value)}>
+                <option value="" disabled={!!selected.merchant && !selected.mixedMerchants}>Choisir un marchand</option>
+                {selected.merchant && !selected.mixedMerchants && !marchands.includes(selected.merchant) &&
+                  <option value={selected.merchant}>{selected.merchant}</option>}
+                {marchands.map(name => <option key={name} value={name}>{name}</option>)}
+              </select>
+            )}
+          </label>
+          <button type="button" className="min-h-11 rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold text-green-900"
+            onClick={() => {
+              if (customMerchant && !marchands.includes(merchant)) {
+                setMerchant(selected.mixedMerchants ? "" : selected.merchant ?? "");
+              }
+              setCustomMerchant(!customMerchant);
+            }}>
+            {customMerchant ? "Liste des marchands" : "Saisir un autre marchand"}
+          </button>
+        </div>
         {selected.mixedMerchants && <p className="text-sm text-amber-900">Ce lot contient plusieurs libellés de marchand. Choisis celui à appliquer au lot, ou laisse vide pour ne rien changer.</p>}
 
         {selected.billedStale && <p className="text-sm text-amber-900">La composition a changé. Vérifie le poids facturé avant de calculer les moyennes.</p>}
