@@ -56,3 +56,12 @@
 @media (prefers-reduced-motion: reduce) {
   .column { animation: none; }
 }
+
+/* Sur téléphone, les bulles restent nettes au-dessus d'un fond plus discret. */
+@media (max-width: 47.999rem) {
+  .overlay::backdrop {
+    background: rgb(19 36 29 / 0.70);
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+  }
+}
