@@ -83,6 +83,9 @@ test("ordinateur : navigation centrée et + flottant ; sortie dans Troupeau, par
 });
 
 test("ordinateur : une colonne dans l'ordre des actions ; mobile : l'éventail reste", () => {
+  const nav = read("components/TopNav.tsx");
+  assert.match(nav, /const NOTER_ORDRE_MOBILE = \["chaleur", "saillie", "velage", "evenement", "pesee"\]/);
+  assert.match(nav, /desktopFan\s*\? Object.values\(NOTER_ACTIONS\)\s*:\s*NOTER_ORDRE_MOBILE.map/);
   const component = read("components/FanQuickActions.tsx");
   assert.match(component, /place && corner && \([\s\S]*<ul[\s\S]*flex-col[\s\S]*actions.map/);
   assert.match(component, /place && !corner && actions.map[\s\S]*fanSpread\[index\]/);

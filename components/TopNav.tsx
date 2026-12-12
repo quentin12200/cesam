@@ -57,13 +57,15 @@ const SANTE: Destination = {
 };
 const PLUS_PATHS = ["/finances", "/config", "/soutien"];
 
-const NOTER_ACTIONS: FanAction[] = [
-  { href: "/velage?nouveau=1", label: "Vêlage", icon: Baby, colors: "bg-rose-100 text-rose-900" },
-  { action: "saillie", label: "Saillie / IA", icon: ACTION_VISUALS.saillieIA.icon, colors: "bg-fuchsia-100 text-fuchsia-900" },
-  { action: "chaleur", label: "Chaleur", icon: ACTION_VISUALS.chaleur.icon, colors: "bg-orange-100 text-orange-900" },
-  { href: "/troupeau/pesee", label: "Pesée", icon: Scale, colors: "bg-green-100 text-green-900" },
-  { action: "evenement", label: "Événement", icon: ACTION_VISUALS.evenementSanitaire.icon, colors: "bg-sky-100 text-sky-900" },
-];
+const NOTER_ACTIONS = {
+  velage: { href: "/velage?nouveau=1", label: "Vêlage", icon: Baby, colors: "bg-rose-100 text-rose-900" },
+  saillie: { action: "saillie", label: "Saillie / IA", icon: ACTION_VISUALS.saillieIA.icon, colors: "bg-fuchsia-100 text-fuchsia-900" },
+  chaleur: { action: "chaleur", label: "Chaleur", icon: ACTION_VISUALS.chaleur.icon, colors: "bg-orange-100 text-orange-900" },
+  pesee: { href: "/troupeau/pesee", label: "Pesée", icon: Scale, colors: "bg-green-100 text-green-900" },
+  evenement: { action: "evenement", label: "Événement", icon: ACTION_VISUALS.evenementSanitaire.icon, colors: "bg-sky-100 text-sky-900" },
+} satisfies Record<string, FanAction>;
+
+const NOTER_ORDRE_MOBILE = ["chaleur", "saillie", "velage", "evenement", "pesee"] as const;
 
 const PLUS_GROUPS: { title: string; links: { href: string; label: string; icon: Icon }[] }[] = [
   {
@@ -138,7 +140,10 @@ export default function TopNav() {
     setSheet("noter");
   }
   const animalFromFiche = /^\/troupeau\/(\d+)\/?$/.exec(pathname)?.[1];
-  const fanActions = NOTER_ACTIONS.map(item => {
+  const orderedActions = desktopFan
+    ? Object.values(NOTER_ACTIONS)
+    : NOTER_ORDRE_MOBILE.map(key => NOTER_ACTIONS[key]);
+  const fanActions = orderedActions.map(item => {
     if (!("href" in item)) return item;
     const link = item.href === "/troupeau/pesee" && animalFromFiche
       ? `${item.href}?animal=${encodeURIComponent(animalFromFiche)}`
