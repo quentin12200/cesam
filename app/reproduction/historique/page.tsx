@@ -64,7 +64,7 @@ export default async function HistoriqueSaillies({ searchParams }: { searchParam
   }
 
   return (
-    <main className="mx-auto max-w-3xl space-y-4 p-4">
+    <section className="mx-auto max-w-3xl space-y-4 p-4">
       <Link href="/reproduction" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-green-800 hover:underline">
         <span aria-hidden="true">←</span> Reproduction
       </Link>
@@ -105,8 +105,8 @@ export default async function HistoriqueSaillies({ searchParams }: { searchParam
             const typeLabel = record.type === "IA" ? "Insémination (IA)" :
               record.type === "NATURELLE" ? "Saillie naturelle" : record.type;
             return (
-              <li key={record.id} className="flex min-w-0 items-start justify-between gap-3 px-3 py-3">
-                <div className="min-w-0 space-y-1">
+              <li key={record.id} className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 px-3 py-3">
+                <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <time dateTime={record.date.toISOString().slice(0, 10)} className="text-sm font-semibold text-gray-800">{dateFormat.format(record.date)}</time>
                     <span className={`rounded px-2 py-0.5 text-xs font-medium ${record.type === "IA" ? "bg-blue-100 text-blue-900" : "bg-green-100 text-green-900"}`}>{typeLabel}</span>
@@ -118,9 +118,8 @@ export default async function HistoriqueSaillies({ searchParams }: { searchParam
                     Taureau : {bullName || "non renseigné"}{bullDetails ? ` · ${bullDetails}` : ""}
                   </p>
                 </div>
-                <div className="shrink-0">
+                <div className="ml-auto min-w-0 max-w-full has-[form]:w-full">
                   <BreedingRecordActions
-                    key={record.updatedAt.toISOString()}
                     id={record.id}
                     type={record.type}
                     date={record.date.toISOString().slice(0, 10)}
@@ -141,6 +140,6 @@ export default async function HistoriqueSaillies({ searchParams }: { searchParam
         <span className="text-gray-600">Page {page} / {lastPage}</span>
         {page < lastPage ? <Link className="inline-flex min-h-11 items-center font-semibold text-green-800 underline" href={pageLink(page + 1)}>Suivante</Link> : <span aria-hidden="true" />}
       </nav>}
-    </main>
+    </section>
   );
 }
