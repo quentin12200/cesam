@@ -44,7 +44,8 @@ export default function BreedingRecordActions(props: Props) {
     const controller = new AbortController();
     fetch("/api/taureaux", { signal: controller.signal }).then(async response => {
       if (!response.ok) throw new Error();
-      const list = await response.json();
+      const payload: unknown = await response.json();
+      const list = payload && typeof payload === "object" && "taureaux" in payload ? payload.taureaux : null;
       if (!Array.isArray(list)) throw new Error();
       setBulls(list);
       setLoaded(true);
