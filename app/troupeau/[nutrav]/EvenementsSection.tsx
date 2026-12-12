@@ -70,27 +70,39 @@ function formatValeur(r: ReponseRow): string {
   }
 }
 
-function SoinCard({ id, title, date, dateLabel, detail, status, statusClass, warning, children }: {
+function SoinCard({ id, title, date, dateLabel, dateEnAvant = false, detail, status, statusClass, warning, children }: {
   id: string;
   title: string;
   date: Date;
   dateLabel?: string;
+  dateEnAvant?: boolean;
   detail?: string;
   status?: string;
   statusClass?: string;
   warning?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const dateAffichee = (
+    <time dateTime={date.toISOString().slice(0, 10)} className={dateEnAvant
+      ? "block whitespace-nowrap text-lg font-bold leading-tight tabular-nums text-emerald-950 sm:text-xl"
+      : "block text-xs font-medium text-slate-600"}>
+      {dateLabel && `${dateLabel} · `}{formatDate(date)}
+    </time>
+  );
+
   return (
     <details id={id} className="scroll-mt-24 rounded-2xl border border-emerald-200 bg-white [&[open]>summary>svg]:rotate-180">
       <summary className="flex min-h-16 cursor-pointer list-none items-start gap-2 rounded-2xl px-3 py-3 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-700 [&::-webkit-details-marker]:hidden sm:px-4">
         <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className="break-words font-bold text-emerald-950">{title}</span>
-            {status && <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${statusClass}`}>{status}</span>}
+          <div className={dateEnAvant ? "grid gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-baseline sm:gap-x-5" : undefined}>
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+              <span className="min-w-0 break-words font-bold text-emerald-950">{title}</span>
+              {status && <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${statusClass}`}>{status}</span>}
+            </div>
+            {dateEnAvant && dateAffichee}
           </div>
           {detail && <p className="break-words text-sm text-slate-700">{detail}</p>}
-          <time dateTime={date.toISOString().slice(0, 10)} className="block text-xs font-medium text-slate-600">{dateLabel && `${dateLabel} · `}{formatDate(date)}</time>
+          {!dateEnAvant && dateAffichee}
           {warning}
         </div>
         <ChevronDown size={18} aria-hidden="true" className="mt-1 shrink-0 text-emerald-800 transition-transform motion-reduce:transition-none" />
@@ -143,7 +155,7 @@ function TraitementCard({ t, affichageDelaiAttente, onTerminer, evenement }: {
   const status = t.statut === "ANNULE" ? "Annulé" : enCours ? "En cours" : t.statut === "TERMINE" ? "Terminé" : undefined;
   const statusClass = enCours ? "bg-blue-100 text-blue-900" : "bg-slate-100 text-slate-700";
   return (
-    <SoinCard id={`traitement-${t.id}`} title={t.medicamentNom} date={dateDebut}
+    <SoinCard id={`traitement-${t.id}`} title={t.medicamentNom} date={dateDebut} dateEnAvant
       detail={[t.motif, evenement].filter(Boolean).join(" · ")} status={status} statusClass={statusClass}
       warning={<AvertissementSoin warnings={warnings} />}>
       <div className="flex items-start justify-between gap-2 text-sm">
