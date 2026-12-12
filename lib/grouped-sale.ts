@@ -13,11 +13,21 @@ export function groupedSaleTotal(
   animalIds: readonly string[],
   weights: Readonly<Record<string, string>>,
   pricePerKg: string,
+  animalPrices: Readonly<Record<string, string>> = {},
 ): number | null {
-  const price = Number(pricePerKg);
-  if (!Number.isFinite(price) || price <= 0) return null;
-  const totalWeight = animalIds.reduce((total, id) => total + (Number(weights[id]) || 0), 0);
-  return totalWeight > 0 ? Math.round(totalWeight * price * 100) / 100 : null;
+  let totalCents = 0;
+  let priced = false;
+  for (const id of new Set(animalIds)) {
+    const priceValue = animalPrices[id]?.trim() || pricePerKg.trim();
+    const price = Number(priceValue.replace(",", "."));
+    const weight = Number(weights[id]?.replace(",", "."));
+    if (!priceValue || !Number.isFinite(price) || price <= 0 || !Number.isFinite(weight) || weight <= 0) continue;
+    const cents = Math.round(weight * price * 100);
+    if (!Number.isSafeInteger(cents)) continue;
+    priced = true;
+    totalCents += cents;
+  }
+  return priced && Number.isSafeInteger(totalCents) ? totalCents / 100 : null;
 }
 
 // Injection de transaction pour tests sans base : le verrou doit être acquis avant la création.
