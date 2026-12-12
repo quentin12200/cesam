@@ -770,6 +770,11 @@ function ReproductionContent() {
         </div>
       </div>
 
+      <Link href="/reproduction/registre"
+        className="inline-flex min-h-11 items-center rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-900 hover:bg-emerald-100">
+        Registre des saillies et inséminations
+      </Link>
+
       {/* Actions de travail */}
       <EchoRecap bulls={taureaux} />
       <div className="flex flex-wrap gap-2">

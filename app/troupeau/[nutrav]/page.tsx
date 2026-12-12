@@ -23,6 +23,7 @@ import {
 } from "@/lib/utils";
 import Link from "next/link";
 import BackButton from "./BackButton";
+import AnimalJournal, { type JournalEntry } from "./AnimalJournal";
 import { animalTabHref } from "@/lib/origin-navigation";
 import { notFound } from "next/navigation";
 import {
@@ -162,7 +163,7 @@ async function getAnimal(nutrav: string, onglet: string) {
       evenements: { orderBy: { date: "desc" }, include: { symptomes: true, reponses: { include: { question: true } } } },
       traitements: {
         orderBy: { dateDebut: "desc" },
-        ...(onglet === "sante" ? {} : { take: 10 }),
+        ...(onglet === "sante" || onglet === "identite" ? {} : { take: 10 }),
         include: { medicament: { select: { delaiAttenteViandeJ: true, delaiAttenteLaitJ: true } } },
       },
       pesees: { orderBy: { date: "asc" } },
@@ -420,7 +421,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
       )
     : null;
   const tabs = [
-    { id: "identite", label: "Identité" },
+    { id: "identite", label: "Résumé" },
     { id: "sante", label: "Santé" },
     ...(isFemelle ? [{ id: "reproduction", label: "Repro" }] : []),
   ];
@@ -428,6 +429,101 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
   function tabHref(id: string) {
     return animalTabHref(animal!.nutrav, id, testReproEnabled, returnTo ?? null);
   }
+
+  const registryHref = `/reproduction/registre?animal=${encodeURIComponent(animal.nutrav)}`;
+  const standaloneEchoes = onglet === "identite" && isFemelle
+    ? await prisma.demandeEchographie.findMany({
+      where: { animalId: animal.id, saillieId: null, etat: "REALISEE", clotureeAt: { not: null } },
+      select: { id: true, clotureeAt: true, observation: true },
+    })
+    : [];
+  const echoDays = new Set(animal.saillies.map((saillie) => saillie.gestation?.dateEcho?.toISOString().slice(0, 10)));
+  const journalEntries: JournalEntry[] = onglet === "identite" ? [
+    ...animal.saillies.flatMap((saillie): JournalEntry[] => {
+      const gestation = saillie.gestation;
+      return [
+        {
+          id: `saillie-${saillie.id}`,
+          date: saillie.date.toISOString(),
+          category: "repro",
+          title: saillie.type === "IA" ? "Insémination" : saillie.type === "NATURELLE" ? "Saillie naturelle" : saillie.type,
+          detail: [saillie.taureau?.nopere ?? saillie.taureau?.nupere, saillie.estimation ? "Date estimée" : null].filter(Boolean).join(" · "),
+          breedingId: saillie.id,
+          link: { href: `${registryHref}&acte=${encodeURIComponent(saillie.id)}`, label: "Ouvrir cet acte dans le registre" },
+        },
+        ...(gestation?.dateEcho ? [{
+          id: `echo-${gestation.id}`,
+          date: gestation.dateEcho.toISOString(),
+          category: "repro" as const,
+          title: gestation.resultatEcho === "PLEINE" ? "Échographie · pleine" : gestation.resultatEcho === "VIDE" ? "Échographie · vide" : "Échographie",
+          detail: gestation.observationEcho ?? undefined,
+          link: { href: tabHref("reproduction"), label: "Voir le suivi repro" },
+        }] : []),
+      ];
+    }),
+    ...standaloneEchoes.flatMap((echo): JournalEntry[] => {
+      if (!echo.clotureeAt) return [];
+      const date = echo.clotureeAt.toISOString();
+      const day = date.slice(0, 10);
+      if (echoDays.has(day)) return [];
+      echoDays.add(day);
+      return [{
+        id: `echo-sans-saillie-${echo.id}`,
+        date,
+        category: "repro",
+        title: "Échographie · vide",
+        detail: echo.observation ?? undefined,
+        link: { href: "/reproduction", label: "Voir la reproduction" },
+      }];
+    }),
+    ...animal.velagesVache.map((velage): JournalEntry => {
+      const calves = velage.veauxDetails.length
+        ? velage.veauxDetails.flatMap((veau) => veau.animal ? [veau.animal] : [])
+        : velage.veau ? [velage.veau] : [];
+      return {
+        id: `velage-${velage.id}`,
+        date: velage.date.toISOString(),
+        category: "repro",
+        title: ["Vêlage", ...calves.map((calf) => [calf.nutrav, calf.nobovi].filter(Boolean).join(" "))].join(" · "),
+        calves: calves.map((calf) => ({ href: `/troupeau/${calf.nutrav}`, label: `Fiche du veau ${calf.nutrav}` })),
+        link: { href: `${tabHref("reproduction")}#velage-${velage.id}`, label: "Voir le vêlage" },
+      };
+    }),
+    ...historiqueVaccinalSante.map((acte, index): JournalEntry => ({
+      id: `vaccin-${acte.sourceType}-${acte.sourceId ?? index}`,
+      date: acte.date.toISOString(),
+      category: "sante",
+      title: `Vaccin · ${acte.medicament}`,
+      detail: acte.etape,
+      link: { href: tabHref("sante"), label: "Voir le suivi sanitaire" },
+    })),
+    ...animal.traitements.filter((t) => t.statut !== "ANNULE" && !traitementsVaccinAnimal.some((vaccin) => vaccin.id === t.id))
+      .map((t): JournalEntry => ({
+        id: `traitement-${t.id}`,
+        date: t.dateDebut.toISOString(),
+        category: "sante",
+        title: `Traitement · ${t.medicamentNom}`,
+        detail: t.motif ?? undefined,
+        link: { href: tabHref("sante"), label: "Voir le suivi sanitaire" },
+      })),
+    ...pesees.map((p): JournalEntry => ({
+      id: `pesee-${p.id}`,
+      date: p.date.toISOString(),
+      category: "pesees",
+      title: `Pesée · ${p.poids} kg`,
+      link: { href: `${tabHref("identite")}#pesees`, label: "Voir les pesées" },
+    })),
+  ].sort((a, b) => b.date.localeCompare(a.date)) : [];
+  const journalAlerts = vaccineActions
+    .filter((action) => action.statut === "EN_RETARD" || action.statut === "A_FAIRE")
+    .sort((a, b) => a.dateMin.getTime() - b.dateMin.getTime())
+    .map((action) => ({
+      key: `${action.protocoleId}-${action.etapeId}-${action.dateMin.toISOString()}`,
+      label: action.medicamentNom ?? action.etapeLabel,
+      date: action.dateMin.toISOString(),
+      late: action.statut === "EN_RETARD",
+      href: tabHref("sante"),
+    }));
 
   return (
     <div className="max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto min-h-screen bg-gray-50">
@@ -448,7 +544,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               </span>
               <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">{formatAge(animal.danais)}</span>
               <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">{animal.sexbov === "F" ? "Femelle" : "Mâle"}</span>
-              {etat && <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${getBadgeClass(etat)}`}>{getEtatLabel(etat)}</span>}
+              {etat && <Link href={tabHref("reproduction")} title="Voir le suivi repro" className={`rounded-full px-2 py-0.5 text-xs font-bold hover:underline ${getBadgeClass(etat)}`}>{getEtatLabel(etat)}</Link>}
               {animal.demandesEchographie.length > 0 && (
                 <EchoStatusBadge
                   nutrav={animal.nutrav}
@@ -556,6 +652,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
         {/* ─── ONGLET IDENTITÉ ─── */}
         {onglet === "identite" && (
           <>
+            <AnimalJournal entries={journalEntries} alerts={journalAlerts} registryHref={isFemelle ? registryHref : undefined} />
             {/* Identité */}
             <div className="bg-white rounded-xl shadow overflow-hidden">
               <dl className="grid grid-cols-2">
@@ -623,17 +720,19 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               )}
             </div>
 
-            <section className="rounded-xl bg-white p-3 shadow space-y-2">
-              <h3 className="font-bold text-gray-900">Santé &amp; traitements</h3>
+            <details className="rounded-xl bg-white px-3 shadow">
+              <summary className="min-h-11 cursor-pointer py-3 font-semibold text-gray-900">Résumé sanitaire</summary>
+              <div className="space-y-2 pb-2">
               {animal.statut === "ACTIF" && <p className={`text-sm font-semibold ${vaccinesDue ? "text-red-700" : vaccinesUncertain ? "text-amber-800" : "text-gray-700"}`}>Vaccination : {vaccineStatus}</p>}
               {recentTreatments.length ? recentTreatments.map(t => <p key={t.id} className="text-sm break-words">{formatDate(t.dateDebut)} · {t.medicamentNom} · {t.statut}</p>) : <p className="text-sm text-gray-600">Aucun traitement récent enregistré.</p>}
               <h4 className="text-sm font-semibold">Échéances vaccinales</h4>
               {vaccineActions.length ? [...vaccineActions].sort((a,b) => a.dateMin.getTime()-b.dateMin.getTime()).slice(0,3).map(a => <p key={`${a.protocoleId}-${a.etapeId}-${a.dateMin.toISOString()}`} className="text-sm break-words">{a.medicamentNom ?? a.etapeLabel} · {formatDate(a.dateMin)} · {a.statut.replaceAll("_", " ")}</p>) : <p className="text-sm text-gray-600">Aucune échéance vaccinale affichée.</p>}
               <Link href={tabHref("sante")} className="inline-flex min-h-11 items-center font-semibold text-green-800 underline">Voir le suivi sanitaire complet</Link>
-            </section>
+              </div>
+            </details>
 
             {/* Pesées — tous animaux, tous âges */}
-            <div className="bg-white rounded-xl shadow p-3">
+            <div id="pesees" className="scroll-mt-24 bg-white rounded-xl shadow p-3">
               <h3 className="font-semibold text-gray-800 mb-2 flex items-center gap-2">
                 <Scale size={16} className="text-blue-600" />
                 Pesées {pesees.length > 0 && `(${pesees.length})`}
@@ -1132,7 +1231,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                         : [];
                     const numeroterVeaux = veauxAffiches.length > 1;
                     return (
-                      <div key={velage.id} className="border border-gray-100 rounded-lg p-3 text-sm">
+                      <div id={`velage-${velage.id}`} key={velage.id} className="scroll-mt-24 border border-gray-100 rounded-lg p-3 text-sm">
                         <div className="flex items-center justify-between">
                           <span className="font-medium">{formatDate(velage.date)}</span>
                           <div className="flex items-center gap-1.5">
