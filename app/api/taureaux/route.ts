@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logAction } from "@/lib/action-log";
 import { normalizeGenealogyNational } from "@/lib/animal-genealogy-data";
+import { BOVINE_BREED_CODES } from "@/lib/bovine-breed-codes";
 import { nationalWithCountry, canonicalName, fullNational } from "@/lib/bull-identity";
 
 export async function GET() {
@@ -10,13 +11,38 @@ export async function GET() {
     orderBy: { nopere: "asc" },
   });
 
-  return NextResponse.json({ taureaux });
+  const records = await prisma.actionLog.findMany({
+    where: { type: "CREATE_TAUREAU", reverted: false, revertData: { contains: '"breedCode"' } },
+    select: { revertData: true },
+  });
+  const breeds = new Map<string, string>();
+  for (const { revertData } of records) {
+    try {
+      const row = JSON.parse(revertData);
+      if (row.op === "delete" && row.model === "taureau" && typeof row.id === "string" &&
+          typeof row.breedCode === "string" && Object.hasOwn(BOVINE_BREED_CODES, row.breedCode)) {
+        breeds.set(row.id, row.breedCode);
+      }
+    } catch { /* Ancien format du journal : rien à lire. */ }
+  }
+  return NextResponse.json({ taureaux: taureaux.map(bull => ({ ...bull, breedCode: breeds.get(bull.id) ?? null })) });
 }
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { nupere, nopere, traper, present, numeroACompleter } = body;
+    const { nupere, nopere, traper, present, numeroACompleter, breedCode, ficheIA } = body;
+    if (breedCode != null && (typeof breedCode !== "string" || !Object.hasOwn(BOVINE_BREED_CODES, breedCode))) {
+      return NextResponse.json({ error: "Choisis un code de race dans la liste." }, { status: 400 });
+    }
+    if (ficheIA === true && (
+      typeof nopere !== "string" || !nopere.trim() || nopere.trim().length > 120 ||
+      (nupere != null && (typeof nupere !== "string" || !/^(?:[A-Z]{2})?\d{8,15}$/.test(nationalWithCountry(nupere)))) ||
+      (traper != null && (typeof traper !== "string" || traper.trim().length > 40)) ||
+      (!nupere?.trim() && !traper?.trim())
+    )) {
+      return NextResponse.json({ error: "Saisis le nom et au moins un numéro du taureau. Le numéro national contient 8 à 15 chiffres, avec un code pays facultatif." }, { status: 400 });
+    }
     const pending = numeroACompleter === true && !nupere?.trim();
     if (pending && (!nopere?.trim() || nopere.trim().length > 120)) return NextResponse.json({ error: "Nom requis pour créer une fiche à compléter" }, { status: 400 });
     const identity = pending ? `A_COMPLETER_${crypto.randomUUID()}` : nupere?.trim();
@@ -48,7 +74,7 @@ export async function POST(request: NextRequest) {
     // deuxième fiche si le même nom existe sous un numéro national complet.
     // L'utilisateur doit sélectionner la fiche existante, sans rapprochement
     // automatique sur un nom qui peut être partagé par plusieurs taureaux.
-    if (pending || !fullNational(identity)) {
+    if (ficheIA === true || pending || !fullNational(identity)) {
       const enteredName = canonicalName(nopere?.trim() || identity);
       if (enteredName) {
         const all = await prisma.taureau.findMany({
@@ -66,21 +92,35 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const taureau = await prisma.taureau.create({
-      data: {
-        nupere: pending ? identity : nationalWithCountry(identity),
-        nopere: nopere?.trim() || null,
-        traper: traper?.trim() || null,
-        present: present !== false,
-        updatedAt: new Date(),
-      },
+    const data = {
+      nupere: pending ? identity : nationalWithCountry(identity),
+      nopere: nopere?.trim() || null,
+      traper: traper?.trim() || null,
+      present: present !== false,
+      updatedAt: new Date(),
+    };
+    // Le code de race est une métadonnée de la fiche dans son journal de
+    // création. L'enregistrer dans la même transaction évite une fiche partielle
+    // et rend le correctif compatible avec les bases sans migration.
+    if (!breedCode) {
+      const taureau = await prisma.taureau.create({ data });
+      const desc = `Taureau ${taureau.nopere ?? taureau.nupere} ajouté`;
+      let undoId = "";
+      try {
+        undoId = await logAction("CREATE_TAUREAU", desc, { op: "delete", model: "taureau", id: taureau.id });
+      } catch { /* L'enregistrement de base reste disponible sans journal. */ }
+      return NextResponse.json({ ...taureau, _undoId: undoId, _undoDesc: desc }, { status: 201 });
+    }
+    const { taureau, undoId, desc } = await prisma.$transaction(async tx => {
+      const taureau = await tx.taureau.create({ data });
+      const desc = `Taureau ${taureau.nopere ?? taureau.nupere} ajouté`;
+      const log = await tx.actionLog.create({ data: {
+        type: "CREATE_TAUREAU",
+        description: desc,
+        revertData: JSON.stringify({ op: "delete", model: "taureau", id: taureau.id, ...(breedCode ? { breedCode } : {}) }),
+      } });
+      return { taureau, undoId: log.id, desc };
     });
-
-    const desc = `Taureau ${taureau.nopere ?? taureau.nupere} ajouté`;
-    let undoId = "";
-    try {
-      undoId = await logAction("CREATE_TAUREAU", desc, { op: "delete", model: "taureau", id: taureau.id });
-    } catch {}
 
     return NextResponse.json({ ...taureau, _undoId: undoId, _undoDesc: desc }, { status: 201 });
   } catch (err) {

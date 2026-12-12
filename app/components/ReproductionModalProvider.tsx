@@ -12,7 +12,9 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
-import { canonicalName, canonicalNational, fullNational } from "@/lib/bull-identity";
+import { canonicalName, fullNational } from "@/lib/bull-identity";
+import { bullNumbers, bullPickerMatches } from "@/lib/bull-picker";
+import { BOVINE_BREED_CODES, bovineBreedMatches, exactBovineBreedCode } from "@/lib/bovine-breed-codes";
 import { ACTION_VISUALS } from "@/components/action-visuals";
 import {
   showOriginConfirmation,
@@ -46,6 +48,7 @@ interface Bull {
   nopere: string | null;
   present: boolean;
   traper: string | null;
+  breedCode?: string | null;
 }
 
 interface ReproductionModalContextValue {
@@ -86,13 +89,14 @@ function ReproductionActionModal({
   const [naturalBullName, setNaturalBullName] = useState(
     request.type === "NATURELLE" ? request.initialBull?.nom ?? "" : ""
   );
-  const [iaReference, setIaReference] = useState(
-    request.type === "IA" ? request.initialBull?.reference ?? "" : ""
+  const [iaQuery, setIaQuery] = useState(
+    request.type === "IA" ? request.initialBull?.nom || request.initialBull?.reference || "" : ""
   );
-  const [iaName, setIaName] = useState(
-    request.type === "IA" ? request.initialBull?.nom ?? "" : ""
-  );
-  const [iaOrigin, setIaOrigin] = useState("");
+  const [newBull, setNewBull] = useState(false);
+  const [iaNational, setIaNational] = useState("");
+  const [iaWork, setIaWork] = useState("");
+  const [iaName, setIaName] = useState("");
+  const [iaBreed, setIaBreed] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -130,7 +134,12 @@ function ReproductionActionModal({
   const farmBulls = bulls.filter((bull) => bull.present);
   // Un reproducteur IA peut avoir été enregistré anciennement comme présent.
   // Ne pas le masquer, sinon l’utilisateur recrée une fiche en doublon.
-  const iaBulls = bulls;
+  const iaBulls = type === "IA" ? bulls.filter(bull => bullPickerMatches(bull, iaQuery)) : [];
+  const visibleBulls = iaBulls.slice(0, iaQuery.trim() ? 80 : 6);
+  const selectedBull = bulls.find(bull => bull.id === selectedBullId);
+  const selectedBreed = exactBovineBreedCode(iaBreed);
+  const suggestedBreeds = selectedBreed ? [] : bovineBreedMatches(iaBreed).slice(0, 6);
+  const fieldClass = "w-full min-w-0 rounded-xl border border-gray-200 p-3 text-base";
 
   function simulatedWriteIsBlocked() {
     if (!request.simulationAware) return false;
@@ -199,44 +208,33 @@ function ReproductionActionModal({
       if (!response.ok) throw new Error(created?.error ?? "Création du taureau impossible");
       return created.id as string;
     }
-    if (type === "IA" && iaReference.trim()) {
-      const reference = canonicalNational(iaReference.trim());
-      const matches = bulls.filter((bull) => canonicalNational(bull.nupere) === reference);
-      if (matches.length === 1) {
-        const matched = matches[0];
-        if (!fullNational(matched.nupere) && bulls.some((bull) =>
-          fullNational(bull.nupere) && canonicalName(bull.nopere) === canonicalName(matched.nopere)
-        )) {
-          throw new Error("Cette référence ancienne possède une fiche avec numéro national complet. Sélectionne cette fiche dans la liste.");
-        }
-        return matched.id;
+    if (type === "IA") {
+      if (!newBull) throw new Error("Choisis un taureau dans les résultats, ou ouvre « Ajouter un taureau ».");
+      if (!iaName.trim() || (!iaNational.trim() && !iaWork.trim())) {
+        throw new Error("Saisis le nom et au moins un numéro du taureau.");
       }
-      if (matches.length > 1) throw new Error("Plusieurs taureaux portent cette référence. Sélectionne la bonne fiche.");
-      const named = bulls.filter((bull) =>
-        iaName.trim() && canonicalName(bull.nopere) === canonicalName(iaName.trim())
-      );
-      if (named.length > 0) {
-        throw new Error("Un taureau portant ce nom existe déjà : sélectionne-le dans la liste au lieu de créer une autre référence.");
-      }
+      if (iaBreed.trim() && !selectedBreed) throw new Error("Choisis une race proposée ou laisse ce champ vide.");
       const response = await fetch("/api/taureaux", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          nupere: iaReference.trim(),
-          nopere: iaName.trim() || null,
-          traper: iaOrigin.trim() || null,
+          ficheIA: true,
+          nupere: iaNational.trim() || null,
+          nopere: iaName.trim(),
+          traper: iaWork.trim() || null,
+          numeroACompleter: !iaNational.trim(),
+          breedCode: selectedBreed,
           present: false,
         }),
       });
-      if (response.status === 409) {
-        const details = await response.json().catch(() => null);
-        throw new Error(details?.error ?? "Reproducteur déjà enregistré : sélectionne sa fiche.");
-      }
       const created = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(created?.error ?? "Création de l’IA impossible");
+      if (!response.ok) throw new Error(created?.error ?? "Création du taureau impossible");
+      // Si l’enregistrement de la saillie échoue, ne recrée pas le taureau lors d’un nouvel essai.
+      setBulls(previous => [...previous, { ...created, breedCode: selectedBreed }]);
+      setSelectedBullId(created.id);
+      setNewBull(false);
       return created.id as string;
     }
-    if (type === "IA") throw new Error("Sélectionne un taureau ou renseigne sa référence avant d’enregistrer l’IA.");
     return undefined;
   }
 
@@ -362,23 +360,83 @@ function ReproductionActionModal({
 
             {!bullsLoading && type === "IA" && (
               <div className="space-y-3">
-                <p className="text-xs text-gray-600">Sélectionne le reproducteur existant, y compris s’il apparaît parmi les taureaux de monte naturelle. Aucune nouvelle fiche ne sera créée si son nom est déjà enregistré.</p>
-                {iaBulls.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {iaBulls.map((bull) => (
-                      <button key={bull.id} type="button" onClick={() => { setSelectedBullId((id) => id === bull.id ? "" : bull.id); setIaReference(""); }} className={`rounded-full border-2 px-3 py-1.5 text-xs font-medium ${selectedBullId === bull.id ? "border-blue-600 bg-blue-600 text-white" : "border-gray-200 bg-white text-gray-600"}`}>
-                        {bull.nopere ?? bull.nupere} · {bull.nupere}{bull.traper ? ` · ${bull.traper}` : ""}
-                      </button>
-                    ))}
+                <label htmlFor="ia-bull-search" className="block text-sm font-medium text-gray-700">Rechercher un taureau</label>
+                <input id="ia-bull-search" type="search" autoComplete="off" value={iaQuery}
+                  onChange={event => { setIaQuery(event.target.value); setSelectedBullId(""); setNewBull(false); setError(""); }}
+                  placeholder="Nom, n° national ou de travail" className={fieldClass} />
+                {selectedBull && !newBull ? (
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-blue-50 px-3 py-2 text-sm text-blue-900">
+                    <span><strong>Choisi :</strong> {selectedBull.nopere || bullNumbers(selectedBull).number || bullNumbers(selectedBull).work || "Taureau à compléter"}</span>
+                    <button type="button" className="shrink-0 underline" onClick={() => setSelectedBullId("")}>Changer</button>
                   </div>
+                ) : !newBull && (
+                  <>
+                    <p className="text-xs text-gray-600" aria-live="polite">
+                      {iaQuery.trim()
+                        ? iaBulls.length === 0 ? "Aucun taureau trouvé." : `${iaBulls.length} résultat${iaBulls.length > 1 ? "s" : ""}${iaBulls.length > visibleBulls.length ? " : précise la recherche" : ""}`
+                        : iaBulls.length > visibleBulls.length ? "Tape les premières lettres ou chiffres pour filtrer." : ""}
+                    </p>
+                    {visibleBulls.length > 0 && (
+                      <ul className="max-h-44 overflow-y-auto overscroll-contain divide-y rounded-xl border border-gray-200">
+                        {visibleBulls.map(bull => {
+                          const { number, work } = bullNumbers(bull);
+                          const legacy = !number && !work && !bull.nupere.startsWith("A_COMPLETER_") ? bull.nupere : null;
+                          const title = bull.nopere || number || work || legacy || "Taureau à compléter";
+                          const breed = bull.breedCode ? BOVINE_BREED_CODES[bull.breedCode] : null;
+                          const details = [number && number !== title ? number : null, work ? `Travail : ${work}` : null, legacy && legacy !== title ? legacy : null, breed].filter(Boolean).join(" · ");
+                          return <li key={bull.id}>
+                            <button type="button" onClick={() => { setSelectedBullId(bull.id); setError(""); }}
+                              className="w-full px-3 py-2 text-left hover:bg-blue-50 focus-visible:bg-blue-50">
+                              <span className="block break-words text-sm font-semibold text-gray-900">{title}</span>
+                              {details && <span className="block break-words text-xs text-gray-600">{details}</span>}
+                            </button>
+                          </li>;
+                        })}
+                      </ul>
+                    )}
+                    <button type="button" className="text-sm font-semibold text-blue-700 underline"
+                      onClick={() => { setNewBull(true); setSelectedBullId(""); setError(""); }}>
+                      + Ajouter un taureau
+                    </button>
+                  </>
                 )}
-                <div className={`space-y-2 ${selectedBullId ? "pointer-events-none opacity-30" : ""}`}>
-                  <input value={iaReference} onChange={(event) => { setIaReference(event.target.value); setSelectedBullId(""); }} placeholder="Référence / N° paillette" className="w-full rounded-xl border border-gray-200 p-3 text-sm" />
-                  <div className="grid grid-cols-2 gap-2">
-                    <input value={iaName} onChange={(event) => setIaName(event.target.value)} placeholder="Nom taureau" className="rounded-xl border border-gray-200 p-3 text-sm" />
-                    <input value={iaOrigin} onChange={(event) => setIaOrigin(event.target.value)} placeholder="Race / Origine" className="rounded-xl border border-gray-200 p-3 text-sm" />
-                  </div>
-                </div>
+                {newBull && (
+                  <fieldset className="min-w-0 space-y-3 rounded-xl border border-blue-200 p-3">
+                    <legend className="px-1 text-sm font-semibold text-gray-800">Nouveau taureau</legend>
+                    <label className="block text-sm font-medium text-gray-700">
+                      Nom du taureau
+                      <input value={iaName} maxLength={120} onChange={event => setIaName(event.target.value)} className={fieldClass} />
+                    </label>
+                    <p className="text-xs text-gray-600">Un seul numéro suffit. Tu pourras compléter le numéro national plus tard.</p>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <label className="block text-sm font-medium text-gray-700">
+                        N° national
+                        <input value={iaNational} onChange={event => setIaNational(event.target.value)} className={fieldClass} />
+                      </label>
+                      <label className="block text-sm font-medium text-gray-700">
+                        N° de travail
+                        <input value={iaWork} maxLength={40} onChange={event => setIaWork(event.target.value)} className={fieldClass} />
+                      </label>
+                    </div>
+                    <label className="block text-sm font-medium text-gray-700">
+                      Race ou code <span className="font-normal text-gray-500">(facultatif)</span>
+                      <input value={iaBreed} autoComplete="off" onChange={event => setIaBreed(event.target.value)}
+                        placeholder="Ex. 79 ou Blonde d’Aquitaine" className={fieldClass} />
+                    </label>
+                    {selectedBreed && <p className="text-sm text-green-800">{selectedBreed} · {BOVINE_BREED_CODES[selectedBreed]}</p>}
+                    {suggestedBreeds.length > 0 && (
+                      <ul className="divide-y rounded-lg border border-gray-200">
+                        {suggestedBreeds.map(([code, breed]) => (
+                          <li key={code}><button type="button" className="w-full px-3 py-2 text-left text-sm hover:bg-blue-50"
+                            onClick={() => setIaBreed(code)}>{code} · {breed}</button></li>
+                        ))}
+                      </ul>
+                    )}
+                    <button type="button" className="text-sm text-blue-700 underline" onClick={() => { setNewBull(false); setError(""); }}>
+                      Revenir aux taureaux enregistrés
+                    </button>
+                  </fieldset>
+                )}
               </div>
             )}
 
