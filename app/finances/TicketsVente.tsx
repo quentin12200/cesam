@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { billedSummary, billedRecordFits, billedWeightAverages, saleTicketSummary, type BilledGroup } from "@/lib/sale-ticket-summary";
+import { billedSummary, billedRecordFits, billedValuesByAnimal, saleTicketSummary, type BilledGroup } from "@/lib/sale-ticket-summary";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { cleanBuyerName, parseTicketValue, type SaleTicket, type TicketMode } from "@/lib/sale-tickets";
@@ -27,6 +27,7 @@ const sexes = ["M", "F", "?"] as const;
 const sexOf = (s: string | null) => s === "M" || s === "F" ? s : "?";
 const sexLabel = { M:"Mâles", F:"Femelles", "?":"Sexe non renseigné" };
 const kg = new Intl.NumberFormat("fr-FR", {maximumFractionDigits:2});
+const pricePerKg = new Intl.NumberFormat("fr-FR", {minimumFractionDigits:2,maximumFractionDigits:2});
 const eur = new Intl.NumberFormat("fr-FR", {style:"currency",currency:"EUR"});
 const numOrder = (a: {numero:string}, b:{numero:string}) => a.numero.localeCompare(b.numero,"fr",{numeric:true});
 function Summary({lines}: {lines: {poids:number|null; prix:number|null}[]}) {
@@ -138,7 +139,7 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
   const billedRows = Object.entries(billed)
     .map(([key, r]) => ({key, poids:parseTicketValue(r.poids,"poids"), prix:parseTicketValue(r.prix,"prix")}))
     .filter((r): r is BilledGroup => r.poids !== null);
-  const billedAverages = billedWeightAverages(
+  const billedPerAnimal = billedValuesByAnimal(
     billedRows, editorRows,
     (!!selected?.billedStale || added.length > 0 || removed.length > 0) && !billedChanged,
   );
@@ -230,25 +231,34 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
                 <div className="grid grid-cols-[minmax(2.6rem,0.8fr)_1fr_1fr_auto] gap-2 px-1 text-xs font-bold text-gray-600">
                   <span>Animal</span><span>Poids (kg)</span><span>Prix (€/kg)</span><span></span>
                 </div>
-                {rows.map(l => <div key={l.id} className="grid grid-cols-[minmax(2.6rem,0.8fr)_1fr_1fr_auto] items-center gap-2 border-t px-1 py-1.5">
-          <span className="min-w-0"><Link href={`/troupeau/${encodeURIComponent(l.numero)}`} target="_blank" rel="noopener noreferrer" className="block font-bold text-green-900 underline" aria-label={`Ouvrir la fiche de l’animal ${l.numero} dans un nouvel onglet`}>{l.numero}</Link><span className="text-xs font-bold">{sexOf(l.sexe)}</span><span className="block truncate text-xs text-gray-600">{l.mode === "VIF" ? "Vif" : "Carcasse"}</span></span>
-          <div className="min-w-0">
-            <input aria-label={`Pesée individuelle de l’animal ${l.numero}`} className={style} inputMode="decimal"
-              placeholder={billedAverages.has(l.id) ? kg.format(billedAverages.get(l.id)!) : "—"} value={edited[l.id].poids}
-              onChange={e => setEdited({ ...edited, [l.id]: { ...edited[l.id], poids: e.target.value } })} />
-            {billedAverages.has(l.id) && <p className="mt-1 text-xs text-gray-700">
-              {edited[l.id].poids && <><strong>{kg.format(billedAverages.get(l.id)!)} kg</strong> · </>}
-              {edited[l.id].poids ? "moyenne facturée" : "Moyenne facturée"}
-            </p>}
-          </div>
-          <input aria-label={`Prix de l’animal ${l.numero}`} className={style} inputMode="decimal"
-            placeholder="—" value={edited[l.id].prix}
-            onChange={e => setEdited({ ...edited, [l.id]: { ...edited[l.id], prix: e.target.value } })} />
-          <button type="button" className="min-h-11 rounded-lg bg-red-50 px-3 font-semibold text-red-900 disabled:opacity-40"
-            aria-label={`Retirer le n° ${l.numero}`}
-            disabled={selected.lignes.length - removed.length + added.length === 1}
-            onClick={() => added.some(a=>a.id===l.id) ? setAdded(added.filter(a=>a.id!==l.id)) : setRemoved([...removed,l.id])}>×</button>
-        </div>)}
+                {rows.map(l => {
+                  const billedLine = billedPerAnimal.get(l.id);
+                  const billedPrice = billedLine?.price == null ? null : pricePerKg.format(billedLine.price);
+                  return <div key={l.id} className="grid grid-cols-[minmax(2.6rem,0.8fr)_1fr_1fr_auto] items-center gap-2 border-t px-1 py-1.5">
+                    <span className="min-w-0"><Link href={`/troupeau/${encodeURIComponent(l.numero)}`} target="_blank" rel="noopener noreferrer" className="block font-bold text-green-900 underline" aria-label={`Ouvrir la fiche de l’animal ${l.numero} dans un nouvel onglet`}>{l.numero}</Link><span className="text-xs font-bold">{sexOf(l.sexe)}</span><span className="block truncate text-xs text-gray-600">{l.mode === "VIF" ? "Vif" : "Carcasse"}</span></span>
+                    <div className="min-w-0">
+                      <input aria-label={`Pesée individuelle de l’animal ${l.numero}`} className={style} inputMode="decimal"
+                        placeholder={billedLine ? kg.format(billedLine.averageKg) : "—"} value={edited[l.id].poids}
+                        onChange={e => setEdited({ ...edited, [l.id]: { ...edited[l.id], poids: e.target.value } })} />
+                      {billedLine && <p className="mt-1 text-xs text-gray-700">
+                        {edited[l.id].poids && <><strong>{kg.format(billedLine.averageKg)} kg</strong> · </>}
+                        {edited[l.id].poids ? "moyenne facturée" : "Moyenne facturée"}
+                      </p>}
+                    </div>
+                    <div className="min-w-0">
+                      <input aria-label={`Prix de l’animal ${l.numero}`} aria-describedby={billedPrice !== null ? `prix-facture-${l.id}` : undefined}
+                        className={style} inputMode="decimal" placeholder={billedPrice ?? "—"} value={edited[l.id].prix}
+                        onChange={e => setEdited({ ...edited, [l.id]: { ...edited[l.id], prix: e.target.value } })} />
+                      {billedPrice !== null && <p id={`prix-facture-${l.id}`} className="mt-1 text-xs text-gray-700">
+                        <strong>{billedPrice} €/kg</strong> · prix facturé
+                      </p>}
+                    </div>
+                    <button type="button" className="min-h-11 rounded-lg bg-red-50 px-3 font-semibold text-red-900 disabled:opacity-40"
+                      aria-label={`Retirer le n° ${l.numero}`}
+                      disabled={selected.lignes.length - removed.length + added.length === 1}
+                      onClick={() => added.some(a=>a.id===l.id) ? setAdded(added.filter(a=>a.id!==l.id)) : setRemoved([...removed,l.id])}>×</button>
+                  </div>;
+                })}
               </div>;
             })}
           </section>;

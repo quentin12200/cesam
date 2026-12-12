@@ -24,18 +24,20 @@ export function billedSummary(row: BilledGroup, count: number) {
   return { averageKg: count ? row.poids/count : null, totalHT: row.prix===null ? null : Math.round(row.poids*row.prix*100)/100 };
 }
 
-/** Estimates for display only. Never copy into the actual individual weights. */
-export function billedWeightAverages(
+/** Billed values shown alongside individual sale entries. */
+export function billedValuesByAnimal(
   groups: BilledGroup[],
   lines: {id:string; sexe:string|null; mode:string|null}[],
   stale: boolean,
 ) {
-  const result = new Map<string, number>();
+  const result = new Map<string, { averageKg: number; price: number | null }>();
   if (stale || !billedRecordFits(groups, lines)) return result;
-  for (const {key, poids} of groups) {
+  for (const {key, poids, prix} of groups) {
     const [group, mode] = key.split("-");
     const matches = lines.filter(l => l.mode === mode && (group === "lot" || l.sexe === group));
-    if (matches.length) for (const l of matches) result.set(l.id, poids / matches.length);
+    if (!matches.length) continue;
+    const values = { averageKg: poids / matches.length, price: prix };
+    for (const l of matches) result.set(l.id, values);
   }
   return result;
 }
