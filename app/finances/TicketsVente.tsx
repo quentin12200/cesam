@@ -234,6 +234,7 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
                 {rows.map(l => {
                   const billedLine = billedPerAnimal.get(l.id);
                   const billedPrice = billedLine?.price == null ? null : pricePerKg.format(billedLine.price);
+                  const billedTotal = billedLine?.totalHT == null ? null : eur.format(billedLine.totalHT);
                   return <div key={l.id} className="grid grid-cols-[minmax(2.6rem,0.8fr)_1fr_1fr_auto] items-center gap-2 border-t px-1 py-1.5">
                     <span className="min-w-0"><Link href={`/troupeau/${encodeURIComponent(l.numero)}`} target="_blank" rel="noopener noreferrer" className="block font-bold text-green-900 underline" aria-label={`Ouvrir la fiche de l’animal ${l.numero} dans un nouvel onglet`}>{l.numero}</Link><span className="text-xs font-bold">{sexOf(l.sexe)}</span><span className="block truncate text-xs text-gray-600">{l.mode === "VIF" ? "Vif" : "Carcasse"}</span></span>
                     <div className="min-w-0">
@@ -247,10 +248,14 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
                     </div>
                     <div className="min-w-0">
                       <input aria-label={`Prix de l’animal ${l.numero}`} aria-describedby={billedPrice !== null ? `prix-facture-${l.id}` : undefined}
-                        className={style} inputMode="decimal" placeholder={billedPrice ?? "—"} value={edited[l.id].prix}
+                        className={billedPrice === null ? style : `${style} placeholder:text-gray-900 placeholder:opacity-100`}
+                        inputMode="decimal" placeholder={billedPrice ?? "—"} value={edited[l.id].prix}
                         onChange={e => setEdited({ ...edited, [l.id]: { ...edited[l.id], prix: e.target.value } })} />
                       {billedPrice !== null && <p id={`prix-facture-${l.id}`} className="mt-1 text-xs text-gray-700">
-                        <strong>{billedPrice} €/kg</strong> · prix facturé
+                        {edited[l.id].prix ? <><strong>{billedPrice} €/kg</strong> · prix du bordereau</> : "Prix du bordereau"}
+                      </p>}
+                      {billedTotal !== null && <p className="mt-1 text-xs text-gray-700">
+                        Montant facturé <strong className="block text-sm text-green-900">{billedTotal} HT</strong>
                       </p>}
                     </div>
                     <button type="button" className="min-h-11 rounded-lg bg-red-50 px-3 font-semibold text-red-900 disabled:opacity-40"
@@ -294,7 +299,8 @@ export default function TicketsVente({ tickets, marchands, animaux }: { tickets:
         </div>
       </fieldset>
       {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
-      <div className="flex justify-end border-t bg-white py-2">
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t bg-white py-2">
+        {billedChanged && <p role="status" className="mr-auto text-sm text-amber-900">Bordereau modifié, à enregistrer.</p>}
         <button className={primary} type="submit" disabled={pending}>{pending ? "Enregistrement…" : "Enregistrer le ticket"}</button>
       </div>
     </form> : <>
