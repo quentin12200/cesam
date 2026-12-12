@@ -27,7 +27,7 @@ import PrintSectionButton from "@/app/components/PrintSectionButton";
 import AutoPrint from "@/app/components/AutoPrint";
 import ActiveHeatAction from "@/app/components/ActiveHeatAction";
 import { getActiveHeat } from "@/lib/active-heat-action";
-import HeatReturnReminder from "@/app/components/HeatReturnReminder";
+import HomeHeatReturnReminders from "@/app/components/HomeHeatReturnReminders";
 import { getHeatReturnReminder } from "@/lib/heat-return-monitoring";
 import { parseReproductionRules } from "@/lib/reproduction-rules";
 import { getWeaningDryOffCandidates } from "@/lib/weaning-dry-off-data";
@@ -910,18 +910,17 @@ export default async function Dashboard({ searchParams }: PageProps) {
                 variant="home"
               />
             ))}
-            {data.heatReturnReminders.map(({ animal, reminder }) => (
-              <HeatReturnReminder
-                key={`heat-return-${animal.id}`}
-                animalId={animal.id}
-                animalNumber={animal.nutrav}
-                animalName={animal.nobovi}
-                heatDate={reminder.heat.date.toISOString()}
-                day={reminder.day}
-                hasBreedingAfterHeat={reminder.hasBreedingAfterHeat}
-                variant="home"
-              />
-            ))}
+            {data.heatReturnReminders.length > 0 && (
+              <HomeHeatReturnReminders reminders={data.heatReturnReminders.map(({ animal, reminder }) => ({
+                heatId: reminder.heat.id,
+                animalId: animal.id,
+                animalNumber: animal.nutrav,
+                animalName: animal.nobovi,
+                heatDate: reminder.heat.date.toISOString(),
+                day: reminder.day,
+                hasBreedingAfterHeat: reminder.hasBreedingAfterHeat,
+              }))} />
+            )}
             {showActiveWeighingNews && data.activeWeighingSession && (
               <HomeActiveWeighingNews session={{
                 id: data.activeWeighingSession.id,

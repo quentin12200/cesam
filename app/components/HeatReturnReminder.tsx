@@ -13,6 +13,7 @@ interface Props {
   hasBreedingAfterHeat: boolean;
   variant: "animal" | "home";
   simulation?: boolean;
+  onHide?: () => void;
 }
 
 export default function HeatReturnReminder({
@@ -24,6 +25,7 @@ export default function HeatReturnReminder({
   hasBreedingAfterHeat,
   variant,
   simulation = false,
+  onHide,
 }: Props) {
   const { openReproductionModal } = useReproductionModal();
   if (simulation) return null;
@@ -70,6 +72,16 @@ export default function HeatReturnReminder({
             >
               Enregistrer une chaleur
             </button>
+            {onHide && (
+              <button
+                type="button"
+                onClick={onHide}
+                aria-label={`Masquer le rappel pour ${animalLabel}`}
+                className="inline-flex min-h-11 items-center justify-center rounded-lg border border-amber-300 bg-white px-3 text-sm font-semibold text-amber-900"
+              >
+                Masquer
+              </button>
+            )}
             {variant === "home" && (
               <Link
                 href={`/troupeau/${encodeURIComponent(animalNumber)}`}
