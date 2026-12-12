@@ -95,7 +95,7 @@ function TraitementCard({ t, affichageDelaiAttente, onTerminer, nested }: {
   }
 
   return (
-    <div className={`border rounded-lg p-3 text-sm ${
+    <div id={`traitement-${t.id}`} className={`scroll-mt-24 border rounded-lg p-3 text-sm ${
       nested ? "bg-white" : "border-l-4 border-l-blue-400"
     } ${
       enCours ? "border-blue-200 bg-blue-50" : enAttente ? "border-orange-200 bg-orange-50" : "border-gray-100"

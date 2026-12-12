@@ -13,30 +13,22 @@ import {
   getBadgeClass,
   getEtatLabel,
   isMheVendable,
-  getVaccinProtocolSteps,
   getCategorieLabel,
   getCategorieColor,
   getCategorie,
-  DEFAULT_PROTOCOLES,
   VELAGE_IMMINENT_COLORS,
-  type ProtocoleVaccinConfig,
 } from "@/lib/utils";
 import Link from "next/link";
 import BackButton from "./BackButton";
 import AnimalJournal, { type JournalEntry } from "./AnimalJournal";
-import { animalTabHref } from "@/lib/origin-navigation";
+import AnimalHealthOverview from "./AnimalHealthOverview";
+import { animalTabHref, withReturnTo } from "@/lib/origin-navigation";
 import { notFound } from "next/navigation";
 import {
   Scale,
   Baby,
-  AlertCircle,
   Euro,
   LogOut,
-  ShieldCheck,
-  ShieldX,
-  CheckCircle2,
-  Circle,
-  Clock,
   Printer,
   GitBranch,
 } from "lucide-react";
@@ -83,16 +75,6 @@ interface PageProps {
 
 async function getGroupes() {
   return prisma.groupe.findMany({ orderBy: { nom: "asc" } });
-}
-
-async function getProtocoles(): Promise<ProtocoleVaccinConfig[]> {
-  try {
-    const rows = await prisma.protocoleVaccin.findMany({ orderBy: { ordre: "asc" } });
-    if (rows.length > 0) return rows;
-  } catch {
-    // table may not exist yet
-  }
-  return DEFAULT_PROTOCOLES;
 }
 
 async function getExploitationDisplayConfig(): Promise<{
@@ -208,8 +190,8 @@ async function getAnimal(nutrav: string, onglet: string) {
 export default async function FicheAnimal({ params, searchParams }: PageProps) {
   const { nutrav } = await params;
   const { onglet = "identite", pesee, poids, testRepro, returnTo } = await searchParams;
-  const [animal, groupes, protocoles, configAffichage] = await Promise.all([
-    getAnimal(nutrav, onglet), getGroupes(), getProtocoles(), getExploitationDisplayConfig(),
+  const [animal, groupes, configAffichage] = await Promise.all([
+    getAnimal(nutrav, onglet), getGroupes(), getExploitationDisplayConfig(),
   ]);
 
   if (!animal) notFound();
@@ -357,9 +339,17 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
     ? Math.round(ivvList.reduce((s, x) => s + x.ivv, 0) / ivvList.length)
     : null;
 
-  const protocolSteps = getVaccinProtocolSteps(animal.danais, actesVaccinaux, protocoles);
   const mheStatus = isMheVendable(actesVaccinaux);
-  const gridProtocols = animal.statut === "ACTIF" && onglet === "identite" ? projectGridProtocols(await readGridProtocols()) : [];
+  const [protocolesDb, medicamentsVaccin] = animal.statut === "ACTIF" && (onglet === "identite" || onglet === "sante")
+    ? await Promise.all([
+      readGridProtocols(),
+      prisma.medicament.findMany({
+        where: { OR: [{ categorie: "VACCIN", actif: true }, { nom: { contains: "BULTAVO" } }, { nom: { contains: "FCO3" } }] },
+        select: { id: true, nom: true, voie: true },
+        orderBy: { nom: "asc" },
+      }),
+    ])
+    : [[], []];
   const currentGestation = currentBreeding?.gestation;
   const confirmedGestation = currentGestation && ["VERT", "ROSE"].includes(currentGestation.etat) ? currentGestation : null;
   const vaccineGrid = construireGrilleVaccinale([{
@@ -369,9 +359,12 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
     gestationId: confirmedGestation?.id ?? null, dateVelagePrevueIso: confirmedGestation?.dateVelagePrevue?.toISOString() ?? null,
     statutsProtocoles: animal.statutsProtocolesVaccinaux.map(s => ({ ...s, statut: s.statut as StatutProtocoleVaccinal })),
     actes: actesVaccinaux,
-  }], gridProtocols, []);
+  }], projectGridProtocols(protocolesDb), medicamentsVaccin.map(m => ({ medicamentId: m.id, nom: m.nom, voie: m.voie })));
   const vaccineActions = extraireActionsPrevues(vaccineGrid);
-  const vaccineCells = Object.values(vaccineGrid.lignes[0]?.cellules ?? {});
+  const vaccineCells = vaccineGrid.blocs.flatMap((bloc) => bloc.sousColonnes.flatMap((etape) => {
+    const cellule = vaccineGrid.lignes[0]?.cellules[etape.id];
+    return etape.protocoleId && cellule ? [cellule] : [];
+  }));
   const vaccinesDue = vaccineActions.some(a => a.statut === "A_FAIRE" || a.statut === "EN_RETARD");
   const vaccinesUncertain = vaccineCells.some(c => c.aValider || c.motifSansEcheance === "CALCUL_A_CONFIRMER" || c.motifSansEcheance === "ACQUIS_SANS_PREUVE");
   const vaccineStatus = vaccinesDue ? "Non à jour" : vaccinesUncertain ? "À vérifier" : vaccineCells.some(c => c.statut !== "VIDE") ? "À jour selon le planning" : "Aucune échéance calculable";
@@ -520,9 +513,9 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
     .map((action) => ({
       key: `${action.protocoleId}-${action.etapeId}-${action.dateMin.toISOString()}`,
       label: action.medicamentNom ?? action.etapeLabel,
-      date: action.dateMin.toISOString(),
+      date: action.dateMax.toISOString(),
       late: action.statut === "EN_RETARD",
-      href: tabHref("sante"),
+      href: `${tabHref("sante")}#vaccins-a-faire`,
     }));
 
   return (
@@ -869,133 +862,53 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
         {/* ─── ONGLET SANTÉ ─── */}
         {onglet === "sante" && (
           <>
-            {/* Protocole vaccinal visuel */}
-            <div className="bg-white rounded-xl shadow p-4">
-              <h3 className="font-semibold text-gray-800 mb-1 flex items-center gap-2">
-                Protocole vaccinal
-              </h3>
-              {/* Badge MHE vendabilité */}
-              <div
-                className={`mb-3 flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium ${
-                  mheStatus.vendable
-                    ? "bg-green-50 text-green-800 border border-green-200"
-                    : "bg-red-50 text-red-800 border border-red-200"
-                }`}
-              >
-                {mheStatus.vendable ? (
-                  <ShieldCheck size={16} className="text-green-600 flex-shrink-0" />
-                ) : (
-                  <ShieldX size={16} className="text-red-600 flex-shrink-0" />
-                )}
-                MHE — {mheStatus.vendable ? "Vendable" : `Non vendable · ${mheStatus.reason}`}
-              </div>
-
-              <div className="space-y-1.5">
-                {protocolSteps.map((step) => {
-                  const isFirst = !step.isRappel;
-                  return (
-                    <div
-                      key={step.vaccin}
-                      className={`flex items-start gap-3 py-1.5 ${step.isRappel ? "pl-5" : ""}`}
-                    >
-                      {/* Icon */}
-                      <div className="flex-shrink-0 mt-0.5">
-                        {step.status === "done" ? (
-                          <CheckCircle2
-                            size={18}
-                            className="text-green-500"
-                          />
-                        ) : step.status === "due" ? (
-                          <AlertCircle
-                            size={18}
-                            className={step.isUrgent ? "text-red-500" : "text-orange-400"}
-                          />
-                        ) : step.status === "pending" ? (
-                          <Clock size={18} className="text-gray-400" />
-                        ) : (
-                          <Circle size={18} className="text-gray-300" />
-                        )}
-                      </div>
-
-                      {/* Label + date */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span
-                            className={`text-sm font-medium ${
-                              step.status === "done"
-                                ? "text-green-800"
-                                : step.status === "due"
-                                ? step.isUrgent
-                                  ? "text-red-700"
-                                  : "text-orange-700"
-                                : "text-gray-500"
-                            }`}
-                          >
-                            {step.isRappel ? "↳ " : ""}{step.label}
-                          </span>
-                          {step.isMandatory && (
-                            <span className="text-xs bg-red-100 text-red-700 px-1.5 py-0.5 rounded font-semibold">
-                              VENTE
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-xs text-gray-500 mt-0.5">
-                          {step.status === "done" && step.doneDate && (
-                            <span className="text-green-600 font-medium">{formatDate(step.doneDate)}</span>
-                          )}
-                          {step.status === "due" && (
-                            <span className={step.isUrgent ? "text-red-600 font-semibold" : "text-orange-600"}>
-                              {step.isUrgent ? "⚠ En retard — à faire maintenant" : "À faire"}
-                            </span>
-                          )}
-                          {step.status === "pending" && step.eligibleDate && (
-                            <span>
-                              Disponible le {formatDate(step.eligibleDate)}{" "}
-                              (dans {differenceInDays(step.eligibleDate, new Date())}j)
-                            </span>
-                          )}
-                          {step.status === "not_eligible" && step.eligibleDate && (
-                            <span>Éligible le {formatDate(step.eligibleDate)}</span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="rounded-xl bg-white p-4 shadow">
-              <h3 className="mb-2 font-semibold text-gray-800">Vaccinations réelles</h3>
-              {historiqueVaccinalSante.length === 0
-                ? <p className="text-sm text-gray-500">Aucune injection réelle datée n’est enregistrée.</p>
-                : <ul className="divide-y rounded-lg border">
-                    {historiqueVaccinalSante.map((acte, index) => {
-                      const administration = [acte.voie, acte.dose == null ? null : `${String(acte.dose).replace(".", ",")}${acte.unite ? ` ${acte.unite}` : ""}`].filter(Boolean).join(" · ");
-                      return <li key={`${acte.sourceType}:${acte.sourceId ?? index}:${acte.date.toISOString()}`} className="px-3 py-2 text-sm">
-                        <p className="font-semibold text-gray-900">{formatDate(acte.date)} — {acte.medicament}</p>
-                        <p className="text-xs text-gray-600">{acte.etape}{administration ? ` — ${administration}` : ""}</p>
-                      </li>;
-                    })}
-                  </ul>}
-            </div>
-
-            {/* Événements (avec ou sans traitement) */}
-            <EvenementsSection
-              animalId={animal.id}
-              affichageDelaiAttente={affichageDelaiAttente}
-              evenements={animal.evenements.map((e) => ({
-                ...e,
-                symptomes: e.symptomes.map((s) => ({ id: s.id, libelle: s.libelle, typeEvenementId: s.typeEvenementId })),
-                reponses: e.reponses.map((r) => ({
-                  id: r.id,
-                  questionId: r.questionId,
-                  libelleEnregistre: r.libelleEnregistre,
-                  valeur: r.valeur,
-                  questionType: r.question?.type ?? "TEXTE",
-                })),
-                traitements: animal.traitements
-                  .filter((t) => t.evenementId === e.id)
+            <AnimalHealthOverview
+              actions={vaccineActions}
+              history={historiqueVaccinalSante}
+              active={animal.statut === "ACTIF"}
+              uncertain={vaccinesUncertain}
+              careHref={withReturnTo(`/sanitaire/nouvel-evenement?animal=${encodeURIComponent(animal.nutrav)}`, tabHref("sante"))}
+              mhe={mheStatus}
+            />
+            <section id="soins" aria-label="Soins et événements" className="scroll-mt-24">
+              <EvenementsSection
+                animalId={animal.id}
+                affichageDelaiAttente={affichageDelaiAttente}
+                evenements={animal.evenements.map((e) => ({
+                  ...e,
+                  symptomes: e.symptomes.map((s) => ({ id: s.id, libelle: s.libelle, typeEvenementId: s.typeEvenementId })),
+                  reponses: e.reponses.map((r) => ({
+                    id: r.id,
+                    questionId: r.questionId,
+                    libelleEnregistre: r.libelleEnregistre,
+                    valeur: r.valeur,
+                    questionType: r.question?.type ?? "TEXTE",
+                  })),
+                  traitements: animal.traitements
+                    .filter((t) => t.evenementId === e.id)
+                    .map((t) => ({
+                      id: t.id,
+                      medicamentNom: t.medicamentNom,
+                      dateDebut: t.dateDebut.toISOString(),
+                      dureeJours: t.dureeJours,
+                      voie: t.voie,
+                      frequence: t.frequence,
+                      dose: t.dose,
+                      doseRecommandee: t.doseRecommandee,
+                      uniteDosage: t.uniteDosage,
+                      poidsUtilise: t.poidsUtilise,
+                      motif: t.motif,
+                      veterinaire: t.veterinaire,
+                      statut: t.statut,
+                      delaiAttenteViandeJ: delaisInconnus(t).viande ? null : t.delaiAttenteViandeJ ?? t.medicament?.delaiAttenteViandeJ ?? null,
+                      delaiAttenteLaitJ: delaisInconnus(t).lait ? null : t.delaiAttenteLaitJ ?? t.medicament?.delaiAttenteLaitJ ?? null,
+                      ordonnanceNumero: t.ordonnanceNumero,
+                      ordonnanceId: t.ordonnanceId,
+                      ordonnanceAAssocier: t.ordonnanceAAssocier,
+                    })),
+                }))}
+                traitementsOrphelins={animal.traitements
+                  .filter((t) => !t.evenementId)
                   .map((t) => ({
                     id: t.id,
                     medicamentNom: t.medicamentNom,
@@ -1015,31 +928,9 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                     ordonnanceNumero: t.ordonnanceNumero,
                     ordonnanceId: t.ordonnanceId,
                     ordonnanceAAssocier: t.ordonnanceAAssocier,
-                  })),
-              }))}
-              traitementsOrphelins={animal.traitements
-                .filter((t) => !t.evenementId)
-                .map((t) => ({
-                  id: t.id,
-                  medicamentNom: t.medicamentNom,
-                  dateDebut: t.dateDebut.toISOString(),
-                  dureeJours: t.dureeJours,
-                  voie: t.voie,
-                  frequence: t.frequence,
-                  dose: t.dose,
-                  doseRecommandee: t.doseRecommandee,
-                  uniteDosage: t.uniteDosage,
-                  poidsUtilise: t.poidsUtilise,
-                  motif: t.motif,
-                  veterinaire: t.veterinaire,
-                  statut: t.statut,
-                  delaiAttenteViandeJ: delaisInconnus(t).viande ? null : t.delaiAttenteViandeJ ?? t.medicament?.delaiAttenteViandeJ ?? null,
-                  delaiAttenteLaitJ: delaisInconnus(t).lait ? null : t.delaiAttenteLaitJ ?? t.medicament?.delaiAttenteLaitJ ?? null,
-                  ordonnanceNumero: t.ordonnanceNumero,
-                  ordonnanceId: t.ordonnanceId,
-                  ordonnanceAAssocier: t.ordonnanceAAssocier,
-                }))}
-            />
+                  }))}
+              />
+            </section>
           </>
         )}
 

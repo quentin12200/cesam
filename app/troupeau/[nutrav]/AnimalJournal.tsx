@@ -52,7 +52,7 @@ export default function AnimalJournal({ entries, alerts, registryHref }: {
               <li key={alert.key}>
                 <Link href={alert.href} className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950 hover:bg-amber-100">
                   <strong>{alert.label}</strong>
-                  <span>{alert.late ? "En retard depuis le" : "À faire le"} {dateFormat.format(new Date(alert.date))}</span>
+                  <span>{alert.late ? "En retard · échéance du" : "À faire jusqu’au"} {dateFormat.format(new Date(alert.date))}</span>
                 </Link>
               </li>
             ))}
