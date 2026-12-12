@@ -61,11 +61,23 @@ test("le + ouvre cinq actions en éventail sans supprimer les raccourcis d'accue
   const actions = nav.slice(nav.indexOf("const NOTER_ACTIONS"), nav.indexOf("const PLUS_GROUPS"));
   assert.deepEqual([...actions.matchAll(/label: "([^"]+)"/g)].map(([,label]) => label),
     ["Vêlage", "Saillie / IA", "Chaleur", "Pesée", "Événement"]);
-  assert.match(nav, /<FanQuickActions anchor=\{noterAnchor.current\}/);
+  assert.match(nav, /<FanQuickActions anchor=\{fanAnchor\} corner=\{desktopFan\}/);
   assert.match(nav, /\/troupeau\/pesee.*animal=/s);
   assert.match(read("app/page.tsx"), /<AccueilQuickActions\s*\/>/);
   const component = read("components/FanQuickActions.tsx");
   assert.match(component, /showModal\(\)/);
   assert.match(component, /onCancel=/);
   assert.match(read("components/FanQuickActions.module.css"), /prefers-reduced-motion: reduce/);
+});
+
+
+test("ordinateur : navigation centrée et + flottant ; sortie dans Troupeau, parage dans Santé", () => {
+  const nav = read("components/TopNav.tsx");
+  assert.match(nav, /md:justify-center/);
+  assert.match(nav, /fixed bottom-6 right-6[^"]*md:flex/);
+  const troupeau = nav.slice(nav.indexOf('title: "Troupeau"'), nav.indexOf('title: "Santé"'));
+  const sante = nav.slice(nav.indexOf('title: "Santé"'), nav.indexOf('title: "Gestion"'));
+  assert.match(troupeau, /\/finances\?nouvelle=choix.*Sortie d’animaux/);
+  assert.doesNotMatch(troupeau, /label: "Parage"/);
+  assert.match(sante, /\/parage.*Parage/);
 });

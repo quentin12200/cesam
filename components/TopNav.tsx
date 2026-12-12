@@ -14,6 +14,7 @@ import {
   HeartHandshake,
   HeartPulse,
   LayoutGrid,
+  LogOut,
   Network,
   Pill,
   Plus,
@@ -35,7 +36,7 @@ import { useActionRapide } from "@/app/components/AccueilQuickActions";
 
 // Menu principal CESAM.
 // Téléphone : barre en bas de l'écran, à portée de pouce, avec « Noter » au centre.
-// Ordinateur : même menu, en ligne dans l'en-tête vert.
+// Ordinateur : destinations centrées en haut et bouton + flottant en bas à droite.
 // Quatre destinations du quotidien ; tout le reste est rangé dans « Plus ».
 
 type Icon = ComponentType<{ size?: number; className?: string }>;
@@ -46,13 +47,13 @@ const TROUPEAU: Destination = {
   href: "/troupeau",
   label: "Troupeau",
   icon: BullHeadIcon,
-  paths: ["/troupeau", "/reproduction", "/velage", "/taureaux", "/parage"],
+  paths: ["/troupeau", "/reproduction", "/velage", "/taureaux"],
 };
 const SANTE: Destination = {
   href: "/sanitaire",
   label: "Santé",
   icon: Stethoscope,
-  paths: ["/sanitaire", "/pharmacie", "/ordonnances"],
+  paths: ["/sanitaire", "/pharmacie", "/ordonnances", "/parage"],
 };
 const PLUS_PATHS = ["/finances", "/config", "/soutien"];
 
@@ -74,8 +75,8 @@ const PLUS_GROUPS: { title: string; links: { href: string; label: string; icon: 
       { href: "/velage", label: "Vêlages", icon: Baby },
       { href: "/troupeau/identification", label: "Identification", icon: Tags },
       { href: "/troupeau/pesee", label: "Pesées", icon: Scale },
+      { href: "/finances?nouvelle=choix", label: "Sortie d’animaux", icon: LogOut },
       { href: "/troupeau/sevrage", label: "Sevrage et tarissement", icon: CalendarDays },
-      { href: "/parage", label: "Parage", icon: HoofPrintIcon },
       { href: "/taureaux", label: "Taureaux", icon: BullHeadIcon },
       { href: "/troupeau/genealogie", label: "Généalogie", icon: Network },
     ],
@@ -85,6 +86,7 @@ const PLUS_GROUPS: { title: string; links: { href: string; label: string; icon: 
     links: [
       { href: "/sanitaire", label: "Suivi sanitaire", icon: Stethoscope },
       { href: "/sanitaire/vaccins", label: "Tableau vaccinal", icon: Syringe },
+      { href: "/parage", label: "Parage", icon: HoofPrintIcon },
       { href: "/pharmacie", label: "Pharmacie", icon: Pill },
       { href: "/ordonnances", label: "Ordonnances", icon: FileText },
       { href: "/sanitaire/carnet", label: "Carnet sanitaire", icon: BookOpen },
@@ -128,6 +130,13 @@ export default function TopNav() {
   const { ouvrir, picker } = useActionRapide();
   const { hrefWithOrigin } = useOriginNavigation();
   const noterAnchor = useRef<HTMLSpanElement>(null);
+  const desktopAnchor = useRef<HTMLButtonElement>(null);
+  const [desktopFan, setDesktopFan] = useState(false);
+  const fanAnchor = desktopFan ? desktopAnchor.current : noterAnchor.current;
+  function showFan(desktop: boolean) {
+    setDesktopFan(desktop);
+    setSheet("noter");
+  }
   const animalFromFiche = /^\/troupeau\/(\d+)\/?$/.exec(pathname)?.[1];
   const fanActions = NOTER_ACTIONS.map(item => {
     if (!("href" in item)) return item;
@@ -152,7 +161,7 @@ export default function TopNav() {
         aria-label="Menu principal"
         className="print:hidden fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(0,0,0,0.06)] md:static md:z-auto md:border-green-600/40 md:bg-transparent md:pb-0 md:shadow-none"
       >
-        <div className="mx-auto flex max-w-xl items-stretch px-1 md:max-w-none md:gap-1 md:px-3 md:py-1.5">
+        <div className="mx-auto flex max-w-xl items-stretch px-1 md:max-w-none md:justify-center md:gap-1 md:px-3 md:py-1.5">
           {[JOURNEE, TROUPEAU].map((destination) => {
             const active = isActive(pathname, destination);
             return (
@@ -172,16 +181,15 @@ export default function TopNav() {
             type="button"
             aria-haspopup="dialog"
             aria-label="Ouvrir les actions rapides"
-            aria-controls={sheet === "noter" ? "cesam-fan-actions" : undefined}
-            aria-expanded={sheet === "noter"}
-            onClick={() => setSheet("noter")}
-            className={`${itemClass} text-green-800 md:bg-ocre-500 md:text-ocre-900 md:hover:bg-ocre-400`}
+            aria-controls={sheet === "noter" && !desktopFan ? "cesam-fan-actions" : undefined}
+            aria-expanded={sheet === "noter" && !desktopFan}
+            onClick={() => showFan(false)}
+            className={`${itemClass} text-green-800 md:hidden`}
           >
-            <span ref={noterAnchor} className="-mt-6 flex h-14 w-14 items-center justify-center rounded-full bg-ocre-500 text-ocre-900 shadow-lg ring-4 ring-white md:mt-0 md:h-auto md:w-auto md:bg-transparent md:text-ocre-900 md:shadow-none md:ring-0">
+            <span ref={noterAnchor} className="-mt-6 flex h-14 w-14 items-center justify-center rounded-full bg-ocre-500 text-ocre-900 shadow-lg ring-4 ring-white">
               <Plus size={28} className="md:hidden" />
-              <Plus size={20} className="hidden md:block" />
             </span>
-            <span className="invisible md:visible">Noter</span>
+            <span aria-hidden="true" className="invisible">Noter</span>
           </button>
 
           {(() => {
@@ -203,7 +211,7 @@ export default function TopNav() {
             aria-haspopup="dialog"
             aria-expanded={sheet === "plus"}
             onClick={() => setSheet("plus")}
-            className={`${itemClass} ${itemState(plusActive)} md:ml-auto`}
+            className={`${itemClass} ${itemState(plusActive)}`}
           >
             <IconBubble icon={LayoutGrid} active={plusActive} />
             <span>Plus</span>
@@ -211,8 +219,18 @@ export default function TopNav() {
         </div>
       </nav>
 
-      {mounted && sheet === "noter" && noterAnchor.current && createPortal(
-        <FanQuickActions anchor={noterAnchor.current} actions={fanActions} onClose={fermer} onAction={ouvrir} />,
+      {mounted && createPortal(
+        <button ref={desktopAnchor} type="button" aria-label="Ouvrir les actions rapides" title="Noter une action"
+          aria-haspopup="dialog" aria-expanded={sheet === "noter" && desktopFan}
+          aria-controls={sheet === "noter" && desktopFan ? "cesam-fan-actions" : undefined}
+          onClick={() => showFan(true)}
+          className="print:hidden fixed bottom-6 right-6 z-40 hidden h-14 w-14 items-center justify-center rounded-full bg-ocre-500 text-ocre-900 shadow-xl ring-4 ring-white hover:bg-ocre-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-800 md:flex">
+          <Plus size={28} aria-hidden="true" />
+        </button>, document.body,
+      )}
+
+      {mounted && sheet === "noter" && fanAnchor && createPortal(
+        <FanQuickActions anchor={fanAnchor} corner={desktopFan} actions={fanActions} onClose={fermer} onAction={ouvrir} />,
         document.body,
       )}
 

@@ -8,12 +8,17 @@ import styles from "./FanQuickActions.module.css";
 
 type BaseAction = { label: string; icon: ComponentType<{ size?: number }>; colors: string };
 export type FanAction = BaseAction & ({ action: ActionRapide } | { href: string });
-export const fanSpread = [
+const fanSpread = [
   [-0.96, 0.31], [-0.66, 0.79], [0, 1], [0.66, 0.79], [0.96, 0.31],
 ] as const;
 
-export default function FanQuickActions({ anchor, actions, onClose, onAction }: {
+const cornerSpread = [
+  [-1, 0.12], [-0.87, 0.56], [-0.62, 0.91], [-0.29, 1.29], [0, 1.69],
+] as const;
+
+export default function FanQuickActions({ anchor, corner = false, actions, onClose, onAction }: {
   anchor: HTMLElement;
+  corner?: boolean;
   actions: readonly FanAction[];
   onClose: () => void;
   onAction: (action: ActionRapide) => void;
@@ -27,11 +32,12 @@ export default function FanQuickActions({ anchor, actions, onClose, onAction }: 
     if (!dialog) return;
     function measure() {
       const rect = anchor.getBoundingClientRect();
+      if (rect.width === 0) { onClose(); return; }
       const width = document.documentElement.clientWidth;
       const radius = Math.max(70, Math.min(163, (width - 72) / 2));
       const edge = radius + 36;
       const center = rect.left + rect.width / 2;
-      const x = Math.max(edge, Math.min(width - edge, center));
+      const x = corner ? center : Math.max(edge, Math.min(width - edge, center));
       const y = rect.top + rect.height / 2;
       setPlace({ x, y, radius, sign: y > window.innerHeight / 2 ? -1 : 1 });
     }
@@ -43,7 +49,7 @@ export default function FanQuickActions({ anchor, actions, onClose, onAction }: 
       window.removeEventListener("resize", measure);
       if (dialog.open) dialog.close();
     };
-  }, [anchor]);
+  }, [anchor, corner, onClose]);
 
   return (
     <dialog
@@ -55,7 +61,7 @@ export default function FanQuickActions({ anchor, actions, onClose, onAction }: 
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
     >
       {place && actions.map((item, index) => {
-        const [u, v] = fanSpread[index];
+        const [u, v] = (corner ? cornerSpread : fanSpread)[index];
         const dx = place.radius * u;
         const dy = place.radius * place.sign * v;
         const coords = {

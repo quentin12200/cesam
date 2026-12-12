@@ -25,7 +25,7 @@ test("la barre du navigateur suit le sapin de l'en-tête",()=>{
 
 test("l'ocre signale les actions « Noter », toujours avec un texte foncé",()=>{
  const nav=read("components/TopNav.tsx");
- assert.match(nav,/md:bg-ocre-500 md:text-ocre-900/);
+ assert.match(nav,/fixed bottom-6 right-6[^"]*bg-ocre-500 text-ocre-900[^"]*md:flex/);
  assert.match(nav,/bg-ocre-500 text-ocre-900 shadow-lg/);
  assert.match(read("app/troupeau/TroupeauLigneActions.tsx"),/bg-ocre-500 text-ocre-900/);
  assert.match(read("app/components/NoteVoiceButton.tsx"),/bg-ocre-500 text-ocre-900/);
