@@ -863,14 +863,16 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
         {onglet === "sante" && (
           <>
             <AnimalHealthOverview
-              actions={vaccineActions}
+              actions={vaccineActions.map(({ protocoleId, etapeId, etapeLabel, medicamentNom, statut, dateMin, dateMax }) => ({
+                protocoleId, etapeId, etapeLabel, medicamentNom, statut, dateMin, dateMax,
+              }))}
               history={historiqueVaccinalSante}
               active={animal.statut === "ACTIF"}
               uncertain={vaccinesUncertain}
               careHref={withReturnTo(`/sanitaire/nouvel-evenement?animal=${encodeURIComponent(animal.nutrav)}`, tabHref("sante"))}
               mhe={mheStatus}
-            />
-            <section id="soins" aria-label="Soins et événements" className="scroll-mt-24">
+              careCount={animal.evenements.length + animal.traitements.filter((t) => !t.evenementId).length}
+            >
               <EvenementsSection
                 animalId={animal.id}
                 affichageDelaiAttente={affichageDelaiAttente}
@@ -930,7 +932,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                     ordonnanceAAssocier: t.ordonnanceAAssocier,
                   }))}
               />
-            </section>
+            </AnimalHealthOverview>
           </>
         )}
 
