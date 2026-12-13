@@ -12,7 +12,7 @@ export type Zone = {
 };
 
 export type Building = { id: string; name: string; zones: Zone[]; kind?: "prairie" | "batiment" };
-export type Animal = { id: string; kind: "Vache" | "Taureau" | "Veau" | "Génisse"; due?: string; confirmedEmpty?: boolean; finishing?: boolean; place?: string; mother?: string; dam?: string; databaseId: string; independent?: boolean; age?: string; weaning?: "nonSevres" | "aSevrer" };
+export type Animal = { id: string; kind: "Vache" | "Taureau" | "Veau" | "Génisse"; due?: string; confirmedEmpty?: boolean; finishing?: boolean; place?: string; mother?: string; dam?: string; databaseId: string; name?: string; independent?: boolean; age?: string; weaning?: "nonSevres" | "aSevrer" };
 export type Plan = { buildings: Building[]; animals: Animal[] };
 
 export type Placement = { target: string | null; wean: boolean };
@@ -25,6 +25,16 @@ export function location(animal: Animal, plan: Plan) {
   if (!animal.mother || !place) return place;
   const building = plan.buildings.find(site => site.zones.some(box => box.id === place && box.kind === "case"));
   return building?.zones.find(box => box.kind === "veaux" && box.parent === place)?.id ?? place;
+}
+
+export function matchesAnimalSearch(animal: Pick<Animal, "id" | "name">, query: string) {
+  const normalize = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+  const term = normalize(query);
+  return normalize(animal.id).includes(term) || !!animal.name && normalize(animal.name).includes(term);
+}
+
+export function bullsFirst(items: readonly Animal[]): Animal[] {
+  return items.filter(item => item.kind === "Taureau").concat(items.filter(item => item.kind !== "Taureau"));
 }
 
 export function animalsAwaitingDistribution(plan: Plan, building: Building) {

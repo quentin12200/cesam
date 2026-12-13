@@ -2,6 +2,9 @@
 
 import { useEffect } from "react";
 
+// Les accordéons du contenu restent ouverts indépendamment des menus.
+const menusOuverts = "details[open]:not([data-keep-open])";
+
 function fermer(details: HTMLDetailsElement) {
   details.removeAttribute("open");
 }
@@ -10,20 +13,20 @@ export default function GlobalDropdownDismissal() {
   useEffect(() => {
     function fermerHorsMenu(event: PointerEvent) {
       const cible = event.target as Node;
-      document.querySelectorAll<HTMLDetailsElement>("details[open]").forEach((details) => {
+      document.querySelectorAll<HTMLDetailsElement>(menusOuverts).forEach((details) => {
         if (!details.contains(cible)) fermer(details);
       });
     }
 
     function fermerSurEchap(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
-      document.querySelectorAll<HTMLDetailsElement>("details[open]").forEach(fermer);
+      document.querySelectorAll<HTMLDetailsElement>(menusOuverts).forEach(fermer);
     }
 
     function garderUnSeulMenu(event: Event) {
       const ouvert = event.target;
-      if (!(ouvert instanceof HTMLDetailsElement) || !ouvert.open) return;
-      document.querySelectorAll<HTMLDetailsElement>("details[open]").forEach((details) => {
+      if (!(ouvert instanceof HTMLDetailsElement) || !ouvert.matches(menusOuverts)) return;
+      document.querySelectorAll<HTMLDetailsElement>(menusOuverts).forEach((details) => {
         const memeArbre = details === ouvert || details.contains(ouvert) || ouvert.contains(details);
         if (!memeArbre) fermer(details);
       });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  animalsAwaitingDistribution, applyPlacements, isAwaitingCalfMove, location, prepareMovements, projectPlan, validatePlacements,
+  animalsAwaitingDistribution, applyPlacements, bullsFirst, isAwaitingCalfMove, location, matchesAnimalSearch, prepareMovements, projectPlan, validatePlacements,
   type Animal, type Plan, type Project, type Zone,
 } from "./placements.ts";
 
@@ -84,4 +84,17 @@ test("une sélection de plusieurs veaux prépare une seule opération de sevrage
   assert.equal(validatePlacements(live, batch), undefined);
   assert.match(validatePlacements(live, prepareMovements(live, [calf.id, secondCalf.id], calfBox.id)) ?? "", /capacité/);
   assert.equal(live.animals[1].weaning, "aSevrer");
+});
+
+test("la recherche du plan trouve un numéro partiel ou un nom sans accents ni casse", () => {
+  const animal = { ...mother, id: "0095", name: "Mickéy" };
+  assert.equal(matchesAnimalSearch(animal, " MICKEY "), true);
+  assert.equal(matchesAnimalSearch(animal, "009"), true);
+  assert.equal(matchesAnimalSearch(animal, "Minnie"), false);
+  assert.equal(matchesAnimalSearch(mother, "Mickey"), false);
+});
+
+test("l’affichage met le taureau en tête sans réordonner les autres animaux", () => {
+  const bull: Animal = { id: "300", databaseId: "bull", kind: "Taureau" };
+  assert.deepEqual(bullsFirst([mother, calf, bull]).map(item => item.id), [bull.id, mother.id, calf.id]);
 });

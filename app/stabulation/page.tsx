@@ -14,7 +14,7 @@ export default async function StabulationPage() {
     where: { statut: "ACTIF" },
     orderBy: { nutrav: "asc" },
     select: {
-      id: true, nutrav: true, danais: true, sexbov: true, estGenisse: true, categorie: true,
+      id: true, nutrav: true, nobovi: true, danais: true, sexbov: true, estGenisse: true, categorie: true,
       sevreFait: true, tarieFaite: true,
       mere: { select: { nutrav: true } },
       velageVeau: { select: { vache: { select: { nutrav: true } } } },
@@ -46,7 +46,7 @@ export default async function StabulationPage() {
     const weaning = kind === "Veau" && !a.sevreFait
       ? classifyWeaningWindow(a.danais, 6, today)
       : null;
-    return { id: a.nutrav, databaseId: a.id, kind, age: formatAge(a.danais), finishing, confirmedEmpty,
+    return { id: a.nutrav, databaseId: a.id, ...(a.nobovi?.trim() ? { name: a.nobovi.trim() } : {}), kind, age: formatAge(a.danais), finishing, confirmedEmpty,
       ...(due ? { due } : {}),
       ...(kind === "Veau" && mother ? { dam: mother.nutrav } : {}),
       ...(weaning ? {
