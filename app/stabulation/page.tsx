@@ -1,3 +1,4 @@
+import { deploymentEnvironment } from "@/lib/database-guard";
 import { prisma } from "@/lib/prisma";
 import { getCategorie, formatAge } from "@/lib/utils";
 import { getCurrentCycleBreeding } from "@/lib/current-reproduction-cycle";
@@ -53,5 +54,5 @@ export default async function StabulationPage() {
       } : {}),
     };
   });
-  return <Stabulation animals={animals} />;
+  return <Stabulation animals={animals} syncEnabled={["beta", "local"].includes(deploymentEnvironment(process.env))} />;
 }

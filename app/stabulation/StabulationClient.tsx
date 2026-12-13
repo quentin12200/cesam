@@ -1,5 +1,8 @@
 "use client";
 
+import PlanSync from "./PlanSync";
+import { restoreHerd, snapshot } from "./shared-plan";
+
 import TroupeauTabs from "@/components/TroupeauTabs";
 import { withReturnTo } from "@/lib/origin-navigation";
 import { useRouter } from "next/navigation";
@@ -89,7 +92,7 @@ function mergeSavedLeftCases(saved: Plan): Plan {
   };
 }
 
-export default function Stabulation({ animals }: { animals: Animal[] }) {
+export default function Stabulation({ animals, syncEnabled = false }: { animals: Animal[]; syncEnabled?: boolean }) {
   const router = useRouter();
   const [livePlan, setPlan] = useState<Plan>({ ...initial, animals });
   const [projects, setProjects] = useState<Project[]>([]);
@@ -732,6 +735,17 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
     <main className="mx-auto max-w-none space-y-2 px-3 py-2 text-slate-900">
       <TroupeauTabs />
       <h1 className="text-xl font-semibold text-emerald-950">Mes lieux de vie</h1>
+      {syncEnabled && <PlanSync data={snapshot(livePlan, projects)} ready={ready} blocked={savingMoves || editing || !!confirmMove || confirmApply}
+        normalize={shared => snapshot(restoreHerd(shared.plan, animals), shared.projects)}
+        onRestore={shared => {
+          const restored = restoreHerd(shared.plan, animals);
+          localStorage.setItem(storageKey, JSON.stringify(restored));
+          localStorage.setItem(projectsKey, JSON.stringify(shared.projects));
+          setPlan(restored);
+          setProjects(shared.projects);
+          setBuildingId(restored.buildings[0].id);
+          switchPlan("");
+        }} />}
       <section className={"space-y-2 rounded-lg border p-2 " + (project ? "border-blue-300 bg-blue-50" : "border-slate-200 bg-white")} aria-label="Projets de déplacement">
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-sm font-bold">{project ? "Projet de déplacement" : "Situation actuelle"}
