@@ -1,9 +1,11 @@
 import { endOfDay } from "date-fns";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { findCalfWithCurrentCycle } from "@/lib/weaning-dry-off-data";
+import type { Prisma } from "@prisma/client";
+import { getCategorie } from "@/lib/utils";
+import { calfCycleSelect, findCalfWithCurrentCycle } from "@/lib/weaning-dry-off-data";
 import type { RevertStep } from "@/lib/action-log";
-import type { WeaningDryOffAction } from "@/lib/weaning-dry-off";
+import { getCurrentCalvingCycle, type CurrentCalvingCycle, type WeaningDryOffAction } from "@/lib/weaning-dry-off";
 
 const ACTIONS: WeaningDryOffAction[] = [
   "COMBINED",
@@ -246,73 +248,11 @@ export async function POST(request: NextRequest) {
 
   let automaticDryOff = false;
   const effectiveActionDate = actionDate as Date;
-  const revertSteps: RevertStep[] = [];
   let undoId = "";
 
   try {
     await prisma.$transaction(async (tx) => {
-      if (mustWean) {
-        revertSteps.push({
-          op: "update",
-          model: "animal",
-          where: { id: calf.id },
-          data: {
-            sevreFait: calf.sevreFait,
-            dateSevrage: calf.dateSevrage?.toISOString() ?? null,
-          },
-        });
-        await tx.animal.update({
-          where: { id: calf.id },
-          data: { sevreFait: true, dateSevrage: effectiveActionDate },
-        });
-        if (currentCycle && mother) {
-          const remainingCalves = await tx.animal.count({
-            where: {
-              id: { in: currentCycle.linkedCalves.map((linkedCalf) => linkedCalf.id) },
-              statut: "ACTIF",
-              sevreFait: false,
-            },
-          });
-          automaticDryOff = !mother.tarieFaite && remainingCalves === 0;
-        }
-      }
-
-      const mustDryOff = manualDryOff || automaticDryOff;
-      if (mustDryOff && mother && !mother.tarieFaite) {
-        revertSteps.push({
-          op: "update",
-          model: "animal",
-          where: { id: mother.id },
-          data: {
-            tarieFaite: mother.tarieFaite,
-            dateTarie: mother.dateTarie?.toISOString() ?? null,
-          },
-        });
-        await tx.animal.update({
-          where: { id: mother.id },
-          data: { tarieFaite: true, dateTarie: effectiveActionDate },
-        });
-      }
-
-      if (revertSteps.length > 0) {
-        const description = mustWean
-          ? automaticDryOff && mother
-            ? `Sevrage de ${calf.nutrav} et tarissement automatique de ${mother.nutrav}`
-            : `Sevrage de ${calf.nutrav}`
-          : `Tarissement manuel de ${mother?.nutrav ?? "la mère"}`;
-        const log = await tx.actionLog.create({
-          data: {
-            type: mustWean
-              ? automaticDryOff
-                ? "SEVRAGE_TARISSEMENT_AUTO"
-                : "SEVRAGE"
-              : "TARISSEMENT_MANUEL",
-            description,
-            revertData: JSON.stringify(revertSteps),
-          },
-        });
-        undoId = log.id;
-      }
+      ({ automaticDryOff, undoId } = await recordWeaning(tx, calf, currentCycle, effectiveActionDate, mustWean, manualDryOff));
     });
   } catch (error) {
     console.error("POST /api/sevrage-tarissement error:", error);
@@ -362,4 +302,120 @@ export async function POST(request: NextRequest) {
       : null,
     _undoId: undoId,
   });
+}
+
+async function recordWeaning(
+  tx: Prisma.TransactionClient,
+  calf: { id: string; nutrav: string; sevreFait: boolean; dateSevrage: Date | null },
+  currentCycle: CurrentCalvingCycle | null,
+  effectiveActionDate: Date,
+  mustWean: boolean,
+  manualDryOff: boolean,
+) {
+  const mother = currentCycle?.mother ?? null;
+  let automaticDryOff = false;
+  const revertSteps: RevertStep[] = [];
+  let undoId = "";
+  if (mustWean) {
+    revertSteps.push({
+      op: "update",
+      model: "animal",
+      where: { id: calf.id },
+      data: {
+        sevreFait: calf.sevreFait,
+        dateSevrage: calf.dateSevrage?.toISOString() ?? null,
+      },
+    });
+    const updated = await tx.animal.updateMany({
+      where: { id: calf.id, statut: "ACTIF", sevreFait: false },
+      data: { sevreFait: true, dateSevrage: effectiveActionDate },
+    });
+    if (!updated.count) throw new Error("Sevrage déjà enregistré ou veau sorti.");
+    if (currentCycle && mother) {
+      const remainingCalves = await tx.animal.count({
+        where: {
+          id: { in: currentCycle.linkedCalves.map((linkedCalf) => linkedCalf.id) },
+          statut: "ACTIF",
+          sevreFait: false,
+        },
+      });
+      automaticDryOff = !mother.tarieFaite && remainingCalves === 0;
+    }
+  }
+
+  const mustDryOff = manualDryOff || automaticDryOff;
+  if (mustDryOff && mother && !mother.tarieFaite) {
+    revertSteps.push({
+      op: "update",
+      model: "animal",
+      where: { id: mother.id },
+      data: {
+        tarieFaite: mother.tarieFaite,
+        dateTarie: mother.dateTarie?.toISOString() ?? null,
+      },
+    });
+    await tx.animal.update({
+      where: { id: mother.id },
+      data: { tarieFaite: true, dateTarie: effectiveActionDate },
+    });
+  }
+
+  if (revertSteps.length > 0) {
+    const description = mustWean
+      ? automaticDryOff && mother
+        ? `Sevrage de ${calf.nutrav} et tarissement automatique de ${mother.nutrav}`
+        : `Sevrage de ${calf.nutrav}`
+      : `Tarissement manuel de ${mother?.nutrav ?? "la mère"}`;
+    const log = await tx.actionLog.create({
+      data: {
+        type: mustWean
+          ? automaticDryOff
+            ? "SEVRAGE_TARISSEMENT_AUTO"
+            : "SEVRAGE"
+          : "TARISSEMENT_MANUEL",
+        description,
+        revertData: JSON.stringify(revertSteps),
+      },
+    });
+    undoId = log.id;
+  }
+  return { automaticDryOff, undoId };
+}
+
+class StabulationWeaningConflict extends Error {}
+
+export async function PATCH(request: NextRequest) {
+  const body = await request.json().catch(() => null);
+  const ids: unknown = body?.calfIds;
+  if (!Array.isArray(ids) || !ids.length || ids.some(id => typeof id !== "string" || !id)) {
+    return NextResponse.json({ error: "Sélection de veaux invalide." }, { status: 400 });
+  }
+
+  const calfIds = [...new Set<string>(ids)];
+  const effectiveActionDate = new Date();
+  try {
+    await prisma.$transaction(async tx => {
+      const calves = await tx.animal.findMany({
+        where: { id: { in: calfIds }, statut: "ACTIF" },
+        select: { ...calfCycleSelect, sexbov: true, estGenisse: true, categorie: true },
+        orderBy: { id: "asc" },
+      });
+      if (calves.length !== calfIds.length || calves.some(calf =>
+        !["VEAU_M", "VELLE"].includes(getCategorie(calf.sexbov, calf.danais, calf.estGenisse, calf.categorie)),
+      )) {
+        throw new StabulationWeaningConflict("Un veau du plan est sorti ou a changé de catégorie. Actualise le plan.");
+      }
+      for (const calf of calves) {
+        // Un veau sevré entre-temps conserve sa date et son historique.
+        if (!calf.sevreFait) await recordWeaning(tx, calf, getCurrentCalvingCycle(calf), effectiveActionDate, true, false);
+      }
+    }, { maxWait: 10_000, timeout: 30_000 });
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    if (error instanceof StabulationWeaningConflict) {
+      return NextResponse.json({ error: error.message }, { status: 409 });
+    }
+    console.error("PATCH /api/sevrage-tarissement error:", error);
+    return NextResponse.json({ error: "L’enregistrement des sevrages a échoué. Vérifie le plan puis réessaie." }, { status: 500 });
+  }
 }
