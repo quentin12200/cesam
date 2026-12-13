@@ -3,9 +3,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { getCategorie } from "@/lib/utils";
+import { isStabulationCalf } from "@/lib/stabulation-calf";
 import { calfCycleSelect, findCalfWithCurrentCycle } from "@/lib/weaning-dry-off-data";
 import type { RevertStep } from "@/lib/action-log";
-import { getCurrentCalvingCycle, type CurrentCalvingCycle, type WeaningDryOffAction } from "@/lib/weaning-dry-off";
+import { getCurrentCalvingCycle, resolveCalfMother, type CurrentCalvingCycle, type WeaningDryOffAction } from "@/lib/weaning-dry-off";
 
 const ACTIONS: WeaningDryOffAction[] = [
   "COMBINED",
@@ -397,12 +398,17 @@ export async function PATCH(request: NextRequest) {
     await prisma.$transaction(async tx => {
       const calves = await tx.animal.findMany({
         where: { id: { in: calfIds }, statut: "ACTIF" },
-        select: { ...calfCycleSelect, sexbov: true, estGenisse: true, categorie: true },
+        select: { ...calfCycleSelect, sexbov: true, estGenisse: true, categorie: true,
+          mere: { select: { id: true, statut: true, tarieFaite: true } },
+        },
         orderBy: { id: "asc" },
       });
-      if (calves.length !== calfIds.length || calves.some(calf =>
-        !["VEAU_M", "VELLE"].includes(getCategorie(calf.sexbov, calf.danais, calf.estGenisse, calf.categorie)),
-      )) {
+      if (calves.length !== calfIds.length || calves.some(calf => {
+        const category = getCategorie(calf.sexbov, calf.danais, calf.estGenisse, calf.categorie);
+        const mother = resolveCalfMother<{ id: string; statut: string; tarieFaite: boolean }>(calf);
+        const withMother = !!mother && mother.id !== calf.id && mother.statut === "ACTIF" && !mother.tarieFaite;
+        return !isStabulationCalf(category, withMother || calf.sevreFait);
+      })) {
         throw new StabulationWeaningConflict("Un veau du plan est sorti ou a changé de catégorie. Actualise le plan.");
       }
       for (const calf of calves) {
