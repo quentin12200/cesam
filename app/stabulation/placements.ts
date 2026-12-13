@@ -12,7 +12,7 @@ export type Zone = {
 };
 
 export type Building = { id: string; name: string; zones: Zone[]; kind?: "prairie" | "batiment" };
-export type Animal = { id: string; kind: "Vache" | "Taureau" | "Veau" | "Génisse"; due?: string; confirmedEmpty?: boolean; finishing?: boolean; place?: string; mother?: string; dam?: string; databaseId: string; name?: string; independent?: boolean; age?: string; weaning?: "nonSevres" | "aSevrer" };
+export type Animal = { id: string; kind: "Vache" | "Taureau" | "Veau" | "Génisse"; due?: string; confirmedEmpty?: boolean; confirmedPregnant?: boolean; finishing?: "A_ENGRAISSER" | "ENGRAISSEMENT"; place?: string; mother?: string; dam?: string; databaseId: string; name?: string; independent?: boolean; age?: string; weaning?: "nonSevres" | "aSevrer" };
 export type Plan = { buildings: Building[]; animals: Animal[] };
 
 export type Placement = { target: string | null; wean: boolean };
@@ -135,4 +135,26 @@ export function validatePlacements(plan: Plan, moves: Record<string, Placement>,
       return "La capacité de la case de destination est dépassée.";
     }
   }
+}
+
+export const finishingInfo = {
+  A_ENGRAISSER: { code: "AE", label: "À engraisser", color: "bg-amber-50 text-amber-950 border-amber-700 border-dashed" },
+  ENGRAISSEMENT: { code: "E", label: "En engraissement", color: "bg-amber-900 text-white border-amber-900" },
+} as const;
+
+export type AnimalCategory = "depassees" | "imminentes" | "gestantes" | "confirmation" | "vides" | "aSevrer" | "nonSevres" | "sevres" | "taureaux";
+
+export function daysUntilDue(due: string, now = new Date()) {
+  return Math.round((Date.parse(due) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+}
+
+export function animalCategory(item: Animal, now = new Date()): AnimalCategory {
+  if (item.kind === "Taureau") return "taureaux";
+  if (item.kind === "Veau") return item.weaning ?? "sevres";
+  if (item.confirmedEmpty) return "vides";
+  if (item.due && Number.isFinite(Date.parse(item.due))) {
+    const days = daysUntilDue(item.due, now);
+    return days < 0 ? "depassees" : days <= 7 ? "imminentes" : "gestantes";
+  }
+  return item.confirmedPregnant ? "gestantes" : "confirmation";
 }

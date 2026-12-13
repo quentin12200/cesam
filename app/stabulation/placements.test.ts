@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  animalsAwaitingDistribution, applyPlacements, bullsFirst, isAwaitingCalfMove, location, matchesAnimalSearch, prepareMovements, projectPlan, validatePlacements,
+  animalCategory, finishingInfo, animalsAwaitingDistribution, applyPlacements, bullsFirst, isAwaitingCalfMove, location, matchesAnimalSearch, prepareMovements, projectPlan, validatePlacements,
   type Animal, type Plan, type Project, type Zone,
 } from "./placements.ts";
 
@@ -97,4 +97,18 @@ test("la recherche du plan trouve un numéro partiel ou un nom sans accents ni c
 test("l’affichage met le taureau en tête sans réordonner les autres animaux", () => {
   const bull: Animal = { id: "300", databaseId: "bull", kind: "Taureau" };
   assert.deepEqual(bullsFirst([mother, calf, bull]).map(item => item.id), [bull.id, mother.id, calf.id]);
+});
+
+test("la destination engraissement est indépendante du diagnostic de gestation", () => {
+  const now = new Date(2026, 11, 13);
+  assert.notEqual(finishingInfo.A_ENGRAISSER.code, finishingInfo.ENGRAISSEMENT.code);
+  for (const finishing of ["A_ENGRAISSER", "ENGRAISSEMENT"] as const) {
+    const cow = { ...mother, finishing };
+    assert.equal(animalCategory(cow, now), "confirmation");
+    assert.equal(animalCategory({ ...cow, confirmedEmpty: true }, now), "vides");
+    assert.equal(animalCategory({ ...cow, confirmedPregnant: true }, now), "gestantes");
+    assert.equal(animalCategory({ ...cow, confirmedPregnant: true, due: "2026-12-30" }, now), "gestantes");
+    assert.equal(animalCategory({ ...cow, confirmedPregnant: true, due: "2026-12-19" }, now), "imminentes");
+    assert.equal(animalCategory({ ...cow, confirmedPregnant: true, due: "2026-12-12" }, now), "depassees");
+  }
 });

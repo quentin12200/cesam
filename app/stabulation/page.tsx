@@ -30,7 +30,7 @@ export default async function StabulationPage() {
   const today = new Date();
   const animals: Animal[] = rows.map(a => {
     const cat = getCategorie(a.sexbov, a.danais, a.estGenisse, a.categorie);
-    const finishing = cat === "A_ENGRAISSER" || cat === "ENGRAISSEMENT";
+    const finishing = cat === "A_ENGRAISSER" || cat === "ENGRAISSEMENT" ? cat : undefined;
     const motherId = resolveCalfMother(a)?.nutrav;
     const mother = motherId && motherId !== a.nutrav ? active.get(motherId) : undefined;
     const withMother = !a.sevreFait && !!mother && !mother.tarieFaite;
@@ -46,7 +46,7 @@ export default async function StabulationPage() {
     const weaning = kind === "Veau" && !a.sevreFait
       ? classifyWeaningWindow(a.danais, 6, today)
       : null;
-    return { id: a.nutrav, databaseId: a.id, ...(a.nobovi?.trim() ? { name: a.nobovi.trim() } : {}), kind, age: formatAge(a.danais), finishing, confirmedEmpty,
+    return { id: a.nutrav, databaseId: a.id, ...(a.nobovi?.trim() ? { name: a.nobovi.trim() } : {}), kind, age: formatAge(a.danais), finishing, confirmedEmpty, confirmedPregnant,
       ...(due ? { due } : {}),
       ...(kind === "Veau" && mother ? { dam: mother.nutrav } : {}),
       ...(weaning ? {
