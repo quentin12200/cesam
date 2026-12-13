@@ -243,6 +243,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
   const selectedIds = group.length ? group.filter(id => plan.animals.some(item => item.id === id)) : animal ? [animal.id] : [];
   const selectionAnchor = selectedIds[0];
   const waiting = bullsFirst(animalsAwaitingDistribution(plan, building));
+  const allWaitingSelected = waiting.length > 0 && waiting.every(item => group.includes(item.id));
   const count = (id: string, kind: Animal["kind"]) => plan.animals.filter(item => item.kind === kind && !item.mother && location(item, plan) === id).length;
   const occupiedTotal = (box: Zone) => count(box.id, "Vache") + count(box.id, "Génisse") + count(box.id, "Veau") + count(box.id, "Taureau");
   const totalCapacity = (box: Zone) => box.capacity + Number(box.bull);
@@ -834,14 +835,14 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
         <p>Le lieu sera supprimé. Les {plan.animals.filter(item => location(item, plan) === building.id || building.zones.some(box => box.id === location(item, plan))).length} animaux présents seront remis dans la liste à placer, sans être supprimés.</p>
         <div className="mt-2 flex gap-2"><button type="button" className={button + " text-red-700"} onClick={deleteBuilding}>Confirmer la suppression</button><button type="button" className={button} onClick={() => setBuildingAction(null)}>Annuler</button></div>
       </section>}
-      <div className="flex flex-wrap items-start gap-2">
-        <div className="grid min-w-0 flex-1 grid-cols-2 gap-2 lg:grid-cols-4">
+      <div className="flex flex-wrap items-start gap-2 lg:sticky lg:top-0 lg:z-40 lg:rounded-lg lg:border lg:border-slate-200 lg:bg-white lg:p-1.5 lg:shadow-sm">
+        <div className="grid min-w-0 flex-1 grid-cols-2 gap-2 lg:flex lg:overflow-x-auto lg:p-0.5">
           {plan.buildings.map(site => {
             const cases = site.zones.filter(box => box.kind === "case");
             const waitingCount = animalsAwaitingDistribution(plan, site).length;
             const calves = plan.animals.filter(item => item.mother && findSite(location(item, plan))?.id === site.id).length;
             return (
-              <div key={site.id} className="min-w-0 space-y-1">
+              <div key={site.id} className="min-w-0 space-y-1 lg:min-w-[9rem] lg:flex-1">
                 <button type="button" aria-pressed={site.id === building.id}
                   className={"w-full rounded-lg border px-3 py-2 text-left text-xs " + (site.id === building.id ? "border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600" : "border-slate-200 bg-white hover:bg-slate-50")}
                   onClick={() => selectBuilding(site.id)}
@@ -858,7 +859,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
                     ? <span className="mt-1 inline-block rounded-md bg-amber-200 px-2 py-0.5 text-sm font-extrabold text-amber-950">{waitingCount} à répartir</span>
                     : <span className="block text-xs text-slate-500">0 à répartir</span>)}
                 </button>
-                {!editing && selectionAnchor && <button type="button" className={button + " w-full"} onClick={() => move(selectionAnchor, site.id)}>Déposer {selectedIds.length > 1 ? "le groupe " : ""}ici<span className="sr-only"> · {site.name}</span></button>}
+                {!editing && selectionAnchor && <button type="button" className={button + " w-full lg:hidden"} onClick={() => move(selectionAnchor, site.id)}>Déposer {selectedIds.length > 1 ? "le groupe " : ""}ici<span className="sr-only"> · {site.name}</span></button>}
               </div>
             );
           })}
@@ -875,7 +876,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
 
       {group.length > 0 && selectionAnchor && !editing && <div className="hidden items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-2 text-sm lg:flex">
         <button type="button" draggable className={button + " cursor-grab"} onDragStart={event => event.dataTransfer.setData("text/plain", selectionAnchor)}>{selectedIds.length} sélectionnés · Glisser le groupe</button>
-        <span>Ou clique sur « {selectedIds.length > 1 ? "Déposer le groupe ici" : "Déposer ici"} » ou « Placer ici ».</span>
+        <span>Glisse le groupe vers une case ou un bâtiment.</span>
         <button type="button" className={button + " ml-auto"} onClick={() => { setGroup([]); choose(""); }}>Effacer la sélection</button>
       </div>}
       <div className="sticky top-0 z-30 space-y-2 rounded-lg border border-slate-300 bg-white p-2 shadow-sm lg:hidden">
@@ -897,7 +898,17 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
       </div>}
       {waiting.length > 0 && <section ref={element => { if (locatedPlace === building.id) locatedPlaceRef.current = element; }}
         className={"rounded-lg border border-amber-300 bg-amber-50 p-2 " + (locatedPlace === building.id ? "ring-2 ring-sky-600" : "")} aria-label="Animaux à répartir">
-        <h2 className="text-sm font-bold text-amber-950">À répartir · {waiting.length}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-amber-950">À répartir · {waiting.length}</h2>
+          {!editing && <label className="flex min-h-8 cursor-pointer items-center gap-2 text-sm font-semibold text-amber-950">
+            <input type="checkbox" checked={allWaitingSelected} onChange={event => {
+              const ids = waiting.map(item => item.id);
+              if (event.target.checked) { setGroup(ids); choose(""); }
+              else { setGroup(current => current.filter(id => !ids.includes(id))); if (ids.includes(selected)) choose(""); }
+            }} />
+            {allWaitingSelected ? "Tout désélectionner" : "Tout sélectionner"}
+          </label>}
+        </div>
         <div className="mt-1 flex flex-wrap gap-2">
           {waiting.map(item => <div key={item.id} className="flex items-center gap-1">
             <input type="checkbox" aria-label={"Sélectionner " + item.id + " à répartir"} checked={group.includes(item.id)} onChange={() => toggleGroup(item.id)} />
@@ -920,7 +931,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
         </div>
         <p className="mb-3 text-sm text-slate-600">{selectingGroup ? "Touche les numéros à sélectionner, puis choisis la destination." : "Glisse les animaux ici."}</p>
         <div className="flex flex-wrap gap-2">{bullsFirst(plan.animals.filter(item => location(item, plan) === building.id && !item.mother)).map(item => <div key={item.id} className="rounded border border-emerald-200 bg-white p-1"><button type="button" draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} onDoubleClick={() => { if (!selectingGroup) openAnimal(item.id); }} onClick={event => (event.ctrlKey || event.metaKey) ? toggleGroup(item.id, true) : selectAnimal(item)} title={animalDetails(item)} className={"rounded px-2 py-1 text-xs font-bold ring-1 " + categoryInfo[animalCategory(item)].color}>{item.kind === "Taureau" && <BullHeadIcon size={15} className="mr-1 inline-block" />}{item.id}<FinishingBadge status={item.finishing} compact />{isAwaitingCalfMove(item, plan) && <span title={moveAlert} aria-label={moveAlert}> ⚠</span>}</button>{plan.animals.filter(calf => calf.mother === item.id).map(calf => <button type="button" key={calf.id} onDoubleClick={() => openAnimal(calf.id)} onClick={() => selectAnimal(calf)} draggable onDragStart={event => event.dataTransfer.setData("text/plain", calf.id)} title={animalDetails(calf)} className={"mt-1 block rounded px-1 text-xs ring-1 " + categoryInfo[animalCategory(calf)].color}>↳ {calf.id}{calf.weaning === "aSevrer" && " · À sevrer"}</button>)}</div>)}</div>
-        {selectionAnchor && <button type="button" className={button + " mt-3"} onClick={() => move(selectionAnchor, building.id)}>Placer {selectedIds.length > 1 ? "le groupe" : selectionAnchor} ici</button>}
+        {selectionAnchor && <button type="button" className={button + " mt-3 lg:hidden"} onClick={() => move(selectionAnchor, building.id)}>Placer {selectedIds.length > 1 ? "le groupe" : selectionAnchor} ici</button>}
       </div> : <>
 
         <div className="flex flex-wrap gap-2">
@@ -944,7 +955,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
             </button>}
           </div>
         </div>
-        {!editing && selectingGroup && <p className="text-sm text-slate-700">Clique sur les numéros à sélectionner, puis sur la case de destination.</p>}
+        {!editing && selectingGroup && <p className="text-sm text-slate-700">Sélectionne les numéros. Sur ordinateur, glisse le lot vers sa destination.</p>}
         <div ref={planScrollRef} className="overflow-x-auto rounded-xl border border-[#c4d7cf] bg-[#edf4ed] p-2">
           <div ref={gridRef}
             className={"relative mx-auto grid min-w-[420px] gap-1 " + (editing ? "select-none" : "transition-transform duration-300")}
@@ -968,7 +979,6 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
                   gridColumn: box.column + " / span " + box.width,
                   gridRow: box.row + " / span " + box.height,
                 }}
-                onClick={event => { if (!editing && selectionAnchor && box.kind !== "couloir" && !(event.target as HTMLElement).closest("button")) move(selectionAnchor, box.id); }}
                 onPointerDown={event => startZoneDrag(event, box)}
                 onPointerMove={event => { const next = dragPosition(event, box); if (next) setPreview(next); }}
                 onPointerUp={event => finishZoneDrag(event, box)}
@@ -990,7 +1000,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
                     <span className="block font-medium">{free(box)} places libres</span>
                   </div>
                 </>}
-                {!editing && box.kind !== "couloir" && selectionAnchor && <button type="button" className={"relative z-20 mt-1 min-h-8 w-full rounded border border-emerald-700 bg-white px-1 text-xs font-bold text-emerald-900 " + (group.length ? "" : "lg:hidden")} onClick={event => { event.stopPropagation(); move(selectionAnchor, box.id); }}>Placer ici</button>}
+                {!editing && box.kind !== "couloir" && selectionAnchor && <button type="button" className="relative z-20 mt-1 min-h-8 w-full rounded border border-emerald-700 bg-white px-1 text-xs font-bold text-emerald-900 lg:hidden" onClick={event => { event.stopPropagation(); move(selectionAnchor, box.id); }}>Placer ici</button>}
                 {box.kind === "veaux" && <p className={"rounded bg-white/65 px-1 text-[10px] font-medium leading-tight " + (editing ? "pointer-events-none pl-7 pr-7" : "")}>Box à veaux · {occupants.length}{box.capacity > 0 && " / " + box.capacity}</p>}
                 {!editing && box.kind !== "couloir" && <div className={"relative z-10 grid grid-cols-[repeat(auto-fill,minmax(58px,1fr))] lg:grid-cols-[repeat(auto-fill,minmax(66px,1fr))] content-start gap-1 " + (box.kind === "veaux" ? "mt-0" : "mt-1")}>
                   {occupants.map(item =>
