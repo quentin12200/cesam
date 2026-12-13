@@ -130,6 +130,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
   }, [locatedAnimalId]);
   const [listMode, setListMode] = useState<"terme" | "suitees" | "nonSuitees">("terme");
   const [group, setGroup] = useState<string[]>([]);
+  const [selectingGroup, setSelectingGroup] = useState(false);
   const [selected, setSelected] = useState("");
   const [notice, setNotice] = useState("");
   const [mobileView, setMobileView] = useState<"plan" | "animals">("plan");
@@ -460,6 +461,12 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
   }
 
   function selectAnimal(item: Animal) {
+    if (selectingGroup) {
+      toggleGroup(item.id);
+      setSelected("");
+      setNotice("");
+      return;
+    }
     if (!group.includes(item.id)) setGroup([]);
     choose(item.id);
     if (isAwaitingCalfMove(item, plan)) setNotice(moveAlert);
@@ -483,6 +490,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
   }
 
   function switchPlan(id: string) {
+    setSelectingGroup(false);
     setProjectId(id);
     setEditing(false);
     setCapacityEdit(null);
@@ -738,6 +746,14 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
     setMobileView("plan");
   }
 
+  const groupControl = !editing && <button type="button" className={button + " aria-pressed:bg-emerald-100 aria-pressed:border-emerald-700"}
+    aria-pressed={selectingGroup}
+    onClick={() => {
+      if (selectingGroup) { setGroup([]); choose(""); }
+      else if (!group.length && selected) { setGroup([selected]); choose(""); }
+      setSelectingGroup(!selectingGroup);
+    }}>Sélectionner plusieurs{selectingGroup && group.length > 0 ? " (" + group.length + ")" : ""}</button>;
+
   return (
     <main className="mx-auto max-w-none space-y-2 px-3 py-2 text-slate-900">
       <TroupeauTabs />
@@ -900,7 +916,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
             <input type="checkbox" aria-label={"Sélectionner " + item.id + " à répartir"} checked={group.includes(item.id)} onChange={() => toggleGroup(item.id)} />
             <button type="button" draggable
             onDragStart={event => event.dataTransfer.setData("text/plain", item.id)}
-            onDoubleClick={() => openAnimal(item.id)}
+            onDoubleClick={() => { if (!selectingGroup) openAnimal(item.id); }}
             onClick={event => event.ctrlKey || event.metaKey ? toggleGroup(item.id, true) : selectAnimal(item)}
             aria-pressed={group.includes(item.id) || selected === item.id}
             title={animalDetails(item)}
@@ -913,10 +929,10 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
       {building.kind === "prairie" ? <div ref={element => { if (locatedPlace === building.id) locatedPlaceRef.current = element; }} className={"min-h-[240px] rounded-xl border border-emerald-300 bg-emerald-50 p-4 " + (locatedPlace === building.id ? "ring-4 ring-inset ring-sky-600" : "")} onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), building.id); }}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-bold">{building.name} · {plan.animals.filter(item => location(item, plan) === building.id).length} animaux</h2>
-          <button type="button" className={button} onClick={printPlan}>Imprimer le plan</button>
+          <div className="flex flex-wrap gap-1">{groupControl}<button type="button" className={button} onClick={printPlan}>Imprimer le plan</button></div>
         </div>
-        <p className="mb-3 text-sm text-slate-600">Glisse les animaux ici.</p>
-        <div className="flex flex-wrap gap-2">{plan.animals.filter(item => location(item, plan) === building.id && !item.mother).map(item => <div key={item.id} className="rounded border border-emerald-200 bg-white p-1"><button type="button" draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} onDoubleClick={() => openAnimal(item.id)} onClick={event => (event.ctrlKey || event.metaKey) ? toggleGroup(item.id, true) : selectAnimal(item)} title={animalDetails(item)} className={"rounded px-2 py-1 text-xs font-bold ring-1 " + categoryInfo[animalCategory(item)].color}>{item.id}{isAwaitingCalfMove(item, plan) && <span title={moveAlert} aria-label={moveAlert}> ⚠</span>}</button>{plan.animals.filter(calf => calf.mother === item.id).map(calf => <button type="button" key={calf.id} onDoubleClick={() => openAnimal(calf.id)} onClick={() => selectAnimal(calf)} draggable onDragStart={event => event.dataTransfer.setData("text/plain", calf.id)} title={animalDetails(calf)} className={"mt-1 block rounded px-1 text-xs ring-1 " + categoryInfo[animalCategory(calf)].color}>↳ {calf.id}{calf.weaning === "aSevrer" && " · À sevrer"}</button>)}</div>)}</div>
+        <p className="mb-3 text-sm text-slate-600">{selectingGroup ? "Touche les numéros à sélectionner, puis choisis la destination." : "Glisse les animaux ici."}</p>
+        <div className="flex flex-wrap gap-2">{plan.animals.filter(item => location(item, plan) === building.id && !item.mother).map(item => <div key={item.id} className="rounded border border-emerald-200 bg-white p-1"><button type="button" draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} onDoubleClick={() => { if (!selectingGroup) openAnimal(item.id); }} onClick={event => (event.ctrlKey || event.metaKey) ? toggleGroup(item.id, true) : selectAnimal(item)} title={animalDetails(item)} className={"rounded px-2 py-1 text-xs font-bold ring-1 " + categoryInfo[animalCategory(item)].color}>{item.id}{isAwaitingCalfMove(item, plan) && <span title={moveAlert} aria-label={moveAlert}> ⚠</span>}</button>{plan.animals.filter(calf => calf.mother === item.id).map(calf => <button type="button" key={calf.id} onDoubleClick={() => openAnimal(calf.id)} onClick={() => selectAnimal(calf)} draggable onDragStart={event => event.dataTransfer.setData("text/plain", calf.id)} title={animalDetails(calf)} className={"mt-1 block rounded px-1 text-xs ring-1 " + categoryInfo[animalCategory(calf)].color}>↳ {calf.id}{calf.weaning === "aSevrer" && " · À sevrer"}</button>)}</div>)}</div>
         {selectionAnchor && <button type="button" className={button + " mt-3"} onClick={() => move(selectionAnchor, building.id)}>Placer {selectedIds.length > 1 ? "le groupe" : selectionAnchor} ici</button>}
       </div> : <>
 
@@ -934,12 +950,14 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
             {editing && <p className="text-xs text-slate-600">Glisse une zone ou tire son coin inférieur droit pour la redimensionner.</p>}
           </div>
           <div className="flex flex-wrap gap-1">
+            {groupControl}
             <button type="button" className={button} onClick={printPlan}>Imprimer le plan</button>
             {!project && <button type="button" className={button} aria-pressed={editing} onClick={() => { setEditing(!editing); setZoneMenu(null); setZoneEdit(null); setZoneDelete(null); setPreview(null); dragRef.current = null; }}>
               {editing ? "Terminer la modification" : "Modifier le plan"}
             </button>}
           </div>
         </div>
+        {!editing && selectingGroup && <p className="text-sm text-slate-700">Clique sur les numéros à sélectionner, puis sur la case de destination.</p>}
         <div ref={planScrollRef} className="overflow-x-auto rounded-xl border border-[#c4d7cf] bg-[#edf4ed] p-2">
           <div ref={gridRef}
             className={"relative mx-auto grid min-w-[420px] gap-1 " + (editing ? "select-none" : "transition-transform duration-300")}
@@ -992,10 +1010,11 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
                     <button type="button" key={item.id}
                       className={"min-h-8 touch-manipulation rounded px-1 text-xs font-black shadow-sm ring-1 lg:min-h-5 " + categoryInfo[animalCategory(item)].color + (selected === item.id || group.includes(item.id) ? " outline outline-2 outline-emerald-800" : "")}
                       draggable
+                      aria-pressed={selected === item.id || group.includes(item.id)}
                       aria-label={item.kind + " " + item.id + (item.weaning === "aSevrer" ? " · À sevrer" : "") + (isAwaitingCalfMove(item, plan) ? " · " + moveAlert : "")}
                       title={animalDetails(item)}
                       onDragStart={event => event.dataTransfer.setData("text/plain", item.id)}
-                      onDoubleClick={() => openAnimal(item.id)}
+                      onDoubleClick={() => { if (!selectingGroup) openAnimal(item.id); }}
                       onClick={event => (event.ctrlKey || event.metaKey) ? toggleGroup(item.id, true) : selectAnimal(item)}>
                       {item.id}{isAwaitingCalfMove(item, plan) && <span className="ml-0.5 text-amber-900" title={moveAlert} aria-label={moveAlert}>⚠</span>}
                     </button>,
@@ -1125,10 +1144,16 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
           <input className={input} inputMode="numeric" value={query} onChange={event => { setQuery(event.target.value); setLocatedAnimalId(""); }} />
         </label>
         {placedMatches.length > 0 && <ul className="max-h-44 space-y-1 overflow-y-auto" aria-label="Animaux localisés">
-          {placedMatches.map(item => <li key={item.id}>
-            <button type="button" className={button + " flex w-full flex-wrap justify-between gap-x-2"} onClick={() => showAnimalOnPlan(item)}>
-              <strong>{item.id}</strong><span>Voir dans {positionLabel(item)}</span>
-            </button>
+          {placedMatches.map(item => <li key={item.id} className="flex items-center gap-1 rounded-lg border border-slate-300 p-1">
+            <button type="button" draggable={!editing} disabled={editing}
+              className={"min-h-9 shrink-0 cursor-grab touch-manipulation rounded px-2 font-bold ring-1 active:cursor-grabbing disabled:cursor-default " + categoryInfo[animalCategory(item)].color + (selected === item.id || group.includes(item.id) ? " outline outline-2 outline-emerald-800" : "")}
+              title="Glisser vers une case ou cliquer pour choisir la destination"
+              aria-label={"Déplacer " + item.id}
+              aria-pressed={selected === item.id || group.includes(item.id)}
+              onDragStart={event => event.dataTransfer.setData("text/plain", item.id)}
+              onClick={event => (event.ctrlKey || event.metaKey) ? toggleGroup(item.id, true) : selectAnimal(item)}>{item.id}</button>
+            <button type="button" className="min-h-9 min-w-0 flex-1 rounded px-1 text-right text-xs font-medium hover:bg-slate-100"
+              onClick={() => showAnimalOnPlan(item)}>Voir dans {positionLabel(item)}</button>
           </li>)}
         </ul>}
         {search && matches.length === 0 && <p role="status" className="text-sm text-slate-600">Aucune boucle trouvée.</p>}
@@ -1158,7 +1183,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
             {category.items.map(item => <div key={item.id} draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} className="cursor-grab border-t p-2 text-xs lg:px-1.5 lg:py-1">
               <div className="flex items-center gap-2">
                 <input type="checkbox" aria-label={"Sélectionner " + item.id} checked={group.includes(item.id)} onChange={() => toggleGroup(item.id)}/>
-                <button type="button" className={"min-h-10 touch-manipulation rounded px-3 py-1 font-bold ring-1 lg:min-h-0 lg:px-1.5 lg:py-0.5 " + categoryInfo[animalCategory(item)].color + (selected === item.id || group.includes(item.id) ? " outline outline-2 outline-emerald-800" : "")} title={animalDetails(item)} onDoubleClick={() => openAnimal(item.id)} onClick={() => selectAnimal(item)}>{item.id}{isAwaitingCalfMove(item, plan) && <span title={moveAlert} aria-label={moveAlert}> ⚠</span>}</button>
+                <button type="button" className={"min-h-10 touch-manipulation rounded px-3 py-1 font-bold ring-1 lg:min-h-0 lg:px-1.5 lg:py-0.5 " + categoryInfo[animalCategory(item)].color + (selected === item.id || group.includes(item.id) ? " outline outline-2 outline-emerald-800" : "")} title={animalDetails(item)} onDoubleClick={() => { if (!selectingGroup) openAnimal(item.id); }} onClick={() => selectAnimal(item)}>{item.id}{isAwaitingCalfMove(item, plan) && <span title={moveAlert} aria-label={moveAlert}> ⚠</span>}</button>
                 <span>{item.kind}</span>
               </div>
               {(!onlyUnplaced || item.age) && <div className="pl-5 text-slate-600">{!onlyUnplaced && positionLabel(item)} {item.age}</div>}
