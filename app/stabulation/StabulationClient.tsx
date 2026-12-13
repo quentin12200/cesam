@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 import {
-  applyPlacements, isAwaitingCalfMove, location, projectPlan, validatePlacements,
+  animalsAwaitingDistribution, applyPlacements, isAwaitingCalfMove, location, prepareMovements, projectPlan, validatePlacements,
   type Animal, type Building, type Placement, type Plan, type Project, type Zone,
 } from "./placements";
 export type { Animal } from "./placements";
@@ -97,7 +97,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
   const [projectName, setProjectName] = useState("");
   const [creatingProject, setCreatingProject] = useState(false);
   const [confirmApply, setConfirmApply] = useState(false);
-  const [confirmMove, setConfirmMove] = useState<{ id: string; moves: Record<string, Placement> } | null>(null);
+  const [confirmMove, setConfirmMove] = useState<{ calfIds: string[]; target: string | null; moves: Record<string, Placement> } | null>(null);
   const [savingMoves, setSavingMoves] = useState(false);
   const savingRef = useRef(false);
   const project = projects.find(item => item.id === projectId);
@@ -195,7 +195,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
       }
       if (saved && (!Array.isArray(saved.buildings) || !saved.buildings.length || !Array.isArray(saved.animals))) saved = undefined;
       const buildings = saved?.buildings ?? initial.buildings;
-      const valid = new Set(buildings.flatMap(site => site.kind === "prairie" ? [site.id] : site.zones.filter(z => z.kind !== "couloir").map(z => z.id)));
+      const valid = new Set(buildings.flatMap(site => [site.id, ...site.zones.filter(z => z.kind !== "couloir").map(z => z.id)]));
       const placements = new Map(saved?.animals.map(animal => [animal.id, animal]) ?? []);
       setPlan({ buildings, animals: animals.map(animal => {
         const previous = placements.get(animal.id);
@@ -235,7 +235,6 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
   }, [router]);
 
   const building = plan.buildings.find(item => item.id === buildingId) ?? plan.buildings[0];
-  const zones = plan.buildings.flatMap(item => item.zones);
   const gridRows = Math.max(10, ...building.zones.map(box => box.row + box.height - 1)) + (editing ? 4 : 0);
   const gridColumns = Math.max(7, ...building.zones.map(box => box.column + box.width - 1)) + (editing ? 3 : 0);
   const unplaced = plan.animals.filter(animal => !location(animal, plan));
@@ -247,8 +246,9 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
   const locatedPlace = locatedAnimal ? location(locatedAnimal, plan) : undefined;
   const reserve = "reserve";
   const animal = plan.animals.find(item => item.id === selected);
-  const mobileSelection = group.length ? group : animal ? [animal.id] : [];
-  const mobileAnchor = mobileSelection[0];
+  const selectedIds = group.length ? group.filter(id => plan.animals.some(item => item.id === id)) : animal ? [animal.id] : [];
+  const selectionAnchor = selectedIds[0];
+  const waiting = animalsAwaitingDistribution(plan, building);
   const count = (id: string, kind: Animal["kind"]) => plan.animals.filter(item => item.kind === kind && !item.mother && location(item, plan) === id).length;
   const occupiedTotal = (box: Zone) => count(box.id, "Vache") + count(box.id, "Génisse") + count(box.id, "Veau") + count(box.id, "Taureau");
   const totalCapacity = (box: Zone) => box.capacity + Number(box.bull);
@@ -452,8 +452,15 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
     setNotice("");
   }
 
+  function toggleGroup(id: string, includeSelected = false) {
+    setGroup(current => {
+      const currentSelection = includeSelected && !current.length && selected && selected !== id ? [selected] : current;
+      return currentSelection.includes(id) ? currentSelection.filter(item => item !== id) : [...currentSelection, id];
+    });
+  }
+
   function selectAnimal(item: Animal) {
-    if (item.mother) setGroup([]);
+    if (!group.includes(item.id)) setGroup([]);
     choose(item.id);
     if (isAwaitingCalfMove(item, plan)) setNotice(moveAlert);
   }
@@ -543,7 +550,10 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
       setSelected("");
       setGroup([]);
       if (projectSaved) {
-        setNotice(draft ? "Projet appliqué au plan actuel." : calfIds.length ? "Sevrage et déplacement enregistrés." : "Déplacement enregistré.");
+        const moveCount = Object.keys(moves).length;
+        setNotice(draft ? "Projet appliqué au plan actuel." : calfIds.length
+          ? "Sevrage et déplacement enregistrés."
+          : moveCount === 1 ? "Déplacement enregistré." : moveCount + " animaux déplacés.");
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Impossible d’enregistrer le déplacement.";
@@ -574,30 +584,21 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
 
   function move(animalId: string, target: string) {
     if (savingRef.current || confirmMove || confirmApply) return;
-    const moving = plan.animals.find(item => item.id === animalId);
-    if (!moving) return;
     const destination = target === reserve ? null : target;
-    const movers = plan.animals.filter(item =>
-      (group.includes(animalId) ? group.includes(item.id) : item.id === animalId) &&
-      (item.place ?? null) !== destination);
-    if (!movers.length) return;
-    if (!destination && movers.some(item => project?.moves[item.id]?.wean)) {
-      setNotice("Choisis un box pour le sevrage prévu ou retire ce déplacement du projet.");
+    const ids = group.includes(animalId) ? selectedIds : [animalId];
+    const moves = prepareMovements(plan, ids, destination);
+    const entries = Object.entries(moves);
+    if (!entries.length) return;
+    if (!destination && entries.some(([id]) => project?.moves[id]?.wean)) {
+      setNotice("Choisis une destination pour le sevrage prévu ou retire ce déplacement du projet.");
       return;
     }
-    const wean = moving.kind === "Veau" && Boolean(moving.weaning) &&
-      (Boolean(moving.mother) || zones.some(box => box.id === target && box.kind === "veaux"));
-    if (wean && (!destination || movers.length !== 1)) {
-      setNotice("Sélectionne le veau seul puis choisis sa destination pour le sevrer.");
-      return;
-    }
-
-    const moves = Object.fromEntries(movers.map(item => [item.id, { target: destination, wean: wean && item.id === animalId }]));
     const error = validatePlacements(plan, moves);
     if (error) { setNotice(error); return; }
-    if (wean) {
+    const calfIds = entries.filter(([, movement]) => movement.wean).map(([id]) => id);
+    if (calfIds.length) {
       setNotice("");
-      setConfirmMove({ id: animalId, moves });
+      setConfirmMove({ calfIds, target: destination, moves });
     } else recordMoves(moves);
   }
 
@@ -640,11 +641,16 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
     const colors: Record<string, string> = {depassees:"#fecaca", imminentes:"#fed7aa", gestantes:"#bbf7d0", confirmation:"#fef3c7", vides:"#fecaca", engraissement:"#e9d5ff", aSevrer:"#fca5a5", sevres:"#dbeafe", taureaux:"#e2e8f0"};
     const legend = add(doc.body, "div", "", "legend");
     Object.entries(categoryInfo).forEach(([key, info]) => { const el = add(legend, "span", info.label, "animal"); el.style.background = colors[key] || "#fff"; });
-    const grid = add(doc.body, "div", "", "plan");
     const renderAnimals = (parent: HTMLElement, items: Animal[]) => {
       const list = add(parent, "div", "", "animals");
       items.forEach(item => { const el = add(list, "span", item.id + (isAwaitingCalfMove(item, plan) ? " ⚠" : ""), "animal"); el.style.background = colors[animalCategory(item)] || "#fff"; });
     };
+    if (waiting.length) {
+      const area = add(doc.body, "div", "", "zone");
+      add(area, "strong", "À répartir · " + waiting.length);
+      renderAnimals(area, waiting);
+    }
+    const grid = add(doc.body, "div", "", "plan");
     if (building.kind === "prairie") {
       const zone = add(grid, "div", "", "zone");
       const items = plan.animals.filter(item => location(item, plan) === building.id);
@@ -675,7 +681,8 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
     if (!place) return "À placer";
     const site = layout.buildings.find(item => item.id === place || item.zones.some(box => box.id === place));
     const box = site?.zones.find(item => item.id === place);
-    if (!site || !box) return site?.name ?? "Case supprimée";
+    if (!site) return "Case supprimée";
+    if (!box) return site.name + (site.kind === "prairie" ? "" : " · À répartir");
     const parent = site.zones.find(item => item.id === box.parent);
     const cases = site.zones.filter(item => item.kind === "case");
     const caseLabel = (item: Zone) => item.name || "Case " + (cases.indexOf(item) + 1);
@@ -701,7 +708,9 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
   }
 
   function positionLabel(item: Animal) {
-    return findSite(location(item, plan))?.name ?? "À placer";
+    const place = location(item, plan);
+    const site = findSite(place);
+    return site ? site.name + (site.id === place && site.kind !== "prairie" ? " · À répartir" : "") : "À placer";
   }
 
   function selectBuilding(id: string) {
@@ -774,10 +783,14 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
       {(confirmMove || confirmApply) && <div className="fixed inset-0 z-[100] grid place-items-center bg-slate-950/45 p-4">
         <section role="dialog" aria-modal="true" aria-labelledby="stabulation-confirmation" className="w-full max-w-md space-y-3 rounded-xl bg-white p-4 shadow-xl">
           <h2 id="stabulation-confirmation" className="text-lg font-bold">
-            {confirmMove ? (project ? "Prévoir le sevrage de " : "Veux-tu sevrer le veau ") + confirmMove.id + " ?" : "Appliquer ce projet au plan actuel ?"}
+            {confirmMove ? (project ? "Prévoir le sevrage" : "Veux-tu sevrer") +
+              (confirmMove.calfIds.length === 1 ? " le veau " + confirmMove.calfIds[0] : " les " + confirmMove.calfIds.length + " veaux sélectionnés") + " ?" : "Appliquer ce projet au plan actuel ?"}
           </h2>
           {confirmApply && <p className="text-sm">Confirme une fois les déplacements réalisés. Les sevrages prévus seront enregistrés dans le troupeau.</p>}
-          {confirmMove && <p className="text-sm">Destination {placementLabel(plan, confirmMove.moves[confirmMove.id].target)}.</p>}
+          {confirmMove && <p className="text-sm">
+            {confirmMove.calfIds.length > 1 && <span className="block">Veaux {confirmMove.calfIds.join(", ")}</span>}
+            Destination {placementLabel(plan, confirmMove.target)}.
+          </p>}
           {notice && <p role="alert" className="text-sm text-red-800">{notice}</p>}
           <div className="flex flex-wrap gap-2">
             <button type="button" className={button + " bg-emerald-700 text-white"} disabled={savingMoves} onClick={() => {
@@ -816,14 +829,33 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
         <div className="grid min-w-0 flex-1 grid-cols-2 gap-2 lg:grid-cols-4">
           {plan.buildings.map(site => {
             const cases = site.zones.filter(box => box.kind === "case");
-            const calves = plan.animals.filter(item => item.mother && site.zones.some(box => box.id === location(item, plan))).length;
+            const calves = plan.animals.filter(item => item.mother && findSite(location(item, plan))?.id === site.id).length;
             return (
-              <button type="button" key={site.id} aria-pressed={site.id === building.id}
-                className={"min-w-0 rounded-lg border px-3 py-2 text-left text-xs " + (site.id === building.id ? "border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600" : "border-slate-200 bg-white hover:bg-slate-50")}
-                onClick={() => selectBuilding(site.id)} onDragOver={event => { if (!editing && site.kind === "prairie") event.preventDefault(); }} onDrop={event => { if (!editing && site.kind === "prairie") { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), site.id); } }}>
-                <strong className="block truncate text-sm">{site.name}</strong>
-                {site.kind === "prairie" ? "Prairie · " + plan.animals.filter(item => location(item, plan) === site.id).length + " animaux" : cases.reduce((sum, box) => sum + free(box), 0) + " places libres · " + calves + " veaux à la mère"}
-              </button>
+              <div key={site.id} className="min-w-0 space-y-1">
+                <button type="button" aria-pressed={site.id === building.id}
+                  className={"w-full rounded-lg border px-3 py-2 text-left text-xs " + (site.id === building.id ? "border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600" : "border-slate-200 bg-white hover:bg-slate-50")}
+                  onClick={() => selectBuilding(site.id)}
+                  onDragOver={event => { if (!editing) event.preventDefault(); }}
+                  onDrop={event => {
+                    if (editing) return;
+                    event.preventDefault();
+                    const id = event.dataTransfer.getData("text/plain");
+                    if (plan.animals.some(item => item.id === id)) {
+                      selectBuilding(site.id);
+                      setMobileView("plan");
+                      move(id, site.id);
+                    }
+                  }}>
+                  <strong className="block truncate text-sm">{site.name}</strong>
+                  {site.kind === "prairie" ? "Prairie · " + plan.animals.filter(item => location(item, plan) === site.id).length + " animaux" : cases.reduce((sum, box) => sum + free(box), 0) + " places libres · " + calves + " veaux à la mère"}
+                  {site.kind !== "prairie" && <span className="block font-semibold text-amber-900">{animalsAwaitingDistribution(plan, site).length} à répartir</span>}
+                </button>
+                {!editing && selectionAnchor && <button type="button" className={button + " w-full"} onClick={() => {
+                  selectBuilding(site.id);
+                  setMobileView("plan");
+                  move(selectionAnchor, site.id);
+                }}>Déposer {selectedIds.length > 1 ? "le groupe " : ""}ici<span className="sr-only"> · {site.name}</span></button>}
+              </div>
             );
           })}
         </div>
@@ -837,14 +869,19 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
         </details>}
       </div>
 
+      {group.length > 0 && selectionAnchor && !editing && <div className="hidden items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-2 text-sm lg:flex">
+        <button type="button" draggable className={button + " cursor-grab"} onDragStart={event => event.dataTransfer.setData("text/plain", selectionAnchor)}>{selectedIds.length} sélectionnés · Glisser le groupe</button>
+        <span>Ou clique sur « {selectedIds.length > 1 ? "Déposer le groupe ici" : "Déposer ici"} » ou « Placer ici ».</span>
+        <button type="button" className={button + " ml-auto"} onClick={() => { setGroup([]); choose(""); }}>Effacer la sélection</button>
+      </div>}
       <div className="sticky top-0 z-30 space-y-2 rounded-lg border border-slate-300 bg-white p-2 shadow-sm lg:hidden">
         <div className="grid grid-cols-2 gap-1" role="group" aria-label="Vue mobile">
           <button type="button" aria-pressed={mobileView === "plan"} className={button + (mobileView === "plan" ? " bg-emerald-100" : "")} onClick={() => setMobileView("plan")}>Plan</button>
           <button type="button" aria-pressed={mobileView === "animals"} className={button + (mobileView === "animals" ? " bg-emerald-100" : "")} onClick={() => setMobileView("animals")}>Animaux ({unplaced.length} à placer)</button>
         </div>
-        {mobileSelection.length > 0 && !editing && <div className="space-y-2 rounded-md bg-emerald-50 p-2 text-sm">
-          <div className="flex items-center justify-between gap-2"><strong>{mobileSelection.length === 1 ? "Animal " + mobileAnchor : mobileSelection.length + " animaux"} sélectionné{mobileSelection.length > 1 ? "s" : ""}</strong><button type="button" className="min-h-9 px-2 underline" onClick={() => { setGroup([]); choose(""); }}>Annuler</button></div>
-          {mobileView === "animals" ? <button type="button" className={button + " w-full bg-emerald-700 text-white hover:bg-emerald-800"} onClick={() => { setSelected(mobileAnchor); setMobileView("plan"); }}>Choisir la destination sur le plan</button> : <><p>Touche « Placer ici » dans la case souhaitée.</p><button type="button" className={button + " w-full"} onClick={() => move(mobileAnchor, reserve)}>Remettre dans les animaux à placer</button></>}
+        {selectedIds.length > 0 && !editing && <div className="space-y-2 rounded-md bg-emerald-50 p-2 text-sm">
+          <div className="flex items-center justify-between gap-2"><strong>{selectedIds.length === 1 ? "Animal " + selectionAnchor : selectedIds.length + " animaux"} sélectionné{selectedIds.length > 1 ? "s" : ""}</strong><button type="button" className="min-h-9 px-2 underline" onClick={() => { setGroup([]); choose(""); }}>Annuler</button></div>
+          {mobileView === "animals" ? <button type="button" className={button + " w-full bg-emerald-700 text-white hover:bg-emerald-800"} onClick={() => { setSelected(selectionAnchor); setMobileView("plan"); }}>Choisir la destination sur le plan</button> : <><p>Touche « Déposer ici » sous un lieu ou « Placer ici » dans une case.</p><button type="button" className={button + " w-full"} onClick={() => move(selectionAnchor, reserve)}>Remettre dans les animaux à placer</button></>}
         </div>}
         {notice && <p role="status" className="text-sm font-medium text-slate-700">{notice}</p>}
       </div>
@@ -854,14 +891,32 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
         <p role="status">Boucle {locatedAnimal.id} · {building.name}</p>
         <button type="button" className={button} onClick={() => setLocatedAnimalId("")}>Fermer</button>
       </div>}
+      {waiting.length > 0 && <section ref={element => { if (locatedPlace === building.id) locatedPlaceRef.current = element; }}
+        className={"rounded-lg border border-amber-300 bg-amber-50 p-2 " + (locatedPlace === building.id ? "ring-2 ring-sky-600" : "")} aria-label="Animaux à répartir">
+        <h2 className="text-sm font-bold text-amber-950">À répartir · {waiting.length}</h2>
+        <div className="mt-1 flex flex-wrap gap-2">
+          {waiting.map(item => <div key={item.id} className="flex items-center gap-1">
+            <input type="checkbox" aria-label={"Sélectionner " + item.id + " à répartir"} checked={group.includes(item.id)} onChange={() => toggleGroup(item.id)} />
+            <button type="button" draggable
+            onDragStart={event => event.dataTransfer.setData("text/plain", item.id)}
+            onDoubleClick={() => openAnimal(item.id)}
+            onClick={event => event.ctrlKey || event.metaKey ? toggleGroup(item.id, true) : selectAnimal(item)}
+            aria-pressed={group.includes(item.id) || selected === item.id}
+            title={animalDetails(item)}
+            className={"rounded px-2 py-1 text-xs font-bold ring-1 aria-pressed:outline aria-pressed:outline-2 aria-pressed:outline-emerald-800 " + categoryInfo[animalCategory(item)].color}>
+            {item.mother ? "↳ " : ""}{item.id}{isAwaitingCalfMove(item, plan) && <span title={moveAlert}> ⚠</span>}
+            </button>
+          </div>)}
+        </div>
+      </section>}
       {building.kind === "prairie" ? <div ref={element => { if (locatedPlace === building.id) locatedPlaceRef.current = element; }} className={"min-h-[240px] rounded-xl border border-emerald-300 bg-emerald-50 p-4 " + (locatedPlace === building.id ? "ring-4 ring-inset ring-sky-600" : "")} onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), building.id); }}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-bold">{building.name} · {plan.animals.filter(item => location(item, plan) === building.id).length} animaux</h2>
           <button type="button" className={button} onClick={printPlan}>Imprimer le plan</button>
         </div>
         <p className="mb-3 text-sm text-slate-600">Glisse les animaux ici.</p>
-        <div className="flex flex-wrap gap-2">{plan.animals.filter(item => location(item, plan) === building.id && !item.mother).map(item => <div key={item.id} className="rounded border border-emerald-200 bg-white p-1"><button type="button" draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} onDoubleClick={() => openAnimal(item.id)} onClick={event => event.ctrlKey ? setGroup(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current,item.id]) : selectAnimal(item)} title={animalDetails(item)} className={"rounded px-2 py-1 text-xs font-bold ring-1 " + categoryInfo[animalCategory(item)].color}>{item.id}{isAwaitingCalfMove(item, plan) && <span title={moveAlert} aria-label={moveAlert}> ⚠</span>}</button>{plan.animals.filter(calf => calf.mother === item.id).map(calf => <button type="button" key={calf.id} onDoubleClick={() => openAnimal(calf.id)} onClick={() => selectAnimal(calf)} draggable onDragStart={event => event.dataTransfer.setData("text/plain", calf.id)} title={animalDetails(calf)} className={"mt-1 block rounded px-1 text-xs ring-1 " + categoryInfo[animalCategory(calf)].color}>↳ {calf.id}{calf.weaning === "aSevrer" && " · À sevrer"}</button>)}</div>)}</div>
-        {animal && <button type="button" className={button + " mt-3"} onClick={() => move(animal.id, building.id)}>Placer {animal.id} ici</button>}
+        <div className="flex flex-wrap gap-2">{plan.animals.filter(item => location(item, plan) === building.id && !item.mother).map(item => <div key={item.id} className="rounded border border-emerald-200 bg-white p-1"><button type="button" draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} onDoubleClick={() => openAnimal(item.id)} onClick={event => (event.ctrlKey || event.metaKey) ? toggleGroup(item.id, true) : selectAnimal(item)} title={animalDetails(item)} className={"rounded px-2 py-1 text-xs font-bold ring-1 " + categoryInfo[animalCategory(item)].color}>{item.id}{isAwaitingCalfMove(item, plan) && <span title={moveAlert} aria-label={moveAlert}> ⚠</span>}</button>{plan.animals.filter(calf => calf.mother === item.id).map(calf => <button type="button" key={calf.id} onDoubleClick={() => openAnimal(calf.id)} onClick={() => selectAnimal(calf)} draggable onDragStart={event => event.dataTransfer.setData("text/plain", calf.id)} title={animalDetails(calf)} className={"mt-1 block rounded px-1 text-xs ring-1 " + categoryInfo[animalCategory(calf)].color}>↳ {calf.id}{calf.weaning === "aSevrer" && " · À sevrer"}</button>)}</div>)}</div>
+        {selectionAnchor && <button type="button" className={button + " mt-3"} onClick={() => move(selectionAnchor, building.id)}>Placer {selectedIds.length > 1 ? "le groupe" : selectionAnchor} ici</button>}
       </div> : <>
 
         <div className="flex flex-wrap gap-2">
@@ -905,7 +960,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
                   gridColumn: box.column + " / span " + box.width,
                   gridRow: box.row + " / span " + box.height,
                 }}
-                onClick={event => { if (!editing && animal && box.kind !== "couloir" && !(event.target as HTMLElement).closest("button")) move(animal.id, box.id); }}
+                onClick={event => { if (!editing && selectionAnchor && box.kind !== "couloir" && !(event.target as HTMLElement).closest("button")) move(selectionAnchor, box.id); }}
                 onPointerDown={event => startZoneDrag(event, box)}
                 onPointerMove={event => { const next = dragPosition(event, box); if (next) setPreview(next); }}
                 onPointerUp={event => finishZoneDrag(event, box)}
@@ -927,7 +982,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
                     <span className="block font-medium">{free(box)} places libres</span>
                   </div>
                 </>}
-                {!editing && box.kind !== "couloir" && mobileAnchor && <button type="button" className="relative z-20 mt-1 min-h-8 w-full rounded border border-emerald-700 bg-white px-1 text-xs font-bold text-emerald-900 lg:hidden" onClick={event => { event.stopPropagation(); move(mobileAnchor, box.id); }}>Placer ici</button>}
+                {!editing && box.kind !== "couloir" && selectionAnchor && <button type="button" className={"relative z-20 mt-1 min-h-8 w-full rounded border border-emerald-700 bg-white px-1 text-xs font-bold text-emerald-900 " + (group.length ? "" : "lg:hidden")} onClick={event => { event.stopPropagation(); move(selectionAnchor, box.id); }}>Placer ici</button>}
                 {box.kind === "veaux" && <p className={"rounded bg-white/65 px-1 text-[10px] font-medium leading-tight " + (editing ? "pointer-events-none pl-7 pr-7" : "")}>Box à veaux · {occupiedTotal(box)}{box.capacity > 0 && " / " + box.capacity}</p>}
                 {!editing && box.kind !== "couloir" && <div className={"relative z-10 grid grid-cols-[repeat(auto-fit,minmax(36px,1fr))] content-start gap-1 " + (box.kind === "veaux" ? "mt-0" : "mt-1")}>
                   {plan.animals.filter(item => location(item, plan) === box.id).map(item =>
@@ -938,7 +993,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
                       title={animalDetails(item)}
                       onDragStart={event => event.dataTransfer.setData("text/plain", item.id)}
                       onDoubleClick={() => openAnimal(item.id)}
-                      onClick={event => event.ctrlKey && !item.mother ? setGroup(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current, item.id]) : selectAnimal(item)}>
+                      onClick={event => (event.ctrlKey || event.metaKey) ? toggleGroup(item.id, true) : selectAnimal(item)}>
                       {item.id}{isAwaitingCalfMove(item, plan) && <span className="ml-0.5 text-amber-900" title={moveAlert} aria-label={moveAlert}>⚠</span>}
                     </button>,
                   )}
@@ -1080,7 +1135,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
             <option value="nonSuitees">Femelles non suitées</option>
           </select>
         </label>}
-        {group.length > 0 && <div className="sticky top-0 z-20 flex items-center justify-between gap-1 rounded bg-emerald-50 p-1 text-xs"><span>{group.length} sélectionnés</span><button type="button" className={button} onClick={() => setGroup([])}>Effacer</button></div>}
+        {group.length > 0 && <div className="sticky top-0 z-20 flex items-center justify-between gap-1 rounded bg-emerald-50 p-1 text-xs"><span>{group.length} sélectionnés</span><button type="button" className={button} onClick={() => { setGroup([]); choose(""); }}>Effacer</button></div>}
         {(() => {
           const base = (search ? available : onlyUnplaced ? available : plan.animals).filter(item => item.id.includes(search) || matches.some(calf => calf.mother === item.id)).filter(item => {
             if (search || listMode === "terme") return true;
@@ -1098,13 +1153,13 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
             <label className="flex items-center gap-2 px-2 py-1 text-xs"><input type="checkbox" checked={category.items.every(item => group.includes(item.id))} onChange={event => { const ids = category.items.map(item => item.id); setGroup(current => event.target.checked ? Array.from(new Set([...current, ...ids])) : current.filter(id => !ids.includes(id))); }}/>Tout sélectionner</label>
             {category.items.map(item => <div key={item.id} draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} className="cursor-grab border-t p-2 text-xs lg:px-1.5 lg:py-1">
               <div className="flex items-center gap-2">
-                <input type="checkbox" aria-label={"Sélectionner " + item.id} checked={group.includes(item.id)} onChange={() => setGroup(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current,item.id])}/>
-                <button type="button" className={"min-h-10 touch-manipulation rounded px-3 py-1 font-bold ring-1 lg:min-h-0 lg:px-1.5 lg:py-0.5 " + categoryInfo[animalCategory(item)].color + (selected === item.id || group.includes(item.id) ? " outline outline-2 outline-emerald-800" : "")} title={animalDetails(item)} onDoubleClick={() => openAnimal(item.id)} onClick={() => { setGroup(current => current.includes(item.id) ? current : []); selectAnimal(item); }}>{item.id}{isAwaitingCalfMove(item, plan) && <span title={moveAlert} aria-label={moveAlert}> ⚠</span>}</button>
+                <input type="checkbox" aria-label={"Sélectionner " + item.id} checked={group.includes(item.id)} onChange={() => toggleGroup(item.id)}/>
+                <button type="button" className={"min-h-10 touch-manipulation rounded px-3 py-1 font-bold ring-1 lg:min-h-0 lg:px-1.5 lg:py-0.5 " + categoryInfo[animalCategory(item)].color + (selected === item.id || group.includes(item.id) ? " outline outline-2 outline-emerald-800" : "")} title={animalDetails(item)} onDoubleClick={() => openAnimal(item.id)} onClick={() => selectAnimal(item)}>{item.id}{isAwaitingCalfMove(item, plan) && <span title={moveAlert} aria-label={moveAlert}> ⚠</span>}</button>
                 <span>{item.kind}</span>
               </div>
               {(!onlyUnplaced || item.age) && <div className="pl-5 text-slate-600">{!onlyUnplaced && positionLabel(item)} {item.age}</div>}
               {item.due && <div className="pl-5 font-medium text-slate-700">Terme prévu : {item.due.split("-").reverse().join("/")}</div>}
-              {plan.animals.filter(calf => calf.mother === item.id).map(calf => <div key={calf.id} className={"ml-5 mt-1 flex flex-wrap items-center gap-1 rounded px-2 py-1 ring-1 " + categoryInfo[animalCategory(calf)].color} title={animalDetails(calf)}><span aria-hidden="true">↳</span><button type="button" onDoubleClick={() => openAnimal(calf.id)} draggable onDragStart={event => { event.stopPropagation(); event.dataTransfer.setData("text/plain", calf.id); }} onClick={() => selectAnimal(calf)} className="font-semibold">{calf.id}</button><span>· {calf.age || "Âge inconnu"}{calf.weaning === "aSevrer" && " · À sevrer"}</span></div>)}
+              {plan.animals.filter(calf => calf.mother === item.id).map(calf => <div key={calf.id} className={"ml-5 mt-1 flex flex-wrap items-center gap-1 rounded px-2 py-1 ring-1 " + categoryInfo[animalCategory(calf)].color} title={animalDetails(calf)}><input type="checkbox" aria-label={"Sélectionner le veau " + calf.id} checked={group.includes(calf.id)} onChange={() => toggleGroup(calf.id)} /><span aria-hidden="true">↳</span><button type="button" onDoubleClick={() => openAnimal(calf.id)} draggable onDragStart={event => { event.stopPropagation(); event.dataTransfer.setData("text/plain", calf.id); }} onClick={() => selectAnimal(calf)} className="font-semibold">{calf.id}</button><span>· {calf.age || "Âge inconnu"}{calf.weaning === "aSevrer" && " · À sevrer"}</span></div>)}
             </div>)}
           </details>);
         })()}

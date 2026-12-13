@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  applyPlacements, isAwaitingCalfMove, location, projectPlan, validatePlacements,
+  animalsAwaitingDistribution, applyPlacements, isAwaitingCalfMove, location, prepareMovements, projectPlan, validatePlacements,
   type Animal, type Plan, type Project, type Zone,
 } from "./placements.ts";
 
@@ -56,4 +56,32 @@ test("un mouvement réel intervenu entre-temps dans un autre box est conservé",
   const live = { ...plan, animals: [...plan.animals, cow] };
   assert.equal(validatePlacements(live, moves, plan), undefined);
   assert.equal(applyPlacements(live, moves).animals[2].place, cow.place);
+});
+
+test("déposer un groupe sur le bâtiment garde ses animaux hors des cases et les veaux suivent leur mère", () => {
+  const builder = plan.buildings[0];
+  const cow: Animal = { id: "200", databaseId: "cow", kind: "Vache" };
+  const live = { ...plan, animals: [...plan.animals, cow] };
+  const group = prepareMovements(live, [mother.id, calf.id, cow.id], builder.id);
+  assert.deepEqual(group, { [mother.id]: { target: builder.id, wean: false }, [cow.id]: { target: builder.id, wean: false } });
+  assert.equal(validatePlacements(live, group, live), undefined);
+  const staged = applyPlacements(live, group);
+  assert.deepEqual(animalsAwaitingDistribution(staged, builder).map(item => item.id), [mother.id, calf.id, cow.id]);
+  assert.equal(staged.animals[1].weaning, "aSevrer");
+  const distribute = prepareMovements(staged, [mother.id, cow.id], "other-box");
+  assert.equal(validatePlacements(staged, distribute), undefined);
+  const distributed = applyPlacements(staged, distribute);
+  assert.deepEqual(animalsAwaitingDistribution(distributed, builder), []);
+  assert.equal(location(distributed.animals[1], distributed), "other-box");
+});
+
+test("une sélection de plusieurs veaux prépare une seule opération de sevrage pour le groupe", () => {
+  const secondCalf = { ...calf, id: "102", databaseId: "calf-2" };
+  const live = { ...plan, animals: [...plan.animals, secondCalf] };
+  const batch = prepareMovements(live, [calf.id, secondCalf.id], "other-box");
+  assert.deepEqual(Object.keys(batch), [calf.id, secondCalf.id]);
+  assert.ok(Object.values(batch).every(move => move.wean));
+  assert.equal(validatePlacements(live, batch), undefined);
+  assert.match(validatePlacements(live, prepareMovements(live, [calf.id, secondCalf.id], calfBox.id)) ?? "", /capacité/);
+  assert.equal(live.animals[1].weaning, "aSevrer");
 });

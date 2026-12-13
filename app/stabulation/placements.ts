@@ -27,6 +27,21 @@ export function location(animal: Animal, plan: Plan) {
   return building?.zones.find(box => box.kind === "veaux" && box.parent === place)?.id ?? place;
 }
 
+export function animalsAwaitingDistribution(plan: Plan, building: Building) {
+  return building.kind === "prairie" ? [] : plan.animals.filter(animal => location(animal, plan) === building.id);
+}
+
+export function prepareMovements(plan: Plan, ids: readonly string[], target: string | null): Record<string, Placement> {
+  const members = new Set(ids);
+  const calfBox = plan.buildings.some(site => site.zones.some(box => box.id === target && box.kind === "veaux"));
+  return Object.fromEntries(plan.animals.flatMap(animal => {
+    if (!members.has(animal.id) || (animal.place ?? null) === target ||
+        (animal.mother && members.has(animal.mother))) return [];
+    const wean = animal.kind === "Veau" && Boolean(animal.weaning) && (Boolean(animal.mother) || calfBox);
+    return [[animal.id, { target, wean }]];
+  }));
+}
+
 export function isAwaitingCalfMove(animal: Animal, plan: Plan) {
   if (animal.kind !== "Veau" || animal.weaning || !animal.dam) return false;
   const motherPlace = plan.animals.find(item => item.id === animal.dam)?.place;
@@ -82,13 +97,16 @@ export function validatePlacements(plan: Plan, moves: Record<string, Placement>,
     }
     if (animal.mother && !move.wean) return "Le veau " + id + " est encore avec sa mère.";
     if (move.wean && animal.kind !== "Veau") return "La catégorie de l’animal " + id + " a changé.";
-    if (!move.target) continue;
+    if (!move.target) {
+      if (move.wean) return "Choisis une destination pour le veau " + id + " avant de le sevrer.";
+      continue;
+    }
     if (move.wean && plan.animals.find(item => item.id === animal.dam)?.place === move.target &&
         next.animals.find(item => item.id === animal.dam)?.place === move.target) {
       return "Choisis un box différent de celui de la mère.";
     }
     const zone = plan.buildings.flatMap(site => site.zones).find(box => box.id === move.target);
-    if (!zone && plan.buildings.some(site => site.id === move.target && site.kind === "prairie")) continue;
+    if (!zone && plan.buildings.some(site => site.id === move.target)) continue;
     if (!zone || zone.kind === "couloir") return "La destination de l’animal " + id + " n’existe plus.";
     if (zone.kind === "veaux" && (animal.kind !== "Veau" || (animal.weaning && !move.wean))) {
       return "Ce box accueille les veaux sevrés et les veaux qui suivent leur mère.";
