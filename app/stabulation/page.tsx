@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { getCategorie, formatAge } from "@/lib/utils";
 import { getCurrentCycleBreeding } from "@/lib/current-reproduction-cycle";
 import { effectiveManualReproduction } from "@/lib/calving-reproduction-reset";
-import { classifyWeaningWindow } from "@/lib/weaning-dry-off";
+import { classifyWeaningWindow, resolveCalfMother } from "@/lib/weaning-dry-off";
 import { addDays } from "date-fns";
 import Stabulation, { type Animal } from "./StabulationClient";
 
@@ -13,10 +13,11 @@ export default async function StabulationPage() {
     where: { statut: "ACTIF" },
     orderBy: { nutrav: "asc" },
     select: {
-      nutrav: true, danais: true, sexbov: true, estGenisse: true, categorie: true,
+      id: true, nutrav: true, danais: true, sexbov: true, estGenisse: true, categorie: true,
       sevreFait: true, tarieFaite: true,
       mere: { select: { nutrav: true } },
       velageVeau: { select: { vache: { select: { nutrav: true } } } },
+      veauxVelage: { orderBy: { createdAt: "desc" }, take: 1, select: { velage: { select: { vache: { select: { nutrav: true } } } } } },
       reproductionEtatManuel: true, reproductionEtatModifieAt: true,
       saillies: { orderBy: [{ date: "desc" }, { createdAt: "desc" }], select: {
         id: true, date: true, gestation: { select: { etat: true, dateEcho: true, dateVelagePrevue: true } }
@@ -38,13 +39,14 @@ export default async function StabulationPage() {
     const confirmedEmpty = manual === "ROUGE" || (!manual && breeding?.gestation?.etat === "ROUGE");
     const confirmedPregnant = !confirmedEmpty && (manual === "VERT" || manual === "ROSE" || (!manual && breeding?.gestation?.etat === "VERT"));
     const due = confirmedPregnant && breeding ? (breeding.gestation?.dateVelagePrevue ?? addDays(breeding.date, 283)).toISOString().slice(0,10) : undefined;
-    const motherId = a.velageVeau?.vache?.nutrav ?? a.mere?.nutrav;
+    const motherId = resolveCalfMother(a)?.nutrav;
     const mother = motherId ? active.get(motherId) : undefined;
     const weaning = kind === "Veau" && !a.sevreFait
       ? classifyWeaningWindow(a.danais, 6, today)
       : null;
-    return { id: a.nutrav, kind, age: formatAge(a.danais), finishing, confirmedEmpty,
+    return { id: a.nutrav, databaseId: a.id, kind, age: formatAge(a.danais), finishing, confirmedEmpty,
       ...(due ? { due } : {}),
+      ...(kind === "Veau" && mother && mother.nutrav !== a.nutrav ? { dam: mother.nutrav } : {}),
       ...(weaning ? {
         weaning: weaning.window === "NOW" && !weaning.reachedThresholdToday ? "aSevrer" : "nonSevres",
         ...(mother && !mother.tarieFaite && mother.nutrav !== a.nutrav ? { mother: mother.nutrav } : {}),

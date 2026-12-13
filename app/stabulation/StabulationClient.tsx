@@ -2,25 +2,15 @@
 
 import TroupeauTabs from "@/components/TroupeauTabs";
 import { withReturnTo } from "@/lib/origin-navigation";
+import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
-type Zone = {
-  id: string;
-  name: string;
-  kind: "case" | "couloir" | "veaux";
-  width: number;
-  row: number;
-  column: number;
-  height: number;
-  capacity: number;
-  bull: boolean;
-  parent: string;
-};
-
-type Building = { id: string; name: string; zones: Zone[]; kind?: "prairie" | "batiment" };
-export type Animal = { id: string; kind: "Vache" | "Taureau" | "Veau" | "Génisse"; due?: string; confirmedEmpty?: boolean; finishing?: boolean; place?: string; mother?: string; age?: string; weaning?: "nonSevres" | "aSevrer" };
-type Plan = { buildings: Building[]; animals: Animal[] };
+import {
+  applyPlacements, isAwaitingCalfMove, location, projectPlan, validatePlacements,
+  type Animal, type Building, type Placement, type Plan, type Project, type Zone,
+} from "./placements";
+export type { Animal } from "./placements";
 
 type AnimalCategory = "depassees" | "imminentes" | "gestantes" | "confirmation" | "vides" | "engraissement" | "aSevrer" | "nonSevres" | "sevres" | "taureaux";
 const categoryInfo: Record<AnimalCategory, {label: string; color: string}> = {
@@ -51,6 +41,8 @@ function animalCategory(item: Animal): AnimalCategory {
 }
 const pasture = "pre";
 const storageKey = "cesam-stabulation-real-v1";
+const projectsKey = "cesam-stabulation-projects-v1";
+const moveAlert = "Veau sevré, à déplacer";
 const zone = (id: string, name: string, kind: Zone["kind"], row: number, column: number, width: number, parent = ""): Zone =>
   ({ id, name, kind, row, column, width, height: 1, parent, capacity: 8, bull: false });
 
@@ -71,7 +63,7 @@ const initial: Plan = {
     ] },
     { id: "sud", name: "Stabulation Sud", zones: [
       { ...zone("c", "Case C", "case", 1, 1, 3), capacity: 4, bull: true },
-      zone("c-veaux", "Coin à veaux C", "veaux", 1, 4, 2, "c"),
+      zone("c-veaux", "Box à veaux C", "veaux", 1, 4, 2, "c"),
       zone("c2", "Couloir d’alimentation", "couloir", 2, 1, 5),
     ] },
   ],
@@ -97,15 +89,19 @@ function mergeSavedLeftCases(saved: Plan): Plan {
   };
 }
 
-function location(animal: Animal, plan: Plan) {
-  const place = animal.mother ? plan.animals.find(item => item.id === animal.mother)?.place : animal.place;
-  if (plan.buildings.some(site => site.kind === "prairie" && site.id === place)) return place;
-  const building = plan.buildings.find(item => item.zones.some(box => box.id === place && box.kind === "case"));
-  return animal.mother ? building?.zones.find(box => box.kind === "veaux" && box.parent === place)?.id ?? place : place;
-}
-
 export default function Stabulation({ animals }: { animals: Animal[] }) {
-  const [plan, setPlan] = useState<Plan>({ ...initial, animals });
+  const router = useRouter();
+  const [livePlan, setPlan] = useState<Plan>({ ...initial, animals });
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectId, setProjectId] = useState("");
+  const [projectName, setProjectName] = useState("");
+  const [creatingProject, setCreatingProject] = useState(false);
+  const [confirmApply, setConfirmApply] = useState(false);
+  const [confirmMove, setConfirmMove] = useState<{ id: string; moves: Record<string, Placement> } | null>(null);
+  const [savingMoves, setSavingMoves] = useState(false);
+  const savingRef = useRef(false);
+  const project = projects.find(item => item.id === projectId);
+  const plan = project ? projectPlan(project, livePlan) : livePlan;
   const [ready, setReady] = useState(false);
   const [buildingId, setBuildingId] = useState("nord");
   const [buildingAction, setBuildingAction] = useState<"add" | "rename" | "delete" | null>(null);
@@ -140,7 +136,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
   const asideRef = useRef<HTMLElement>(null);
   const returnKey = "cesam:stabulation-return";
   const [returnState, setReturnState] = useState<{
-    buildingId: string; onlyUnplaced: boolean; query: string; listMode: typeof listMode;
+    projectId?: string; buildingId: string; onlyUnplaced: boolean; query: string; listMode: typeof listMode;
     selected: string; group: string[]; editing: boolean; scroll: number; asideScroll: number;
     openCategories: string[]; gridScroll: number; mobileView?: "plan" | "animals";
   } | null>(null);
@@ -151,6 +147,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
       if (!raw) return;
       sessionStorage.removeItem(returnKey);
       const saved = JSON.parse(raw) as NonNullable<typeof returnState>;
+      setProjectId(saved.projectId ?? "");
       setBuildingId(saved.buildingId);
       setMobileView(saved.mobileView ?? "plan");
       setOnlyUnplaced(saved.onlyUnplaced);
@@ -177,9 +174,9 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
   }, [ready, returnState]);
   function openAnimal(id: string) {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(plan));
+      localStorage.setItem(storageKey, JSON.stringify(livePlan));
       sessionStorage.setItem(returnKey, JSON.stringify({
-        buildingId, onlyUnplaced, query, listMode, selected, group, editing, mobileView,
+        projectId, buildingId, onlyUnplaced, query, listMode, selected, group, editing, mobileView,
         scroll: window.scrollY, asideScroll: asideRef.current?.scrollTop ?? 0,
         gridScroll: planScrollRef.current?.scrollLeft ?? 0,
         openCategories: Array.from(asideRef.current?.querySelectorAll<HTMLDetailsElement>("details[data-animal-category][open]") ?? []).map(detail => detail.dataset.animalCategory ?? ""),
@@ -198,11 +195,13 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
       }
       if (saved && (!Array.isArray(saved.buildings) || !saved.buildings.length || !Array.isArray(saved.animals))) saved = undefined;
       const buildings = saved?.buildings ?? initial.buildings;
-      const valid = new Set(buildings.flatMap(site => site.kind === "prairie" ? [site.id] : site.zones.filter(z => z.kind === "case").map(z => z.id)));
-      const places = new Map(saved?.animals.map(a => [a.id, a.place]) ?? []);
-      setPlan({ buildings, animals: animals.map(a => {
-        const place = places.get(a.id);
-        return place && valid.has(place) && !a.mother ? { ...a, place } : a;
+      const valid = new Set(buildings.flatMap(site => site.kind === "prairie" ? [site.id] : site.zones.filter(z => z.kind !== "couloir").map(z => z.id)));
+      const placements = new Map(saved?.animals.map(animal => [animal.id, animal]) ?? []);
+      setPlan({ buildings, animals: animals.map(animal => {
+        const previous = placements.get(animal.id);
+        if (!previous || animal.mother) return animal;
+        const place = previous.place && valid.has(previous.place) ? previous.place : undefined;
+        return { ...animal, place, independent: previous.independent };
       }) });
     } catch { setPlan({ ...initial, animals }); }
     setReady(true);
@@ -210,8 +209,30 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
 
   useEffect(() => {
     if (!ready) return;
-    try { localStorage.setItem(storageKey, JSON.stringify(plan)); } catch { /* Storage is optional. */ }
-  }, [plan, ready]);
+    try { localStorage.setItem(storageKey, JSON.stringify(livePlan)); } catch { /* Storage is optional. */ }
+  }, [livePlan, ready]);
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(projectsKey) ?? "[]");
+      if (Array.isArray(saved)) setProjects(saved);
+    } catch { /* An unreadable project does not prevent opening the plan. */ }
+  }, []);
+
+  useEffect(() => {
+    function refreshHerd() {
+      if (document.visibilityState === "visible" && !savingRef.current) router.refresh();
+    }
+    function refreshOnReturn(event: PageTransitionEvent) {
+      if (event.persisted) refreshHerd();
+    }
+    document.addEventListener("visibilitychange", refreshHerd);
+    window.addEventListener("pageshow", refreshOnReturn);
+    return () => {
+      document.removeEventListener("visibilitychange", refreshHerd);
+      window.removeEventListener("pageshow", refreshOnReturn);
+    };
+  }, [router]);
 
   const building = plan.buildings.find(item => item.id === buildingId) ?? plan.buildings[0];
   const zones = plan.buildings.flatMap(item => item.zones);
@@ -226,9 +247,9 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
   const locatedPlace = locatedAnimal ? location(locatedAnimal, plan) : undefined;
   const reserve = "reserve";
   const animal = plan.animals.find(item => item.id === selected);
-  const mobileSelection = group.length ? group.filter(id => plan.animals.some(a => a.id === id && !a.mother)) : animal && !animal.mother ? [animal.id] : [];
+  const mobileSelection = group.length ? group : animal ? [animal.id] : [];
   const mobileAnchor = mobileSelection[0];
-  const count = (id: string, kind: Animal["kind"]) => plan.animals.filter(item => item.kind === kind && !item.mother && item.place === id).length;
+  const count = (id: string, kind: Animal["kind"]) => plan.animals.filter(item => item.kind === kind && !item.mother && location(item, plan) === id).length;
   const occupiedTotal = (box: Zone) => count(box.id, "Vache") + count(box.id, "Génisse") + count(box.id, "Veau") + count(box.id, "Taureau");
   const totalCapacity = (box: Zone) => box.capacity + Number(box.bull);
   const free = (box: Zone) => Math.max(0, totalCapacity(box) - occupiedTotal(box));
@@ -359,7 +380,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
     setPlan(current => ({ ...current, buildings: current.buildings.map(site => site.id === building.id ? { ...site, zones: site.zones.filter(item => !ids.has(item.id)) } : site),
       animals: current.animals.map(item => item.place && ids.has(item.place) ? { ...item, place: undefined } : item) }));
     setZoneDelete(null); setZoneMenu(null); setZoneEdit(null); setCapacityEdit(null); setSelected(""); setGroup([]); 
-    setNotice(box.kind === "veaux" ? "Coin à veaux supprimé. Les veaux restent avec leur mère." : "Zone supprimée. Les animaux concernés restent dans le troupeau et reviennent dans la liste à placer.");
+    setNotice(box.kind === "veaux" ? "Box à veaux supprimé. Vérifie les placements des veaux qui l’occupaient." : "Zone supprimée. Les animaux concernés restent dans le troupeau et reviennent dans la liste à placer.");
   }
 
   function splitCase(box: Zone) {
@@ -370,7 +391,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
     const second: Zone = { ...box, id: crypto.randomUUID(), row: box.row + firstHeight, height: box.height - firstHeight, capacity: box.capacity - firstCapacity, bull: false };
     setPlan(current => ({ ...current, buildings: current.buildings.map(site => site.id === building.id ? { ...site, zones: site.zones.flatMap(item => item.id === box.id ? [{ ...item, height: firstHeight, capacity: firstCapacity }, second] : [item]) } : site) }));
     setZoneMenu(null); setZoneEdit(null);
-    setNotice("Case séparée. Les animaux et coins à veaux restent associés à la première case ; ajuste les capacités si nécessaire.");
+    setNotice("Case séparée. Les animaux et box à veaux restent associés à la première case ; ajuste les capacités si nécessaire.");
   }
 
   function saveCapacity(box: Zone) {
@@ -392,10 +413,10 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
       box.kind === "case" && !building.zones.some(other => other.kind === "veaux" && other.parent === box.id)
     ) : undefined;
     if (kind === "veaux" && !parent) {
-      setNotice("Ajoute une case qui n’a pas encore de coin à veaux.");
+      setNotice("Ajoute une case qui n’a pas encore de box à veaux.");
       return;
     }
-    const names = { case: "Nouvelle case", couloir: "Couloir d’alimentation", veaux: "Coin à veaux" };
+    const names = { case: "Nouvelle case", couloir: "Couloir d’alimentation", veaux: "Box à veaux" };
     const newZone = zone(crypto.randomUUID(), names[kind], kind, nextRow, 1, 6, parent?.id);
     setPlan(current => ({ ...current, buildings: current.buildings.map(item =>
       item.id === building.id ? { ...item, zones: [...item.zones, newZone] } : item,
@@ -431,25 +452,153 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
     setNotice("");
   }
 
-  function move(animalId: string, target: string) {
-    const moving = plan.animals.find(item => item.id === animalId);
-    if (!moving || moving.mother) return;
-    const box = zones.find(item => item.id === target && item.kind === "case");
-    if (target !== reserve && !box && !plan.buildings.some(site => site.kind === "prairie" && site.id === target)) return;
-    const movers = plan.animals.filter(item => (group.includes(animalId) ? group.includes(item.id) : item.id === animalId) && !item.mother && item.place !== (target === reserve ? undefined : target));
-    if (!movers.length) return;
-    if (box && (movers.filter(item => item.kind === "Taureau").length > (box.bull ? 1 - count(box.id, "Taureau") : 0))) { setNotice("Pas assez de places taureau."); return; }
-    if (box && movers.length > free(box)) {
-      setNotice("Cette case est pleine.");
-      return;
+  function selectAnimal(item: Animal) {
+    if (item.mother) setGroup([]);
+    choose(item.id);
+    if (isAwaitingCalfMove(item, plan)) setNotice(moveAlert);
+  }
+
+  function saveProjects(next: Project[]) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(projectsKey) ?? "[]");
+      if (JSON.stringify(saved) !== JSON.stringify(projects)) {
+        setProjects(Array.isArray(saved) ? saved : []);
+        setNotice("Les projets ont changé dans un autre onglet. Vérifie la liste puis réessaie.");
+        return false;
+      }
+      localStorage.setItem(projectsKey, JSON.stringify(next));
+      setProjects(next);
+      return true;
+    } catch {
+      setNotice("Impossible d’enregistrer le projet sur cet appareil.");
+      return false;
     }
-    setPlan(current => ({ ...current, animals: current.animals.map(item =>
-      movers.some(member => member.id === item.id) ? { ...item, place: target === reserve ? undefined : target } : item,
-    ) }));
+  }
+
+  function switchPlan(id: string) {
+    setProjectId(id);
+    setEditing(false);
+    setCapacityEdit(null);
+    setBuildingAction(null);
+    setZoneMenu(null);
+    setZoneEdit(null);
+    setZoneDelete(null);
+    setPreview(null);
+    dragRef.current = null;
+    setConfirmApply(false);
+    setConfirmMove(null);
     setSelected("");
     setGroup([]);
-    
-    setNotice(target === reserve ? "Animal remis dans la liste à placer." : box ? "Animal déplacé dans la case sélectionnée." : "Animal placé au pré.");
+    setNotice("");
+  }
+
+  function createProject() {
+    const name = projectName.trim();
+    if (!name) return;
+    const draft: Project = { id: crypto.randomUUID(), name, base: livePlan, moves: {} };
+    if (saveProjects([...projects, draft])) {
+      switchPlan(draft.id);
+      setProjectName("");
+      setCreatingProject(false);
+    }
+  }
+
+  async function commitMoves(moves: Record<string, Placement>, draft?: Project) {
+    if (savingRef.current) return;
+    const error = validatePlacements(livePlan, moves, draft?.base);
+    if (error) { setNotice(error); return; }
+
+    const next = applyPlacements(livePlan, moves);
+    const calfIds = livePlan.animals.filter(item => Object.hasOwn(moves, item.id) && moves[item.id].wean).map(item => item.databaseId);
+    savingRef.current = true;
+    setSavingMoves(true);
+    let weaningRecorded = false;
+    try {
+      // Vérifier l’accès au stockage avant de modifier le troupeau.
+      const savedPlan = localStorage.getItem(storageKey);
+      if (savedPlan && savedPlan !== JSON.stringify(livePlan)) {
+        throw new Error("Le plan a changé dans un autre onglet. Actualise la page puis réessaie.");
+      }
+      localStorage.setItem(storageKey, JSON.stringify(livePlan));
+      if (calfIds.length) {
+        const response = await fetch("/api/sevrage-tarissement", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ calfIds }),
+        });
+        if (!response.ok) {
+          const result = await response.json().catch(() => null);
+          throw new Error(result?.error ?? "Impossible d’enregistrer le sevrage.");
+        }
+        weaningRecorded = true;
+        if (localStorage.getItem(storageKey) !== JSON.stringify(livePlan)) {
+          throw new Error("Le plan a changé dans un autre onglet. Actualise la page puis place les veaux.");
+        }
+      }
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      setPlan(next);
+      if (draft) switchPlan("");
+      const projectSaved = !draft || saveProjects(projects.filter(item => item.id !== draft.id));
+      setConfirmMove(null);
+      setSelected("");
+      setGroup([]);
+      if (projectSaved) {
+        setNotice(draft ? "Projet appliqué au plan actuel." : calfIds.length ? "Sevrage et déplacement enregistrés." : "Déplacement enregistré.");
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Impossible d’enregistrer le déplacement.";
+      setNotice(weaningRecorded ? "Le sevrage a été enregistré. " + message : message);
+    } finally {
+      savingRef.current = false;
+      setSavingMoves(false);
+      if (calfIds.length) router.refresh();
+    }
+  }
+
+  function recordMoves(moves: Record<string, Placement>) {
+    if (!project) { void commitMoves(moves); return; }
+    const next = { ...project.moves };
+    for (const [id, movement] of Object.entries(moves)) {
+      const original = project.base.animals.find(item => item.id === id);
+      const wean = movement.wean || next[id]?.wean === true;
+      if (!wean && (original?.place ?? null) === movement.target) delete next[id];
+      else next[id] = { ...movement, wean };
+    }
+    if (saveProjects(projects.map(item => item.id === project.id ? { ...item, moves: next } : item))) {
+      setConfirmMove(null);
+      setSelected("");
+      setGroup([]);
+      setNotice("Déplacement prévu dans le projet.");
+    }
+  }
+
+  function move(animalId: string, target: string) {
+    if (savingRef.current || confirmMove || confirmApply) return;
+    const moving = plan.animals.find(item => item.id === animalId);
+    if (!moving) return;
+    const destination = target === reserve ? null : target;
+    const movers = plan.animals.filter(item =>
+      (group.includes(animalId) ? group.includes(item.id) : item.id === animalId) &&
+      (item.place ?? null) !== destination);
+    if (!movers.length) return;
+    if (!destination && movers.some(item => project?.moves[item.id]?.wean)) {
+      setNotice("Choisis un box pour le sevrage prévu ou retire ce déplacement du projet.");
+      return;
+    }
+    const wean = moving.kind === "Veau" && Boolean(moving.weaning) &&
+      (Boolean(moving.mother) || zones.some(box => box.id === target && box.kind === "veaux"));
+    if (wean && (!destination || movers.length !== 1)) {
+      setNotice("Sélectionne le veau seul puis choisis sa destination pour le sevrer.");
+      return;
+    }
+
+    const moves = Object.fromEntries(movers.map(item => [item.id, { target: destination, wean: wean && item.id === animalId }]));
+    const error = validatePlacements(plan, moves);
+    if (error) { setNotice(error); return; }
+    if (wean) {
+      setNotice("");
+      setConfirmMove({ id: animalId, moves });
+    } else recordMoves(moves);
   }
 
   function animalDetails(item: Animal) {
@@ -470,6 +619,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
       if (item.mother) lines.push("Mère : " + item.mother);
       lines.push(item.age || "Âge non renseigné");
     }
+    if (isAwaitingCalfMove(item, plan)) lines.push(moveAlert);
     return lines.join("\n");
   }
 
@@ -485,7 +635,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
     const add = (parent: HTMLElement, tag: string, value: string, cls = "") => {
       const el = doc.createElement(tag); el.textContent = value; el.className = cls; parent.appendChild(el); return el;
     };
-    add(doc.body, "h1", building.name);
+    add(doc.body, "h1", project ? project.name + " · " + building.name : building.name);
     add(doc.body, "p", "Plan au " + new Date().toLocaleDateString("fr-FR"));
     const colors: Record<string, string> = {depassees:"#fecaca", imminentes:"#fed7aa", gestantes:"#bbf7d0", confirmation:"#fef3c7", vides:"#fecaca", engraissement:"#e9d5ff", aSevrer:"#fca5a5", sevres:"#dbeafe", taureaux:"#e2e8f0"};
     const legend = add(doc.body, "div", "", "legend");
@@ -493,7 +643,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
     const grid = add(doc.body, "div", "", "plan");
     const renderAnimals = (parent: HTMLElement, items: Animal[]) => {
       const list = add(parent, "div", "", "animals");
-      items.forEach(item => { const el = add(list, "span", item.id, "animal"); el.style.background = colors[animalCategory(item)] || "#fff"; });
+      items.forEach(item => { const el = add(list, "span", item.id + (isAwaitingCalfMove(item, plan) ? " ⚠" : ""), "animal"); el.style.background = colors[animalCategory(item)] || "#fff"; });
     };
     if (building.kind === "prairie") {
       const zone = add(grid, "div", "", "zone");
@@ -508,7 +658,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
         zone.style.gridColumn = box.column + " / span " + box.width;
         zone.style.gridRow = box.row + " / span " + box.height;
         if (box.kind === "couloir") { zone.style.background = "#bdd4d0"; add(zone, "strong", "Couloir central"); return; }
-        if (box.kind === "veaux") { zone.style.background = "#efe6c6"; add(zone, "strong", "Coin à veaux"); }
+        if (box.kind === "veaux") { zone.style.background = "#efe6c6"; add(zone, "strong", "Box à veaux · " + occupiedTotal(box) + (box.capacity ? " / " + box.capacity : "")); }
         else add(zone, "strong", occupiedTotal(box) + " / " + totalCapacity(box) + " · " + free(box) + " places libres");
         renderAnimals(zone, plan.animals.filter(item => location(item, plan) === box.id));
       });
@@ -519,6 +669,35 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
 
   function findSite(place: string | undefined) {
     return plan.buildings.find(site => site.id === place || site.zones.some(box => box.id === place));
+  }
+
+  function placementLabel(layout: Plan, place: string | null | undefined) {
+    if (!place) return "À placer";
+    const site = layout.buildings.find(item => item.id === place || item.zones.some(box => box.id === place));
+    const box = site?.zones.find(item => item.id === place);
+    if (!site || !box) return site?.name ?? "Case supprimée";
+    const parent = site.zones.find(item => item.id === box.parent);
+    const cases = site.zones.filter(item => item.kind === "case");
+    const caseLabel = (item: Zone) => item.name || "Case " + (cases.indexOf(item) + 1);
+    const label = box.kind === "veaux" ? "Box à veaux" + (parent ? " (" + caseLabel(parent) + ")" : "") : caseLabel(box);
+    return site.name + " · " + label;
+  }
+
+  function projectMovementLabel(draft: Project, id: string, movement: Placement) {
+    const original = draft.base.animals.find(item => item.id === id);
+    const origin = original?.mother ? "Avec sa mère " + original.mother : placementLabel(draft.base, original ? location(original, draft.base) : undefined);
+    return origin + " → " + placementLabel(plan, movement.target);
+  }
+
+  async function copyProjectSummary(draft: Project) {
+    const lines = Object.entries(draft.moves).map(([id, movement]) =>
+      id + " · " + projectMovementLabel(draft, id, movement) + (movement.wean ? " · Sevrage prévu" : ""));
+    try {
+      await navigator.clipboard.writeText([draft.name, ...lines].join("\n"));
+      setNotice("Récapitulatif copié. Tu peux te l’envoyer pour l’ouvrir sur ton téléphone.");
+    } catch {
+      setNotice("La copie automatique est indisponible. Tu peux sélectionner le texte du récapitulatif.");
+    }
   }
 
   function positionLabel(item: Animal) {
@@ -553,6 +732,63 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
     <main className="mx-auto max-w-none space-y-2 px-3 py-2 text-slate-900">
       <TroupeauTabs />
       <h1 className="text-xl font-semibold text-emerald-950">Mes lieux de vie</h1>
+      <section className={"space-y-2 rounded-lg border p-2 " + (project ? "border-blue-300 bg-blue-50" : "border-slate-200 bg-white")} aria-label="Projets de déplacement">
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="text-sm font-bold">{project ? "Projet de déplacement" : "Situation actuelle"}
+            <select className={input + " block"} value={projectId} disabled={!ready || savingMoves} onChange={event => switchPlan(event.target.value)}>
+              <option value="">Plan actuel</option>
+              {projects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </label>
+          {!project && !creatingProject && <button type="button" className={button} disabled={!ready || savingMoves} onClick={() => setCreatingProject(true)}>Créer un projet</button>}
+          {project && <button type="button" className={button + " bg-emerald-700 text-white"} disabled={!Object.keys(project.moves).length || savingMoves} onClick={() => {
+            const error = validatePlacements(livePlan, project.moves, project.base);
+            if (error) setNotice(error);
+            else { setNotice(""); setConfirmApply(true); }
+          }}>Appliquer au plan actuel</button>}
+        </div>
+        {creatingProject && !project && <form className="flex flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); createProject(); }}>
+          <label className="text-sm font-semibold">Nom du projet<input className={input + " block"} required maxLength={100} value={projectName} onChange={event => setProjectName(event.target.value)} /></label>
+          <button type="submit" className={button}>Créer à partir du plan actuel</button>
+          <button type="button" className={button} onClick={() => setCreatingProject(false)}>Annuler</button>
+        </form>}
+        {project && <details className="text-sm">
+          <summary className="cursor-pointer font-semibold">Déplacements prévus ({Object.keys(project.moves).length})</summary>
+          {Object.keys(project.moves).length > 0 && <button type="button" className={button + " mt-1"} onClick={() => void copyProjectSummary(project)}>Copier le récapitulatif</button>}
+          <ul className="mt-1 space-y-1">
+            {Object.entries(project.moves).map(([id, movement]) => {
+              return <li key={id} className="flex flex-wrap items-center gap-2">
+                <strong>{id}</strong> <span>{projectMovementLabel(project, id, movement)}</span>
+                {movement.wean && <span className="font-semibold text-red-800">Sevrage prévu</span>}
+                <button type="button" className={button} disabled={savingMoves} onClick={() => {
+                  const moves = { ...project.moves };
+                  delete moves[id];
+                  saveProjects(projects.map(item => item.id === project.id ? { ...item, moves } : item));
+                }}>Retirer le déplacement</button>
+              </li>;
+            })}
+          </ul>
+        </details>}
+        {notice && <p role="status" className="text-sm font-medium">{notice}</p>}
+      </section>
+      {(confirmMove || confirmApply) && <div className="fixed inset-0 z-[100] grid place-items-center bg-slate-950/45 p-4">
+        <section role="dialog" aria-modal="true" aria-labelledby="stabulation-confirmation" className="w-full max-w-md space-y-3 rounded-xl bg-white p-4 shadow-xl">
+          <h2 id="stabulation-confirmation" className="text-lg font-bold">
+            {confirmMove ? (project ? "Prévoir le sevrage de " : "Veux-tu sevrer le veau ") + confirmMove.id + " ?" : "Appliquer ce projet au plan actuel ?"}
+          </h2>
+          {confirmApply && <p className="text-sm">Confirme une fois les déplacements réalisés. Les sevrages prévus seront enregistrés dans le troupeau.</p>}
+          {confirmMove && <p className="text-sm">Destination {placementLabel(plan, confirmMove.moves[confirmMove.id].target)}.</p>}
+          {notice && <p role="alert" className="text-sm text-red-800">{notice}</p>}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={button + " bg-emerald-700 text-white"} disabled={savingMoves} onClick={() => {
+              if (confirmMove) recordMoves(confirmMove.moves);
+              else if (project) void commitMoves(project.moves, project);
+            }}>{savingMoves ? "Enregistrement…" : confirmMove ? "Oui" : "Confirmer l’application"}</button>
+            <button type="button" autoFocus className={button} disabled={savingMoves} onClick={() => { setConfirmMove(null); setConfirmApply(false); setNotice(""); }}>{confirmMove ? "Non" : "Annuler"}</button>
+          </div>
+        </section>
+      </div>}
+      <fieldset disabled={savingMoves || Boolean(confirmMove) || confirmApply} className="min-w-0 space-y-2">
       <div className="rounded-lg border border-slate-200 bg-white px-3 py-2" title="Placements enregistrés sur cet appareil">
         <div className="flex flex-wrap justify-evenly gap-x-3 gap-y-1 text-xs text-slate-600" aria-live="polite">
           <span>Effectif total <strong className="tabular-nums text-slate-900">{plan.animals.length}</strong></span>
@@ -591,14 +827,14 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
             );
           })}
         </div>
-        <details className="relative z-40 self-center">
+        {!project && <details className="relative z-40 self-center">
           <summary className="cursor-pointer list-none rounded-lg border border-slate-300 bg-white px-3 py-1 text-sm font-medium hover:bg-slate-100" aria-label="Gérer les lieux de vie">Gérer les lieux</summary>
           <div className="absolute right-0 mt-1 w-56 rounded-lg border border-slate-300 bg-white p-1 shadow-lg">
             <button type="button" className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-slate-100" onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); setBuildingDraft(""); setBuildingKind("batiment"); setBuildingAction("add"); }}>＋ Ajouter un lieu</button>
             <button type="button" className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-slate-100" onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); setBuildingDraft(building.name); setBuildingAction("rename"); }}>✎ Renommer la sélection</button>
             <button type="button" disabled={plan.buildings.length <= 1} className="block w-full rounded px-3 py-2 text-left text-sm text-red-700 hover:bg-red-50 disabled:opacity-40" onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); setBuildingAction("delete"); }}>Supprimer la sélection</button>
           </div>
-        </details>
+        </details>}
       </div>
 
       <div className="sticky top-0 z-30 space-y-2 rounded-lg border border-slate-300 bg-white p-2 shadow-sm lg:hidden">
@@ -624,7 +860,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
           <button type="button" className={button} onClick={printPlan}>Imprimer le plan</button>
         </div>
         <p className="mb-3 text-sm text-slate-600">Glisse les animaux ici.</p>
-        <div className="flex flex-wrap gap-2">{plan.animals.filter(item => location(item, plan) === building.id && !item.mother).map(item => <div key={item.id} className="rounded border border-emerald-200 bg-white p-1"><button type="button" draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} onDoubleClick={() => openAnimal(item.id)} onClick={event => event.ctrlKey ? setGroup(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current,item.id]) : choose(item.id)} title={animalDetails(item)} className={"rounded px-2 py-1 text-xs font-bold ring-1 " + categoryInfo[animalCategory(item)].color}>{item.id}</button>{plan.animals.filter(calf => calf.mother === item.id).map(calf => <button type="button" key={calf.id} onDoubleClick={() => openAnimal(calf.id)} title={animalDetails(calf)} className={"mt-1 block rounded px-1 text-xs ring-1 " + categoryInfo[animalCategory(calf)].color}>↳ {calf.id}{calf.weaning === "aSevrer" && " · À sevrer"}</button>)}</div>)}</div>
+        <div className="flex flex-wrap gap-2">{plan.animals.filter(item => location(item, plan) === building.id && !item.mother).map(item => <div key={item.id} className="rounded border border-emerald-200 bg-white p-1"><button type="button" draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} onDoubleClick={() => openAnimal(item.id)} onClick={event => event.ctrlKey ? setGroup(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current,item.id]) : selectAnimal(item)} title={animalDetails(item)} className={"rounded px-2 py-1 text-xs font-bold ring-1 " + categoryInfo[animalCategory(item)].color}>{item.id}{isAwaitingCalfMove(item, plan) && <span title={moveAlert} aria-label={moveAlert}> ⚠</span>}</button>{plan.animals.filter(calf => calf.mother === item.id).map(calf => <button type="button" key={calf.id} onDoubleClick={() => openAnimal(calf.id)} onClick={() => selectAnimal(calf)} draggable onDragStart={event => event.dataTransfer.setData("text/plain", calf.id)} title={animalDetails(calf)} className={"mt-1 block rounded px-1 text-xs ring-1 " + categoryInfo[animalCategory(calf)].color}>↳ {calf.id}{calf.weaning === "aSevrer" && " · À sevrer"}</button>)}</div>)}</div>
         {animal && <button type="button" className={button + " mt-3"} onClick={() => move(animal.id, building.id)}>Placer {animal.id} ici</button>}
       </div> : <>
 
@@ -632,7 +868,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
           {editing && <>
             <button type="button" className={button} onClick={() => addZone("case")}>Ajouter une case</button>
             <button type="button" className={button} onClick={() => addZone("couloir")}>Ajouter un couloir</button>
-            <button type="button" className={button} onClick={() => addZone("veaux")}>Ajouter un coin à veaux</button>
+            <button type="button" className={button} onClick={() => addZone("veaux")}>Ajouter un box à veaux</button>
           </>}
         </div>
         <div className="flex flex-wrap items-end justify-between gap-2">
@@ -643,9 +879,9 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
           </div>
           <div className="flex flex-wrap gap-1">
             <button type="button" className={button} onClick={printPlan}>Imprimer le plan</button>
-            <button type="button" className={button} aria-pressed={editing} onClick={() => { setEditing(!editing); setZoneMenu(null); setZoneEdit(null); setZoneDelete(null); setPreview(null); dragRef.current = null; }}>
+            {!project && <button type="button" className={button} aria-pressed={editing} onClick={() => { setEditing(!editing); setZoneMenu(null); setZoneEdit(null); setZoneDelete(null); setPreview(null); dragRef.current = null; }}>
               {editing ? "Terminer la modification" : "Modifier le plan"}
-            </button>
+            </button>}
           </div>
         </div>
         <div ref={planScrollRef} className="overflow-x-auto rounded-xl border border-[#c4d7cf] bg-[#edf4ed] p-2">
@@ -669,14 +905,14 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
                   gridColumn: box.column + " / span " + box.width,
                   gridRow: box.row + " / span " + box.height,
                 }}
-                onClick={event => { if (!editing && animal && box.kind === "case" && !(event.target as HTMLElement).closest("button")) move(animal.id, box.id); }}
+                onClick={event => { if (!editing && animal && box.kind !== "couloir" && !(event.target as HTMLElement).closest("button")) move(animal.id, box.id); }}
                 onPointerDown={event => startZoneDrag(event, box)}
                 onPointerMove={event => { const next = dragPosition(event, box); if (next) setPreview(next); }}
                 onPointerUp={event => finishZoneDrag(event, box)}
                 onPointerCancel={() => { dragRef.current = null; setPreview(null); }}
                 onLostPointerCapture={() => { dragRef.current = null; setPreview(null); }}
-                onDragOver={event => { if (!editing && box.kind === "case") event.preventDefault(); }}
-                onDrop={event => { if (!editing && box.kind === "case") { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), box.id); } }}
+                onDragOver={event => { if (!editing && box.kind !== "couloir") event.preventDefault(); }}
+                onDrop={event => { if (!editing && box.kind !== "couloir") { event.preventDefault(); move(event.dataTransfer.getData("text/plain"), box.id); } }}
               >
                 {editing && <button type="button" className="absolute left-0.5 top-0.5 z-40 flex h-5 w-6 items-center justify-center rounded border border-slate-400 bg-white text-xs font-bold" aria-label="Gérer cette zone" title="Gérer cette zone" aria-expanded={zoneMenu === box.id} onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); const width = Math.min(240, window.innerWidth - 16); const height = 230; setZoneMenuPosition({ left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)), top: rect.bottom + height + 8 <= window.innerHeight ? rect.bottom + 4 : Math.max(8, rect.top - height) }); setZoneMenu(zoneMenu === box.id ? null : box.id); setZoneDelete(null); setZoneEdit(null); }}>⋯</button>}
                 {box.kind === "couloir" && <h3 className="flex h-full items-center justify-center text-xs font-black uppercase tracking-wide" style={{ writingMode: "vertical-rl" }}>Couloir central</h3>}
@@ -684,26 +920,26 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
                   <div className={"relative z-10 rounded bg-white/70 px-1 text-[10px] font-bold leading-tight " + (editing ? "pointer-events-none pl-7 pr-6" : "")}>
                     <div className="flex items-center justify-between gap-1">
                     <span>{occupiedTotal(box)} / {totalCapacity(box)} {box.bull && <span title="Peut accueillir un taureau" aria-label="Peut accueillir un taureau">♉</span>}</span>
-                    <button type="button" className={(editing ? "hidden " : "flex ") + "h-5 w-5 shrink-0 items-center justify-center rounded border border-emerald-700/30 bg-white hover:bg-emerald-100"} title="Modifier la capacité" aria-label="Modifier la capacité de cette case" onClick={() => { setCapacityDraft(String(box.capacity)); setBullDraft(box.bull); setCapacityEdit(box.id); setNotice(""); }}>
+                    <button type="button" className={(editing || project ? "hidden " : "flex ") + "h-5 w-5 shrink-0 items-center justify-center rounded border border-emerald-700/30 bg-white hover:bg-emerald-100"} title="Modifier la capacité" aria-label="Modifier la capacité de cette case" onClick={() => { setCapacityDraft(String(box.capacity)); setBullDraft(box.bull); setCapacityEdit(box.id); setNotice(""); }}>
                       <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 5 4 4M4 20l4-1 13-13a2.8 2.8 0 0 0-4-4L4 15z"/></svg>
                     </button>
                     </div>
                     <span className="block font-medium">{free(box)} places libres</span>
                   </div>
                 </>}
-                {!editing && box.kind === "case" && mobileAnchor && <button type="button" className="relative z-20 mt-1 min-h-8 w-full rounded border border-emerald-700 bg-white px-1 text-xs font-bold text-emerald-900 lg:hidden" onClick={event => { event.stopPropagation(); move(mobileAnchor, box.id); }}>Placer ici</button>}
-                {box.kind === "veaux" && (editing || !plan.animals.some(item => location(item, plan) === box.id)) && <p className={"rounded bg-white/65 px-1 text-[10px] font-medium leading-tight " + (editing ? "pointer-events-none pl-7 pr-7" : "")}>Coin à veaux</p>}
+                {!editing && box.kind !== "couloir" && mobileAnchor && <button type="button" className="relative z-20 mt-1 min-h-8 w-full rounded border border-emerald-700 bg-white px-1 text-xs font-bold text-emerald-900 lg:hidden" onClick={event => { event.stopPropagation(); move(mobileAnchor, box.id); }}>Placer ici</button>}
+                {box.kind === "veaux" && <p className={"rounded bg-white/65 px-1 text-[10px] font-medium leading-tight " + (editing ? "pointer-events-none pl-7 pr-7" : "")}>Box à veaux · {occupiedTotal(box)}{box.capacity > 0 && " / " + box.capacity}</p>}
                 {!editing && box.kind !== "couloir" && <div className={"relative z-10 grid grid-cols-[repeat(auto-fit,minmax(36px,1fr))] content-start gap-1 " + (box.kind === "veaux" ? "mt-0" : "mt-1")}>
                   {plan.animals.filter(item => location(item, plan) === box.id).map(item =>
                     <button type="button" key={item.id}
-                      className={"min-h-8 touch-manipulation rounded px-1 text-xs font-black shadow-sm ring-1 lg:min-h-5 " + categoryInfo[animalCategory(item)].color + (selected === (item.mother ?? item.id) || group.includes(item.id) ? " outline outline-2 outline-emerald-800" : "")}
+                      className={"min-h-8 touch-manipulation rounded px-1 text-xs font-black shadow-sm ring-1 lg:min-h-5 " + categoryInfo[animalCategory(item)].color + (selected === item.id || group.includes(item.id) ? " outline outline-2 outline-emerald-800" : "")}
                       draggable
-                      aria-label={item.kind + " " + item.id + (item.weaning === "aSevrer" ? " · À sevrer" : "")}
+                      aria-label={item.kind + " " + item.id + (item.weaning === "aSevrer" ? " · À sevrer" : "") + (isAwaitingCalfMove(item, plan) ? " · " + moveAlert : "")}
                       title={animalDetails(item)}
-                      onDragStart={event => event.dataTransfer.setData("text/plain", item.mother ?? item.id)}
+                      onDragStart={event => event.dataTransfer.setData("text/plain", item.id)}
                       onDoubleClick={() => openAnimal(item.id)}
-                      onClick={event => event.ctrlKey && !item.mother ? setGroup(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current, item.id]) : choose(item.mother ?? item.id)}>
-                      {item.id}
+                      onClick={event => event.ctrlKey && !item.mother ? setGroup(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current, item.id]) : selectAnimal(item)}>
+                      {item.id}{isAwaitingCalfMove(item, plan) && <span className="ml-0.5 text-amber-900" title={moveAlert} aria-label={moveAlert}>⚠</span>}
                     </button>,
                   )}
                 </div>}
@@ -728,7 +964,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
           const next = building.zones.find(item => item.kind === "case" && item.column === box.column && item.width === box.width && item.row === box.row + box.height && !(item.bull && box.bull));
           return createPortal(<div className="fixed inset-0 z-[100]" onClick={() => setZoneMenu(null)} onKeyDown={event => { if (event.key === "Escape") setZoneMenu(null); }}>
           <div className="fixed w-[240px] max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] overflow-y-auto rounded-lg border border-slate-300 bg-white p-2 text-sm shadow-xl" style={zoneMenuPosition} onClick={event => event.stopPropagation()}>
-            <p className="px-2 py-1 font-semibold">{box.kind === "veaux" ? "Coin à veaux" : box.kind === "couloir" ? "Couloir" : "Box sélectionné"}</p>
+            <p className="px-2 py-1 font-semibold">{box.kind === "veaux" ? "Box à veaux" : box.kind === "couloir" ? "Couloir" : "Box sélectionné"}</p>
             <div className="flex flex-col gap-1">
               <button type="button" className={button} onClick={() => { setZoneEdit(box.id); setZoneMenu(null); }}>Modifier</button>
               {box.kind === "case" && next && <button type="button" className={button} onClick={() => { mergeCases(box.id, next.id); setZoneMenu(null); }}>Fusionner avec le box suivant</button>}
@@ -742,8 +978,8 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
           const box = building.zones.find(item => item.id === zoneDelete);
           if (!box) return null;
           return <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/30 p-4"><div className="w-full max-w-md rounded-lg border border-red-300 bg-red-50 p-3 text-sm space-y-2" role="alertdialog" aria-label="Confirmer la suppression">
-            <p className="font-semibold">{box.kind === "veaux" ? "Supprimer ce coin à veaux ?" : "Supprimer cette zone ?"}</p>
-            <p>{box.kind === "veaux" ? "Les veaux resteront associés à leur mère." : "Les animaux concernés retourneront dans la liste à placer. Les éventuels coins à veaux attenants seront aussi supprimés."}</p>
+            <p className="font-semibold">{box.kind === "veaux" ? "Supprimer ce box à veaux ?" : "Supprimer cette zone ?"}</p>
+            <p>{box.kind === "veaux" ? "Les veaux resteront associés à leur mère." : "Les animaux concernés retourneront dans la liste à placer. Les éventuels box à veaux attenants seront aussi supprimés."}</p>
             <button type="button" className={button + " text-red-700"} onClick={() => deleteZone(box)}>Confirmer</button>{" "}
             <button type="button" className={button} onClick={() => setZoneDelete(null)}>Annuler</button>
           </div></div>;
@@ -751,7 +987,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
         {editing && zoneEdit && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/30 p-4" role="dialog" aria-label="Modifier la zone"><div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-xl bg-white p-3">
           {building.zones.filter(box => box.id === zoneEdit).map(box => (
             <fieldset key={box.id} className="space-y-2 rounded-lg border border-slate-300 p-3">
-              <legend className="px-1 font-medium">{box.kind === "case" ? "Case " + (building.zones.filter(item => item.kind === "case").indexOf(box) + 1) : box.kind === "veaux" ? "Coin à veaux" : box.name}</legend>
+              <legend className="px-1 font-medium">{box.kind === "case" ? "Case " + (building.zones.filter(item => item.kind === "case").indexOf(box) + 1) : box.kind === "veaux" ? "Box à veaux" : box.name}</legend>
               
               <div className="grid grid-cols-2 gap-2">
                 {([
@@ -785,10 +1021,17 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
                 <label className="flex gap-2"><input type="checkbox" checked={box.bull} disabled={box.bull && (count(box.id, "Taureau") > 0 || occupiedTotal(box) > box.capacity)}
                   onChange={event => editZone(box.id, { bull: event.target.checked })} /> Ajouter 1 place polyvalente (taureau ou vache)</label>
               </>}
+              {box.kind === "veaux" && <label className="block">Capacité du box à veaux
+                <input className={input} type="number" min={0} value={box.capacity} onChange={event => {
+                  const value = Number(event.target.value);
+                  if (Number.isSafeInteger(value) && (value === 0 || value >= occupiedTotal(box))) editZone(box.id, { capacity: value });
+                }} />
+                <span className="ml-1 text-slate-600">0 si la capacité est à définir</span>
+              </label>}
               {box.kind === "veaux" && <label className="block">Case attenante
                 <select className={input} value={box.parent} onChange={event => editZone(box.id, { parent: event.target.value })}>
                   {building.zones.filter(item => item.kind === "case" && !building.zones.some(other => other.id !== box.id && other.parent === item.id))
-                    .map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                    .map(item => <option key={item.id} value={item.id}>{item.name || "Case " + (building.zones.filter(zone => zone.kind === "case").indexOf(item) + 1)}</option>)}
                 </select>
               </label>}
             <button type="button" className={button} onClick={() => setZoneEdit(null)}>Terminer</button>
@@ -856,18 +1099,19 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
             {category.items.map(item => <div key={item.id} draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} className="cursor-grab border-t p-2 text-xs lg:px-1.5 lg:py-1">
               <div className="flex items-center gap-2">
                 <input type="checkbox" aria-label={"Sélectionner " + item.id} checked={group.includes(item.id)} onChange={() => setGroup(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current,item.id])}/>
-                <button type="button" className={"min-h-10 touch-manipulation rounded px-3 py-1 font-bold ring-1 lg:min-h-0 lg:px-1.5 lg:py-0.5 " + categoryInfo[animalCategory(item)].color + (selected === item.id || group.includes(item.id) ? " outline outline-2 outline-emerald-800" : "")} title={animalDetails(item)} onDoubleClick={() => openAnimal(item.id)} onClick={() => { setGroup(current => current.includes(item.id) ? current : []); choose(item.id); }}>{item.id}</button>
+                <button type="button" className={"min-h-10 touch-manipulation rounded px-3 py-1 font-bold ring-1 lg:min-h-0 lg:px-1.5 lg:py-0.5 " + categoryInfo[animalCategory(item)].color + (selected === item.id || group.includes(item.id) ? " outline outline-2 outline-emerald-800" : "")} title={animalDetails(item)} onDoubleClick={() => openAnimal(item.id)} onClick={() => { setGroup(current => current.includes(item.id) ? current : []); selectAnimal(item); }}>{item.id}{isAwaitingCalfMove(item, plan) && <span title={moveAlert} aria-label={moveAlert}> ⚠</span>}</button>
                 <span>{item.kind}</span>
               </div>
               {(!onlyUnplaced || item.age) && <div className="pl-5 text-slate-600">{!onlyUnplaced && positionLabel(item)} {item.age}</div>}
               {item.due && <div className="pl-5 font-medium text-slate-700">Terme prévu : {item.due.split("-").reverse().join("/")}</div>}
-              {plan.animals.filter(calf => calf.mother === item.id).map(calf => <div key={calf.id} className={"ml-5 mt-1 flex flex-wrap items-center gap-1 rounded px-2 py-1 ring-1 " + categoryInfo[animalCategory(calf)].color} title={animalDetails(calf)}><span aria-hidden="true">↳</span><button type="button" onDoubleClick={() => openAnimal(calf.id)} className="font-semibold">{calf.id}</button><span>· {calf.age || "Âge inconnu"}{calf.weaning === "aSevrer" && " · À sevrer"}</span></div>)}
+              {plan.animals.filter(calf => calf.mother === item.id).map(calf => <div key={calf.id} className={"ml-5 mt-1 flex flex-wrap items-center gap-1 rounded px-2 py-1 ring-1 " + categoryInfo[animalCategory(calf)].color} title={animalDetails(calf)}><span aria-hidden="true">↳</span><button type="button" onDoubleClick={() => openAnimal(calf.id)} draggable onDragStart={event => { event.stopPropagation(); event.dataTransfer.setData("text/plain", calf.id); }} onClick={() => selectAnimal(calf)} className="font-semibold">{calf.id}</button><span>· {calf.age || "Âge inconnu"}{calf.weaning === "aSevrer" && " · À sevrer"}</span></div>)}
             </div>)}
           </details>);
         })()}
       </section>
       </aside>
       </div>
+      </fieldset>
     </main>
   );
 }
