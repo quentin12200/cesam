@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { getCategorie, formatAge } from "@/lib/utils";
 import { getCurrentCycleBreeding } from "@/lib/current-reproduction-cycle";
 import { effectiveManualReproduction } from "@/lib/calving-reproduction-reset";
+import { classifyWeaningWindow } from "@/lib/weaning-dry-off";
 import { addDays } from "date-fns";
 import Stabulation, { type Animal } from "./StabulationClient";
 
@@ -24,6 +25,7 @@ export default async function StabulationPage() {
     }
   });
   const active = new Map(rows.map(a => [a.nutrav, a]));
+  const today = new Date();
   const animals: Animal[] = rows.map(a => {
     const cat = getCategorie(a.sexbov, a.danais, a.estGenisse, a.categorie);
     const finishing = cat === "A_ENGRAISSER" || cat === "ENGRAISSEMENT";
@@ -38,9 +40,15 @@ export default async function StabulationPage() {
     const due = confirmedPregnant && breeding ? (breeding.gestation?.dateVelagePrevue ?? addDays(breeding.date, 283)).toISOString().slice(0,10) : undefined;
     const motherId = a.velageVeau?.vache?.nutrav ?? a.mere?.nutrav;
     const mother = motherId ? active.get(motherId) : undefined;
+    const weaning = kind === "Veau" && !a.sevreFait
+      ? classifyWeaningWindow(a.danais, 6, today)
+      : null;
     return { id: a.nutrav, kind, age: formatAge(a.danais), finishing, confirmedEmpty,
       ...(due ? { due } : {}),
-      ...(kind === "Veau" && !a.sevreFait && mother && !mother.tarieFaite && mother.nutrav !== a.nutrav ? { mother: mother.nutrav } : {})
+      ...(weaning ? {
+        weaning: weaning.window === "NOW" && !weaning.reachedThresholdToday ? "aSevrer" : "nonSevres",
+        ...(mother && !mother.tarieFaite && mother.nutrav !== a.nutrav ? { mother: mother.nutrav } : {}),
+      } : {}),
     };
   });
   return <Stabulation animals={animals} />;

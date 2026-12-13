@@ -19,10 +19,10 @@ type Zone = {
 };
 
 type Building = { id: string; name: string; zones: Zone[]; kind?: "prairie" | "batiment" };
-export type Animal = { id: string; kind: "Vache" | "Taureau" | "Veau" | "Génisse"; due?: string; confirmedEmpty?: boolean; finishing?: boolean; place?: string; mother?: string; age?: string };
+export type Animal = { id: string; kind: "Vache" | "Taureau" | "Veau" | "Génisse"; due?: string; confirmedEmpty?: boolean; finishing?: boolean; place?: string; mother?: string; age?: string; weaning?: "nonSevres" | "aSevrer" };
 type Plan = { buildings: Building[]; animals: Animal[] };
 
-type AnimalCategory = "depassees" | "imminentes" | "gestantes" | "confirmation" | "vides" | "engraissement" | "nonSevres" | "sevres" | "taureaux";
+type AnimalCategory = "depassees" | "imminentes" | "gestantes" | "confirmation" | "vides" | "engraissement" | "aSevrer" | "nonSevres" | "sevres" | "taureaux";
 const categoryInfo: Record<AnimalCategory, {label: string; color: string}> = {
   depassees: {label: "Termes dépassés", color: "bg-red-200 text-red-950 ring-red-500"},
   imminentes: {label: "Vêlages imminents (0–7 j)", color: "bg-orange-200 text-orange-950 ring-orange-500"},
@@ -30,6 +30,7 @@ const categoryInfo: Record<AnimalCategory, {label: string; color: string}> = {
   confirmation: {label: "Gestation à confirmer", color: "bg-sky-100 text-sky-950 ring-sky-300"},
   vides: {label: "Femelles confirmées vides", color: "bg-slate-200 text-slate-900 ring-slate-400"},
   engraissement: {label: "Vaches à l’engraissement", color: "bg-stone-200 text-stone-900 ring-stone-400"},
+  aSevrer: {label: "Veaux à sevrer (plus de 6 mois)", color: "bg-red-100 text-red-950 ring-red-600"},
   nonSevres: {label: "Veaux non sevrés", color: "bg-amber-50 text-stone-900 ring-amber-200"},
   sevres: {label: "Veaux sevrés", color: "bg-pink-100 text-pink-950 ring-pink-300"},
   taureaux: {label: "Taureaux", color: "bg-indigo-100 text-indigo-950 ring-indigo-400"},
@@ -40,7 +41,7 @@ function daysUntilDue(due: string) {
 }
 function animalCategory(item: Animal): AnimalCategory {
   if (item.kind === "Taureau") return "taureaux";
-  if (item.kind === "Veau") return item.mother ? "nonSevres" : "sevres";
+  if (item.kind === "Veau") return item.weaning ?? "sevres";
   if (item.kind === "Vache" && item.finishing) return "engraissement";
   if (item.due && Number.isFinite(Date.parse(item.due))) {
     const days = daysUntilDue(item.due);
@@ -465,7 +466,10 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
       const calves = plan.animals.filter(calf => calf.mother === item.id);
       lines.push(...(calves.length ? calves.map(calf => "Veau non sevré : " + calf.id + (calf.age ? " · " + calf.age : "")) : ["Aucun veau non sevré associé"]));
     }
-    if (item.kind === "Veau") lines.push(item.mother ? "Mère : " + item.mother + " · non sevré" : "Sevré", item.age || "Âge non renseigné");
+    if (item.kind === "Veau") {
+      if (item.mother) lines.push("Mère : " + item.mother);
+      lines.push(item.age || "Âge non renseigné");
+    }
     return lines.join("\n");
   }
 
@@ -483,7 +487,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
     };
     add(doc.body, "h1", building.name);
     add(doc.body, "p", "Plan au " + new Date().toLocaleDateString("fr-FR"));
-    const colors: Record<string, string> = {depassees:"#fecaca", imminentes:"#fed7aa", gestantes:"#bbf7d0", confirmation:"#fef3c7", vides:"#fecaca", engraissement:"#e9d5ff", sevres:"#dbeafe", taureaux:"#e2e8f0"};
+    const colors: Record<string, string> = {depassees:"#fecaca", imminentes:"#fed7aa", gestantes:"#bbf7d0", confirmation:"#fef3c7", vides:"#fecaca", engraissement:"#e9d5ff", aSevrer:"#fca5a5", sevres:"#dbeafe", taureaux:"#e2e8f0"};
     const legend = add(doc.body, "div", "", "legend");
     Object.entries(categoryInfo).forEach(([key, info]) => { const el = add(legend, "span", info.label, "animal"); el.style.background = colors[key] || "#fff"; });
     const grid = add(doc.body, "div", "", "plan");
@@ -620,7 +624,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
           <button type="button" className={button} onClick={printPlan}>Imprimer le plan</button>
         </div>
         <p className="mb-3 text-sm text-slate-600">Glisse les animaux ici.</p>
-        <div className="flex flex-wrap gap-2">{plan.animals.filter(item => location(item, plan) === building.id && !item.mother).map(item => <div key={item.id} className="rounded border border-emerald-200 bg-white p-1"><button type="button" draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} onDoubleClick={() => openAnimal(item.id)} onClick={event => event.ctrlKey ? setGroup(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current,item.id]) : choose(item.id)} title={animalDetails(item)} className={"rounded px-2 py-1 text-xs font-bold ring-1 " + categoryInfo[animalCategory(item)].color}>{item.id}</button>{plan.animals.filter(calf => calf.mother === item.id).map(calf => <button type="button" key={calf.id} onDoubleClick={() => openAnimal(calf.id)} className="mt-1 block text-xs text-slate-700">↳ {calf.id}</button>)}</div>)}</div>
+        <div className="flex flex-wrap gap-2">{plan.animals.filter(item => location(item, plan) === building.id && !item.mother).map(item => <div key={item.id} className="rounded border border-emerald-200 bg-white p-1"><button type="button" draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} onDoubleClick={() => openAnimal(item.id)} onClick={event => event.ctrlKey ? setGroup(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current,item.id]) : choose(item.id)} title={animalDetails(item)} className={"rounded px-2 py-1 text-xs font-bold ring-1 " + categoryInfo[animalCategory(item)].color}>{item.id}</button>{plan.animals.filter(calf => calf.mother === item.id).map(calf => <button type="button" key={calf.id} onDoubleClick={() => openAnimal(calf.id)} title={animalDetails(calf)} className={"mt-1 block rounded px-1 text-xs ring-1 " + categoryInfo[animalCategory(calf)].color}>↳ {calf.id}{calf.weaning === "aSevrer" && " · À sevrer"}</button>)}</div>)}</div>
         {animal && <button type="button" className={button + " mt-3"} onClick={() => move(animal.id, building.id)}>Placer {animal.id} ici</button>}
       </div> : <>
 
@@ -694,7 +698,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
                     <button type="button" key={item.id}
                       className={"min-h-8 touch-manipulation rounded px-1 text-xs font-black shadow-sm ring-1 lg:min-h-5 " + categoryInfo[animalCategory(item)].color + (selected === (item.mother ?? item.id) || group.includes(item.id) ? " outline outline-2 outline-emerald-800" : "")}
                       draggable
-                      aria-label={item.kind + " " + item.id}
+                      aria-label={item.kind + " " + item.id + (item.weaning === "aSevrer" ? " · À sevrer" : "")}
                       title={animalDetails(item)}
                       onDragStart={event => event.dataTransfer.setData("text/plain", item.mother ?? item.id)}
                       onDoubleClick={() => openAnimal(item.id)}
@@ -841,12 +845,12 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
             const hasCalf = plan.animals.some(calf => calf.mother === item.id);
             return listMode === "suitees" ? hasCalf : !hasCalf;
           });
-          const order: AnimalCategory[] = ["depassees", "imminentes", "gestantes", "confirmation", "vides", "engraissement", "sevres", "taureaux"];
-          const categories = order.map(key => ({ key, ...categoryInfo[key], items: base.filter(item => animalCategory(item) === key).sort((a,b) => ["depassees", "imminentes", "gestantes"].includes(key) ? (a.due || "").localeCompare(b.due || "") || a.id.localeCompare(b.id) : a.id.localeCompare(b.id)) }));
+          const order: AnimalCategory[] = ["depassees", "imminentes", "gestantes", "confirmation", "vides", "engraissement", "aSevrer", "nonSevres", "sevres", "taureaux"];
+          const categories = order.map(key => ({ key, ...categoryInfo[key], items: base.filter(item => !item.mother && animalCategory(item) === key).sort((a,b) => ["depassees", "imminentes", "gestantes"].includes(key) ? (a.due || "").localeCompare(b.due || "") || a.id.localeCompare(b.id) : a.id.localeCompare(b.id)) }));
           if (!categories.some(category => category.items.length > 0)) {
             return search ? null : <p className="text-sm text-slate-600">Aucun animal correspondant.</p>;
           }
-          return categories.filter(category => category.items.length > 0).map(category => <details key={String(Boolean(search)) + listMode + category.key} data-animal-category={category.key} open={Boolean(search) || listMode !== "terme" || ["depassees", "imminentes", "gestantes"].includes(category.key)} className="rounded border border-slate-200">
+          return categories.filter(category => category.items.length > 0).map(category => <details key={String(Boolean(search)) + listMode + category.key} data-animal-category={category.key} open={Boolean(search) || listMode !== "terme" || ["depassees", "imminentes", "gestantes", "aSevrer"].includes(category.key)} className="rounded border border-slate-200">
             <summary className={"cursor-pointer rounded p-2 text-sm font-semibold " + category.color}>{category.label} ({category.items.length})</summary>
             <label className="flex items-center gap-2 px-2 py-1 text-xs"><input type="checkbox" checked={category.items.every(item => group.includes(item.id))} onChange={event => { const ids = category.items.map(item => item.id); setGroup(current => event.target.checked ? Array.from(new Set([...current, ...ids])) : current.filter(id => !ids.includes(id))); }}/>Tout sélectionner</label>
             {category.items.map(item => <div key={item.id} draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} className="cursor-grab border-t p-2 text-xs lg:px-1.5 lg:py-1">
@@ -857,7 +861,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
               </div>
               {(!onlyUnplaced || item.age) && <div className="pl-5 text-slate-600">{!onlyUnplaced && positionLabel(item)} {item.age}</div>}
               {item.due && <div className="pl-5 font-medium text-slate-700">Terme prévu : {item.due.split("-").reverse().join("/")}</div>}
-              {plan.animals.filter(calf => calf.mother === item.id).map(calf => <div key={calf.id} className="ml-5 mt-1 flex flex-wrap items-center gap-1 rounded border-l-2 border-amber-500 bg-amber-100 px-2 py-1 text-amber-950" title={animalDetails(calf)}><span aria-hidden="true">↳</span><button type="button" onDoubleClick={() => openAnimal(calf.id)} className="font-semibold">{calf.id}</button><span>· {calf.age || "Âge inconnu"}</span></div>)}
+              {plan.animals.filter(calf => calf.mother === item.id).map(calf => <div key={calf.id} className={"ml-5 mt-1 flex flex-wrap items-center gap-1 rounded px-2 py-1 ring-1 " + categoryInfo[animalCategory(calf)].color} title={animalDetails(calf)}><span aria-hidden="true">↳</span><button type="button" onDoubleClick={() => openAnimal(calf.id)} className="font-semibold">{calf.id}</button><span>· {calf.age || "Âge inconnu"}{calf.weaning === "aSevrer" && " · À sevrer"}</span></div>)}
             </div>)}
           </details>);
         })()}
