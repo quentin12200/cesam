@@ -664,9 +664,10 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
         zone.style.gridColumn = box.column + " / span " + box.width;
         zone.style.gridRow = box.row + " / span " + box.height;
         if (box.kind === "couloir") { zone.style.background = "#bdd4d0"; add(zone, "strong", "Couloir central"); return; }
-        if (box.kind === "veaux") { zone.style.background = "#efe6c6"; add(zone, "strong", "Box à veaux · " + occupiedTotal(box) + (box.capacity ? " / " + box.capacity : "")); }
+        const occupants = plan.animals.filter(item => location(item, plan) === box.id);
+        if (box.kind === "veaux") { zone.style.background = "#efe6c6"; add(zone, "strong", "Box à veaux · " + occupants.length + (box.capacity ? " / " + box.capacity : "")); }
         else add(zone, "strong", occupiedTotal(box) + " / " + totalCapacity(box) + " · " + free(box) + " places libres");
-        renderAnimals(zone, plan.animals.filter(item => location(item, plan) === box.id));
+        renderAnimals(zone, occupants);
       });
     }
     popup.focus();
@@ -949,7 +950,9 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
             }}
           >
             {editing && Array.from({length: gridRows * gridColumns}, (_, i) => <div key={"grid-" + i} aria-hidden="true" className="pointer-events-none rounded border border-dashed border-slate-400/40" style={{gridColumn: i % gridColumns + 1, gridRow: Math.floor(i / gridColumns) + 1}} />)}
-            {building.zones.map(box => (
+            {building.zones.map(box => {
+              const occupants = box.kind === "couloir" ? [] : plan.animals.filter(item => location(item, plan) === box.id);
+              return (
               <article key={box.id} ref={locatedPlace === box.id ? locatedPlaceRef : undefined}
                 className={"relative min-w-0 min-h-0 overflow-auto rounded-md p-0.5 " + (locatedPlace === box.id ? "ring-4 ring-inset ring-sky-600 z-10 " : "") + (editing ? "cursor-grab touch-none select-none active:cursor-grabbing " : "") + (preview?.id === box.id ? "opacity-40 " : "") + (
                   box.kind === "couloir" ? "border border-[#abc7c3] bg-[#bdd4d0] text-[#315d59]" :
@@ -983,9 +986,9 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
                   </div>
                 </>}
                 {!editing && box.kind !== "couloir" && selectionAnchor && <button type="button" className={"relative z-20 mt-1 min-h-8 w-full rounded border border-emerald-700 bg-white px-1 text-xs font-bold text-emerald-900 " + (group.length ? "" : "lg:hidden")} onClick={event => { event.stopPropagation(); move(selectionAnchor, box.id); }}>Placer ici</button>}
-                {box.kind === "veaux" && <p className={"rounded bg-white/65 px-1 text-[10px] font-medium leading-tight " + (editing ? "pointer-events-none pl-7 pr-7" : "")}>Box à veaux · {occupiedTotal(box)}{box.capacity > 0 && " / " + box.capacity}</p>}
+                {box.kind === "veaux" && <p className={"rounded bg-white/65 px-1 text-[10px] font-medium leading-tight " + (editing ? "pointer-events-none pl-7 pr-7" : "")}>Box à veaux · {occupants.length}{box.capacity > 0 && " / " + box.capacity}</p>}
                 {!editing && box.kind !== "couloir" && <div className={"relative z-10 grid grid-cols-[repeat(auto-fit,minmax(36px,1fr))] content-start gap-1 " + (box.kind === "veaux" ? "mt-0" : "mt-1")}>
-                  {plan.animals.filter(item => location(item, plan) === box.id).map(item =>
+                  {occupants.map(item =>
                     <button type="button" key={item.id}
                       className={"min-h-8 touch-manipulation rounded px-1 text-xs font-black shadow-sm ring-1 lg:min-h-5 " + categoryInfo[animalCategory(item)].color + (selected === item.id || group.includes(item.id) ? " outline outline-2 outline-emerald-800" : "")}
                       draggable
@@ -1000,7 +1003,8 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
                 </div>}
                 {editing && <div data-resize title="Tirer pour modifier la largeur et la longueur" aria-hidden="true" className="absolute bottom-0 right-0 z-50 flex h-5 w-6 cursor-nwse-resize touch-none items-end justify-end rounded-tl border border-slate-500 bg-white/90 p-1 text-slate-700"><svg className="pointer-events-none" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 13L13 3M8 13L13 8M12 13L13 12"/></svg></div>}
               </article>
-            ))}
+              );
+            })}
             {editing && preview?.layout?.filter(zone => zone.id !== preview.id).map(zone => {
               const original = building.zones.find(item => item.id === zone.id);
               if (!original || (original.column === zone.column && original.row === zone.row && original.width === zone.width && original.height === zone.height)) return null;
