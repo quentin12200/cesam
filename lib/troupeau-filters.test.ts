@@ -20,7 +20,8 @@ const animaux = [
   { id: "taureau", sexbov: "M", danais: new Date("2022-01-01"), estGenisse: false, categorie: "TAUREAU", sevreFait: true },
 ];
 
-test("Petite génisse reste stricte et n'inclut jamais une Velle", () => {
+test("Petite génisse reste stricte et n'inclut jamais une Velle", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now });
   assert.deepEqual(
     filtrerAnimauxParCriteresLocaux(animaux, { categorie: "PETITE_GENISSE" }, now).map((animal) => animal.id),
     ["petite"]
@@ -46,10 +47,7 @@ test("les filtres Non sevrés et Sevrés appliquent la règle métier d'âge", (
   );
 });
 
-test("catégorie, reproduction et santé construisent une intersection commune", () => {
-  const repro = buildTroupeauWhere({ categorie: "PETITE_GENISSE", repro: "PLEINE" });
-  assert.equal(repro.sexbov, "F");
-  assert.ok(repro.saillies);
+test("la contrainte santé garde le sexe de la catégorie choisie", () => {
   const health = buildTroupeauWhere({ categorie: "PETITE_GENISSE", sanitaire: "PROBLEME" });
   assert.equal(health.sexbov, "F");
   assert.deepEqual(health.evenements, { some: { resolu: false } });
@@ -91,26 +89,6 @@ test("une catégorie mâle retire les filtres féminins incohérents", () => {
   assert.equal(next.has("tarie"), false);
 });
 
-test("une vache vide avec demande manuelle active appartient aux listes Vides et À écho", () => {
-  const vide = buildTroupeauWhere({ repro: "VIDE" });
-  assert.ok(vide.NOT);
-  assert.equal(belongsToEchoActionList({
-    aEchographier: true,
-    reproductionEtatManuel: "ROUGE",
-    demandesEchographie: [{ etat: "A_FAIRE" }],
-  }), true);
-});
-
-test("une vache pleine avec demande manuelle active appartient aux listes Pleines et À écho", () => {
-  const pleine = buildTroupeauWhere({ repro: "PLEINE" });
-  assert.ok(pleine.saillies);
-  assert.equal(belongsToEchoActionList({
-    aEchographier: true,
-    reproductionEtatManuel: "VERT",
-    demandesEchographie: [{ etat: "A_FAIRE" }],
-  }), true);
-});
-
 test("la liste À écho accepte une demande automatique active mais pas une demande clôturée", () => {
   assert.equal(belongsToEchoActionList({
     aEchographier: false,
@@ -122,19 +100,8 @@ test("la liste À écho accepte une demande automatique active mais pas une dema
   }), false);
 });
 
-test("le filtre À écho reste une contrainte indépendante de la recherche", () => {
+test("la recherche garde sa contrainte de base quand le filtre repro est appliqué au cycle courant", () => {
   const where = buildTroupeauWhere({ repro: "A_ECO", q: "926" });
-  assert.ok(where.OR);
-  assert.ok(where.AND);
-});
-
-test("Imminentes suit la règle affichée : gestation confirmée, non vêlée, terme sous 30 jours ou dépassé", () => {
-  const now = new Date("2026-11-30T12:00:00Z");
-  const where = buildTroupeauWhere({ repro: "IMMINENTE" }, now);
-  assert.equal(where.sexbov, "F");
-  const conditions = (where.saillies as { some: { gestation: { OR: Record<string, unknown>[] } } }).some.gestation.OR;
-  const calcul = conditions.find((condition) => condition.etat === "VERT") as { velage: unknown; dateVelagePrevue: { lte: Date } };
-  assert.deepEqual(calcul.velage, { is: null });
-  assert.equal(calcul.dateVelagePrevue.lte.toISOString(), "2026-12-30T12:00:00.000Z");
-  assert.ok(conditions.some((condition) => condition.etat === "ROSE"));
+  assert.equal(where.OR?.length, 3);
+  assert.equal(where.saillies, undefined);
 });

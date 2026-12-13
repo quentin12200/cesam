@@ -21,7 +21,7 @@ test("toutes les catégories ont une famille, et les familles ont des couleurs d
 });
 
 test("chaque état de reproduction a un liseré et une barre", () => {
-  for (const etat of ["VERT", "ROSE", "JAUNE", "GRIS", "ROUGE", "REPOS"] as const) {
+  for (const etat of ["VERT", "ROSE", "JAUNE", "GRIS", "ROUGE", "REPOS", "DEPASSE", "INCONNU"] as const) {
     assert.match(REPRO_LISERE[etat], /^border-l-/);
     assert.match(REPRO_BARRE[etat], /^bg-/);
   }
@@ -29,23 +29,23 @@ test("chaque état de reproduction a un liseré et une barre", () => {
 
 test("la composition ignore le filtre catégorie, les compteurs suivent les autres filtres", () => {
   const facettes = compterFacettes(
-    { sansCategorie: tous, parRepro: { IMMINENTE: [vache], PLEINE: [vache, vache2], A_ECO: [genisse], VIDE: [genisse, velle] }, sante: [veau], vue: [vache, vache2] },
+    { sansCategorie: tous, parRepro: { IMMINENTE: [vache], PLEINE: [vache, vache2], A_ECO: [genisse], VIDE: [genisse, velle], DEPASSE: [], INCONNU: [] }, sante: [veau], vue: [vache, vache2] },
     { categorie: "VACHE" },
     now,
   );
   const familles = Object.fromEntries(facettes.familles.map((famille) => [famille.id, famille.total]));
-  assert.deepEqual(familles, { vaches: 2, genisses: 1, velles: 1, males: 1, engraissement: 0 });
+  assert.deepEqual(familles, { vaches: 2, genisses: 1, velles: 1, males: 1, "a-engraisser": 0, engraissement: 0 });
   assert.equal(facettes.categories.find((item) => item.categorie === "VACHE")?.total, 2);
   assert.equal(facettes.categories.find((item) => item.categorie === "VEAU_M")?.total, 1);
   // Filtre « Vache » actif : les compteurs de reproduction ne comptent que les vaches.
-  assert.deepEqual(facettes.repro, { IMMINENTE: 1, PLEINE: 2, A_ECO: 0, VIDE: 0 });
+  assert.deepEqual(facettes.repro, { IMMINENTE: 1, PLEINE: 2, A_ECO: 0, VIDE: 0, DEPASSE: 0, INCONNU: 0 });
   assert.equal(facettes.sante, 0);
   assert.equal(facettes.nonSevres, 0);
 });
 
 test("sans filtre, les non sevrés et la santé comptent tout le troupeau", () => {
   const facettes = compterFacettes(
-    { sansCategorie: tous, parRepro: { IMMINENTE: [], PLEINE: [], A_ECO: [], VIDE: [] }, sante: [veau], vue: tous },
+    { sansCategorie: tous, parRepro: { IMMINENTE: [], PLEINE: [], A_ECO: [], VIDE: [], DEPASSE: [], INCONNU: [] }, sante: [veau], vue: tous },
     {},
     now,
   );

@@ -4,13 +4,15 @@ export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
 import { differenceInMonths } from "date-fns";
 import {
-  getCategorie, getCategorieLabel, getCategorieColor,
+  getCategorie, getCategorieColor,
 } from "@/lib/utils";
 import PrintButton from "./PrintButton";
+import { correspondAuFiltreRepro, getSuiviReproductionTroupeau, TROUPEAU_REPRO_SELECT } from "@/lib/troupeau-reproduction";
 import {
   buildTroupeauWhere,
   filtrerAnimauxParCriteresLocaux,
   getActiveTroupeauFilters,
+  getTroupeauCategoryLabel,
   normalizeTroupeauFilters,
 } from "@/lib/troupeau-filters";
 
@@ -37,26 +39,23 @@ export default async function TroupeauImpressionPage({ searchParams }: PageProps
     : filters.tri === "age_desc" ? { danais: "asc" as const }
     : { nutrav: "asc" as const };
 
-  const animauxNonFiltres = await prisma.animal.findMany({
+  const [animauxNonFiltres, config] = await Promise.all([prisma.animal.findMany({
     where,
     orderBy,
     select: {
       id: true, nutrav: true, nobovi: true, nunati: true, danais: true,
       sexbov: true, estGenisse: true, categorie: true, race: true, sevreFait: true,
       groupe: { select: { nom: true } },
-      saillies: {
-        orderBy: { date: "desc" },
-        take: 1,
-        select: {
-          date: true,
-          gestation: { select: { etat: true, dateVelagePrevue: true } },
-          taureau: { select: { nopere: true, nupere: true } },
-        },
-      },
+      ...TROUPEAU_REPRO_SELECT,
       velagesVache: { orderBy: { date: "desc" }, take: 1, select: { date: true } },
     },
-  });
-  const animaux = filtrerAnimauxParCriteresLocaux(animauxNonFiltres, filters, now);
+  }), prisma.exploitationConfig.findUnique({
+    where: { id: "singleton" },
+    select: { reproReposObjectifJours: true },
+  }).catch(() => null)]);
+  const animaux = filtrerAnimauxParCriteresLocaux(animauxNonFiltres, filters, now)
+    .map((animal) => ({ ...animal, suivi: getSuiviReproductionTroupeau(animal, now, config?.reproReposObjectifJours ?? undefined) }))
+    .filter(({ suivi }) => correspondAuFiltreRepro(suivi, filters.repro));
 
   const printDate = new Date().toLocaleDateString("fr-FR", {
     day: "2-digit", month: "long", year: "numeric",
@@ -101,11 +100,11 @@ export default async function TroupeauImpressionPage({ searchParams }: PageProps
           <tbody>
             {animaux.map((a, i) => {
               const cat = getCategorie(a.sexbov, a.danais, a.estGenisse, a.categorie);
-              const catLabel = getCategorieLabel(a.sexbov, a.danais, a.estGenisse, a.categorie);
+              const catLabel = getTroupeauCategoryLabel(cat);
               const ageMois = differenceInMonths(now, a.danais);
               const ageStr = ageMois < 12 ? `${ageMois} m` : `${Math.floor(ageMois / 12)} a ${ageMois % 12} m`;
               const saillie = a.saillies[0];
-              const dateVelage = saillie?.gestation?.dateVelagePrevue;
+              const dateVelage = a.suivi.terme;
               const rowBg = i % 2 === 0 ? "bg-white" : "bg-gray-50";
               return (
                 <tr key={a.id} className={rowBg}>

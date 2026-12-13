@@ -9,10 +9,12 @@ test("le résumé chiffré est en haut de la page et ses nombres filtrent le tab
  assert.match(page,/compterFacettes\(/);
  assert.match(page,/select: FACETTE_SELECT/);
  const resume=read("app/troupeau/TroupeauResume.tsx");
+ assert.match(resume,/<details[\s\S]*<summary/);
+ assert.doesNotMatch(resume,/Filtrer par catégorie/);
  assert.match(resume,/updateTroupeauSearchParams\(/);
  assert.match(resume,/aria-pressed=\{actif\}/);
  assert.match(resume,/disabled=\{!actif && (item|tuile)\.total === 0\}/);
- for(const label of ["Vêlage proche","Gestantes","À écho","Vides","Soins en cours","Non sevrés","Tout afficher"]) assert.match(resume,new RegExp(label));
+ for(const label of ["Vêlages proches","Termes dépassés","Gestantes","À écho","Vides confirmées","Statut à renseigner","Soins en cours","Non sevrés","Tout afficher"]) assert.match(resume,new RegExp(label));
  // Mini-graphique : légende avec libellés et nombres, coupé pour l'impression, animations coupées si demandé.
  assert.match(resume,/role="img"/);
  assert.match(resume,/aria-label="Légende de la composition"/);

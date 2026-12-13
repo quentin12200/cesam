@@ -10,8 +10,8 @@ const print = readFileSync("app/troupeau/impression/page.tsx", "utf8");
 test("desktop et mobile partagent le même composant et les mêmes paramètres", () => {
   assert.match(page, /<TroupeauFilters/);
   assert.match(page, /params=\{\{ sexe, q, categorie, tarie, repro, sanitaire, sevrage, groupe, tri \}\}/);
-  assert.match(filters, /hidden items-center[\s\S]*lg:flex/);
-  assert.match(filters, /lg:hidden/);
+  assert.equal((filters.match(/\{search\}/g) ?? []).length, 1);
+  assert.match(filters, /label="Catégorie"[\s\S]*aria-haspopup="dialog"/);
   assert.match(filters, /Voir les \{total\}/);
 });
 
@@ -24,13 +24,14 @@ test("la recherche et les filtres actifs restent visibles et pilotés par l'URL"
 
 test("les menus de filtres ont disparu des titres du tableau", () => {
   assert.doesNotMatch(table, /FilterDropdown|CATS_OPTIONS|REPRO_OPTIONS/);
-  assert.match(table, />Catégorie<\/th>/);
-  assert.match(table, />Repro<\/th>/);
+  assert.match(table, /<SortHeader label="Catégorie"/);
+  assert.match(table, /<SortHeader label="Repro \/ terme"/);
 });
 
 test("l'impression réutilise le moteur strict et le filtre sevrage", () => {
   assert.match(print, /buildTroupeauWhere\(filters\)/);
   assert.match(print, /filtrerAnimauxParCriteresLocaux\(animauxNonFiltres, filters, now\)/);
   assert.match(print, /sevrage\?: string/);
+  assert.match(print, /correspondAuFiltreRepro\(suivi, filters.repro\)/);
   assert.doesNotMatch(print, /switch \(categorie/);
 });

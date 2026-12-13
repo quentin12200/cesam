@@ -3,17 +3,17 @@
 import { useState } from "react";
 import Link from "next/link";
 import { CalendarDays, Check, ChevronDown, ChevronRight, LayoutGrid, List, MapPin, ScanLine, Search, Sparkles, Star, TriangleAlert } from "lucide-react";
-import { differenceInDays } from "date-fns";
-import { formatAgeCompact, getCategorie, getCategorieLabel, getEtatGestation } from "@/lib/utils";
+import { formatAgeCompact, getCategorie } from "@/lib/utils";
+import { getTroupeauCategoryLabel } from "@/lib/troupeau-filters";
+import { LIBELLES_REPRO_TROUPEAU, type EtatReproductionTroupeau } from "@/lib/troupeau-reproduction";
 import { cockpitEchoLabel, formatCockpitDuration } from "@/lib/cockpit-display";
 import type { AnimalRow } from "./TroupeauTableau";
 import TroupeauMobileList from "./TroupeauMobileList";
 import QuickActionsBar from "./[nutrav]/QuickActionsBar";
 import styles from "./cockpit.module.css";
 
-const labels: Record<string, string> = { VERT: "Pleine", ROSE: "Vêlage proche", JAUNE: "À écho", GRIS: "En attente", ROUGE: "Vide", REPOS: "Repos" };
-const tones: Record<string, string> = { VERT: "green", ROSE: "gold", JAUNE: "gold", GRIS: "purple", ROUGE: "rose", REPOS: "blue" };
-const filters = ["Tous", "Couples", "À écho", "Vêlage proche", "Pleines", "Favoris"] as const;
+const tones: Record<EtatReproductionTroupeau, string> = { VERT: "green", ROSE: "gold", DEPASSE: "overdue", JAUNE: "gold", GRIS: "purple", INCONNU: "purple", ROUGE: "rose", REPOS: "blue" };
+const filters = ["Tous", "Couples", "À écho", "Vêlages à surveiller", "Pleines", "Favoris"] as const;
 type Filter = typeof filters[number];
 
 function NursingCalfIcon() {
@@ -23,7 +23,7 @@ function NursingCalfIcon() {
   </svg>;
 }
 
-export default function TroupeauCockpit({ animaux, postCalvingRestDays }: { animaux: AnimalRow[]; postCalvingRestDays: number }) {
+export default function TroupeauCockpit({ animaux }: { animaux: AnimalRow[] }) {
   const [classic, setClassic] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("Tous");
@@ -35,19 +35,19 @@ export default function TroupeauCockpit({ animaux, postCalvingRestDays }: { anim
   const [sort, setSort] = useState("priorite");
 
   const rows = animaux.map(animal => {
-    const category = getCategorie(animal.sexbov, new Date(animal.danais), animal.estGenisse, animal.categorie);
-    const reproduction = ["VACHE", "MOYENNE_GENISSE", "GRANDE_GENISSE", "A_ENGRAISSER"].includes(category)
-      ? animal.reproductionEtatManuel ?? getEtatGestation(animal.saillieDate ? new Date(animal.saillieDate) : null, animal.gestationEtat, animal.gestationVelagePrevue ? new Date(animal.gestationVelagePrevue) : null, animal.velageDate ? new Date(animal.velageDate) : null, false, postCalvingRestDays)
-      : null;
-    const echo = animal.aEchographier || reproduction === "JAUNE";
-    const imminent = reproduction === "ROSE";
-    const days = animal.gestationVelagePrevue ? differenceInDays(new Date(animal.gestationVelagePrevue), new Date()) : null;
-    const task = echo ? "Échographie à prévoir" : imminent ? (days !== null && days >= 0 ? `Vêlage prévu dans ${formatCockpitDuration(days)}` : "Vêlage à surveiller") : "Détails et actions";
+    const reproduction = animal.reproductionEtat;
+    const echo = animal.aEchographier;
+    const imminent = reproduction === "ROSE" || reproduction === "DEPASSE";
+    const days = animal.joursAvantTerme;
+    const task = reproduction === "DEPASSE" && days !== null
+      ? `Terme dépassé de ${Math.abs(days)} j`
+      : imminent ? (days === 0 ? "Vêlage prévu aujourd’hui" : days === null ? "Vêlage à surveiller" : `Vêlage prévu dans ${formatCockpitDuration(days)}`)
+      : echo ? "Échographie à prévoir" : "Détails et actions";
     return { animal, reproduction, echo, imminent, task, priority: echo || imminent, lot: animal.groupeNom || "Sans lot" };
   });
   const visible = rows.filter(({ animal: a, echo, imminent, reproduction }) =>
     `${a.nutrav} ${a.nobovi ?? ""} ${a.mereNutrav ?? ""} ${a.mereNom ?? ""} ${a.pereNumero ?? ""} ${a.pereNom ?? ""} ${a.activeCalves.map(calf => calf.nutrav).join(" ")}`.toLocaleLowerCase("fr").includes(query.trim().toLocaleLowerCase("fr")) &&
-    (filter === "Tous" || (filter === "Couples" && a.activeCalves.length > 0) || (filter === "À écho" && echo) || (filter === "Vêlage proche" && imminent) || (filter === "Pleines" && (reproduction === "VERT" || imminent)) || (filter === "Favoris" && favorites.has(a.id)))
+    (filter === "Tous" || (filter === "Couples" && a.activeCalves.length > 0) || (filter === "À écho" && echo) || (filter === "Vêlages à surveiller" && imminent) || (filter === "Pleines" && (reproduction === "VERT" || imminent)) || (filter === "Favoris" && favorites.has(a.id)))
   ).sort((a, b) => sort === "nom" ? (a.animal.nobovi ?? "").localeCompare(b.animal.nobovi ?? "", "fr") : sort === "numero" ? a.animal.nutrav.localeCompare(b.animal.nutrav, "fr", { numeric: true }) : Number(b.priority) - Number(a.priority));
   const groups = new Map<string, typeof visible>();
   for (const row of visible) groups.set(row.lot, [...(groups.get(row.lot) ?? []), row]);
@@ -57,13 +57,13 @@ export default function TroupeauCockpit({ animaux, postCalvingRestDays }: { anim
   function card(row: typeof rows[number]) {
     const { animal: a, reproduction, task, priority } = row;
     const open = expanded === a.id;
-    return <article key={a.id} className={`${styles.card} ${styles[tones[reproduction ?? ""] ?? "purple"]} ${tour && checked.has(a.id) ? styles.visited : ""}`}>
+    return <article key={a.id} className={`${styles.card} ${styles[reproduction ? tones[reproduction] : "purple"]} ${tour && checked.has(a.id) ? styles.visited : ""}`}>
       <div className={styles.cardHead}>
         {tour && <button type="button" className={styles.check} aria-label={`Pointer ${a.nutrav}`} aria-pressed={checked.has(a.id)} onClick={() => setChecked(current => toggle(current, a.id))}>{checked.has(a.id) && <Check size={18} />}</button>}
-        <Link href={`/troupeau/${a.nutrav}`} className={styles.identity}><span className={styles.number}>{a.nutrav}</span><span className={styles.name}>{a.nobovi || "Sans nom"}<small>{formatAgeCompact(new Date(a.danais))} · {getCategorieLabel(a.sexbov, new Date(a.danais), a.estGenisse, a.categorie)}</small></span></Link>
+        <Link href={`/troupeau/${a.nutrav}`} className={styles.identity}><span className={styles.number}>{a.nutrav}</span><span className={styles.name}>{a.nobovi || "Sans nom"}<small>{formatAgeCompact(new Date(a.danais))} · {getTroupeauCategoryLabel(getCategorie(a.sexbov, new Date(a.danais), a.estGenisse, a.categorie))}</small></span></Link>
         <button type="button" className={`${styles.favorite} ${favorites.has(a.id) ? styles.isFavorite : ""}`} aria-label={`Favori ${a.nutrav}`} aria-pressed={favorites.has(a.id)} onClick={() => setFavorites(current => toggle(current, a.id))}><Star size={20} fill={favorites.has(a.id) ? "currentColor" : "none"} /></button>
       </div>
-      <div className={styles.statusRow}><div className={styles.statuses}><span className={styles.badge}><i />{reproduction ? labels[reproduction] ?? reproduction : a.sexbov === "M" ? "Mâle" : "Femelle"}</span>{a.tarieFaite && <span className={styles.dryBadge}>Tarie</span>}</div>{a.groupeNom && <span className={styles.location}><MapPin size={13} />{row.lot}</span>}</div>
+      <div className={styles.statusRow}><div className={styles.statuses}><span className={styles.badge}><i />{reproduction ? LIBELLES_REPRO_TROUPEAU[reproduction] : a.sexbov === "M" ? "Mâle" : "Femelle"}</span>{a.tarieFaite && <span className={styles.dryBadge}>Tarie</span>}</div>{a.groupeNom && <span className={styles.location}><MapPin size={13} />{row.lot}</span>}</div>
       {a.activeCalves.length > 0 && <section className={styles.couple} aria-label={`Veau${a.activeCalves.length > 1 ? "x" : ""} non sevré${a.activeCalves.length > 1 ? "s" : ""} de ${a.nutrav}`}>
         <span className={styles.nursingIcon} title="Veau qui tète"><NursingCalfIcon /></span>
         <div className={styles.calfLinks}>{a.activeCalves.map(calf => <div className={styles.calf} key={calf.nutrav}>
@@ -89,13 +89,13 @@ export default function TroupeauCockpit({ animaux, postCalvingRestDays }: { anim
 
   return <section className={styles.lab} aria-label="Cockpit interactif du troupeau">
     <div className={styles.breadcrumb}><span><Sparkles size={14} /> COCKPIT TROUPEAU · LAB</span><button type="button" onClick={() => setClassic(!classic)}>{classic ? "Essayer le cockpit" : "Vue classique"}</button></div>
-    {classic ? <TroupeauMobileList animaux={animaux} postCalvingRestDays={postCalvingRestDays} /> : <>
+    {classic ? <TroupeauMobileList animaux={animaux} /> : <>
       <header className={styles.heading}><div><p>VOTRE TROUPEAU, AUTREMENT</p><h2>Chaque animal compte<span>.</span></h2></div></header>
       <p className={styles.intro}>La mère, son veau, son suivi. Tout de suite.</p>
       <div className={styles.overview} aria-label="Accès aux priorités">
         <button type="button" onClick={() => setFilter("Tous")}><strong>{rows.length}</strong><span>animaux dans cette sélection</span></button>
         <button type="button" onClick={() => setFilter("À écho")}><strong>{rows.filter(r => r.echo).length}</strong><span>échographies à prévoir</span></button>
-        <button type="button" onClick={() => setFilter("Vêlage proche")}><strong>{rows.filter(r => r.imminent).length}</strong><span>vêlages à surveiller</span></button>
+        <button type="button" onClick={() => setFilter("Vêlages à surveiller")}><strong>{rows.filter(r => r.imminent).length}</strong><span>vêlages à surveiller</span></button>
       </div>
       <div className={styles.toolbar}><h3>Mes animaux</h3><button type="button" className={`${styles.tourButton} ${tour ? styles.activeTour : ""}`} aria-pressed={tour} onClick={() => setTour(!tour)}><Check size={16} />{tour ? "Quitter la tournée" : "Mode tournée"}</button></div>
       {tour && <div className={styles.tourBanner}><div><strong>Votre tournée · {pointed} / {rows.length}</strong><span>Pointez les animaux rencontrés. Le pointage et les favoris restent dans cette vue, jusqu’au rechargement.</span></div><button type="button" onClick={() => setChecked(new Set())}>Recommencer</button><progress aria-label="Animaux pointés" max={Math.max(rows.length, 1)} value={pointed} /></div>}

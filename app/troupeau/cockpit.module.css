@@ -35,3 +35,5 @@
 @media(max-width:700px){.cards,.lots{grid-template-columns:1fr}.card{padding:16px}.overview{gap:7px}.overview button{padding:13px 9px;gap:8px}.overview strong{font-size:28px}.overview button>span{font-size:10px}.heading p{font-size:9px}.heading h2{letter-spacing:-1px}.filters button{padding:8px 13px}.breadcrumb{letter-spacing:.5px;font-size:9px}.listControls select{max-width:128px}.number{font-size:24px}.name{font-size:16px}}
 @media(prefers-reduced-motion:reduce){.lab *{animation:none!important;transition:none!important}}
 
+
+.overdue { --accent: #991b1b; --tint: #fef2f2; }

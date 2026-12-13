@@ -1,12 +1,14 @@
 // Repères visuels et comptages du tableau Troupeau.
 // Fichier pur (sans base) : utilisable côté serveur, côté client et dans les tests.
 
-import { CATEGORIES_LABELS, getCategorie, type CategorieAnimal, type EtatGestation } from "./utils.ts";
+import { CATEGORIES_LABELS, getCategorie, type CategorieAnimal } from "./utils.ts";
 import { filtrerAnimauxParCategorie, type AnimalCategorieFilterable } from "./troupeau-category-filter.ts";
+import { TROUPEAU_REPRODUCTION_OPTIONS, type TroupeauReproductionFilter } from "./troupeau-filters.ts";
+import type { EtatReproductionTroupeau } from "./troupeau-reproduction.ts";
 import { shouldDisplayNonWeaned } from "./troupeau-display.ts";
 
 // ── Composition du troupeau ────────────────────────────────────────────────
-// Cinq familles, teintes de la palette catégorielle validée (ordre fixe,
+// Familles, teintes de la palette catégorielle validée (ordre fixe,
 // vérifié avec le validateur de la skill dataviz sur fond blanc). Une couleur
 // est toujours accompagnée de son libellé et de son nombre.
 export const FAMILLES_TROUPEAU = [
@@ -14,7 +16,8 @@ export const FAMILLES_TROUPEAU = [
   { id: "genisses", label: "Génisses", couleur: "#f47230", categories: ["GRANDE_GENISSE", "MOYENNE_GENISSE", "PETITE_GENISSE", "PRESELECTION_GENISSE"] },
   { id: "velles", label: "Velles", couleur: "#00b894", categories: ["VELLE"] },
   { id: "males", label: "Veaux et taureaux", couleur: "#f2a600", categories: ["VEAU_M", "TAUREAU"] },
-  { id: "engraissement", label: "Engraissement", couleur: "#ee7fac", categories: ["A_ENGRAISSER", "ENGRAISSEMENT"] },
+  { id: "a-engraisser", label: "À engraisser", couleur: "#ee7fac", categories: ["A_ENGRAISSER"] },
+  { id: "engraissement", label: "À l’engraissement", couleur: "#9756ad", categories: ["ENGRAISSEMENT"] },
 ] as const satisfies readonly { id: string; label: string; couleur: string; categories: readonly CategorieAnimal[] }[];
 
 export type FamilleTroupeau = (typeof FAMILLES_TROUPEAU)[number];
@@ -28,18 +31,22 @@ export function familleDeCategorie(categorie: CategorieAnimal): FamilleTroupeau 
 // ── État de reproduction ───────────────────────────────────────────────────
 // Mêmes teintes que les badges du tableau (REPRO_COLORS) : un liseré à gauche
 // de chaque ligne ou carte permet de lire le troupeau d'un coup d'œil.
-export const REPRO_LISERE: Record<EtatGestation, string> = {
+export const REPRO_LISERE: Record<EtatReproductionTroupeau, string> = {
   VERT: "border-l-emerald-500",
   ROSE: "border-l-orange-500",
+  DEPASSE: "border-l-red-800",
+  INCONNU: "border-l-slate-300",
   JAUNE: "border-l-amber-400",
   GRIS: "border-l-slate-300",
   ROUGE: "border-l-rose-400",
   REPOS: "border-l-sky-400",
 };
 
-export const REPRO_BARRE: Record<EtatGestation, string> = {
+export const REPRO_BARRE: Record<EtatReproductionTroupeau, string> = {
   VERT: "bg-emerald-500",
   ROSE: "bg-orange-500",
+  DEPASSE: "bg-red-800",
+  INCONNU: "bg-slate-300",
   JAUNE: "bg-amber-400",
   GRIS: "bg-slate-300",
   ROUGE: "bg-rose-400",
@@ -50,8 +57,8 @@ export const REPRO_BARRE: Record<EtatGestation, string> = {
 // Chaque nombre affiché est exactement le nombre d'animaux obtenus en cliquant
 // dessus : on applique les filtres actuels, en remplaçant celui qu'on compte.
 
-export type FacetteRepro = "IMMINENTE" | "PLEINE" | "A_ECO" | "VIDE";
-export const FACETTES_REPRO: FacetteRepro[] = ["IMMINENTE", "PLEINE", "A_ECO", "VIDE"];
+export type FacetteRepro = TroupeauReproductionFilter;
+export const FACETTES_REPRO = TROUPEAU_REPRODUCTION_OPTIONS.map(({ value }) => value);
 
 export interface AnimalFacette extends AnimalCategorieFilterable {
   sevreFait: boolean;

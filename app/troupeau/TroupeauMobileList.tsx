@@ -13,9 +13,6 @@ import {
   formatAgeCompact,
   getCategorie,
   getCategorieColor,
-  getCategorieLabel,
-  getEtatGestation,
-  type EtatGestation,
 } from "@/lib/utils";
 import {
   DEFAULT_MOBILE_DISPLAY_PREFERENCES,
@@ -28,6 +25,8 @@ import {
 } from "@/lib/troupeau-display";
 import type { AnimalRow } from "./TroupeauTableau";
 import ReproductionCycleSummary from "./ReproductionCycleSummary";
+import { getTroupeauCategoryLabel } from "@/lib/troupeau-filters";
+import { LIBELLES_REPRO_TROUPEAU } from "@/lib/troupeau-reproduction";
 import { REPRO_BARRE } from "@/lib/troupeau-visuel";
 
 export const TROUPEAU_MOBILE_DISPLAY_STORAGE_KEY = "cesam:troupeau-mobile-display:v1";
@@ -43,14 +42,6 @@ const OPTIONS: { key: MobileDisplayKey; label: string }[] = [
   { key: "group", label: "Groupe" },
 ];
 
-const REPRODUCTION_LABELS: Record<string, string> = {
-  ROSE: "Imminente",
-  JAUNE: "À écho",
-  GRIS: "En attente",
-  REPOS: "Repos",
-  ROUGE: "Vide",
-};
-
 function copyDefaultPreferences(): MobileDisplayPreferences {
   return {
     visible: [...DEFAULT_MOBILE_DISPLAY_PREFERENCES.visible],
@@ -60,10 +51,8 @@ function copyDefaultPreferences(): MobileDisplayPreferences {
 
 export default function TroupeauMobileList({
   animaux,
-  postCalvingRestDays,
 }: {
   animaux: AnimalRow[];
-  postCalvingRestDays: number;
 }) {
   const [preferences, setPreferences] = useState<MobileDisplayPreferences>(copyDefaultPreferences);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -173,19 +162,9 @@ export default function TroupeauMobileList({
       {animaux.map((animal) => {
         const birthDate = new Date(animal.danais);
         const category = getCategorie(animal.sexbov, birthDate, animal.estGenisse, animal.categorie);
-        const categoryLabel = getCategorieLabel(animal.sexbov, birthDate, animal.estGenisse, animal.categorie);
+        const categoryLabel = getTroupeauCategoryLabel(category);
         const categoryColor = getCategorieColor(category);
-        const reproduction: EtatGestation | null =
-          ["VACHE", "MOYENNE_GENISSE", "GRANDE_GENISSE", "A_ENGRAISSER"].includes(category)
-            ? animal.reproductionEtatManuel ?? getEtatGestation(
-                animal.saillieDate ? new Date(animal.saillieDate) : null,
-                animal.gestationEtat,
-                animal.gestationVelagePrevue ? new Date(animal.gestationVelagePrevue) : null,
-                animal.velageDate ? new Date(animal.velageDate) : null,
-                false,
-                postCalvingRestDays
-              )
-            : null;
+        const reproduction = animal.reproductionEtat;
         const gestationDays =
           reproduction === "VERT" && animal.gestationEtat === "VERT" && animal.saillieDate
             ? differenceInDays(new Date(), new Date(animal.saillieDate))
@@ -215,11 +194,18 @@ export default function TroupeauMobileList({
 
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
               {isVisible("reproduction") && reproduction && (
-                <ReproductionListBadge
-                  etat={reproduction}
-                  fallbackLabel={REPRODUCTION_LABELS[reproduction] ?? reproduction}
-                  gestationDays={gestationDaysForDisplay(preferences.gestation, gestationDays)}
-                />
+                reproduction === "DEPASSE" || reproduction === "INCONNU" ? (
+                  <span className={`rounded-full px-2 py-0.5 font-semibold ${reproduction === "DEPASSE" ? "bg-red-800 text-white" : "bg-slate-100 text-slate-700"}`}>
+                    {LIBELLES_REPRO_TROUPEAU[reproduction]}
+                    {reproduction === "DEPASSE" && animal.joursAvantTerme !== null && ` · ${Math.abs(animal.joursAvantTerme)} j`}
+                  </span>
+                ) : (
+                  <ReproductionListBadge
+                    etat={reproduction}
+                    fallbackLabel={LIBELLES_REPRO_TROUPEAU[reproduction]}
+                    gestationDays={gestationDaysForDisplay(preferences.gestation, gestationDays)}
+                  />
+                )
               )}
               {isVisible("reproduction") && animal.aEchographier && reproduction !== "JAUNE" && (
                 <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">À écho</span>

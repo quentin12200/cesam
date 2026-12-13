@@ -1,8 +1,6 @@
-import { effectiveManualReproduction } from "@/lib/calving-reproduction-reset";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import { Plus, Timer } from "lucide-react";
-import { subDays, addDays } from "date-fns";
 import { getAttenteInfoForTraitement, delaisInconnus } from "@/lib/withdrawal";
 import { Suspense } from "react";
 import NouvelAnimalForm from "./NouvelAnimalForm";
@@ -17,15 +15,14 @@ import TroupeauTabs from "@/components/TroupeauTabs";
 import { syncAutomaticEchoRequests } from "@/lib/echo-requests";
 import TroupeauFilters from "./TroupeauFilters";
 import TroupeauResume from "./TroupeauResume";
-import { compterFacettes, type FacetteRepro } from "@/lib/troupeau-visuel";
-import { getCurrentCycleBreeding } from "@/lib/current-reproduction-cycle";
-import { getCategorie, getEtatGestation } from "@/lib/utils";
+import { compterFacettes, FACETTES_REPRO, type FacetteRepro } from "@/lib/troupeau-visuel";
+import { getCategorie, POST_CALVING_REST_DAYS } from "@/lib/utils";
+import { correspondAuFiltreRepro, getSuiviReproductionTroupeau, TROUPEAU_REPRO_SELECT } from "@/lib/troupeau-reproduction";
 import { getCurrentReproductionSummary } from "@/lib/current-reproduction-summary";
 import { classifyWeaningWindow } from "@/lib/weaning-dry-off";
 import { workNumberFromHistoricalNational } from "@/lib/animal-genealogy";
 import {
   buildTroupeauWhere,
-  belongsToEchoActionList,
   filtrerAnimauxParCriteresLocaux,
   normalizeTroupeauFilters,
   type TroupeauFilterParams,
@@ -51,9 +48,8 @@ interface PageProps {
   }>;
 }
 
-async function getAnimaux(params: TroupeauFilterParams & { tri2?: string; multi?: string }) {
+async function getAnimaux(params: TroupeauFilterParams & { tri2?: string; multi?: string }, now: Date) {
   await syncAutomaticEchoRequests();
-  const now = new Date();
   const filters = normalizeTroupeauFilters(params);
   const where = buildTroupeauWhere(filters);
 
@@ -106,32 +102,8 @@ async function getAnimaux(params: TroupeauFilterParams & { tri2?: string; multi?
           },
         },
         tarieFaite: true,
-        aEchographier: true,
-        demandesEchographie: {
-          where: { etat: { in: ["A_FAIRE", "REALISEE"] } },
-          orderBy: { createdAt: "desc" as const },
-          select: { origine: true, motif: true, etat: true, clotureeAt: true },
-        },
-        reproductionEtatManuel: true,
-        reproductionEtatModifieAt: true,
-        reproductionEtatPrecedent: true,
+        ...TROUPEAU_REPRO_SELECT,
         groupe: { select: { id: true, nom: true, couleur: true } },
-        saillies: {
-          orderBy: [{ date: "desc" as const }, { createdAt: "desc" as const }],
-          select: {
-            id: true,
-            date: true,
-            type: true,
-            gestation: {
-              select: {
-                etat: true,
-                dateVelagePrevue: true,
-                dateEcho: true,
-                resultatEcho: true,
-              },
-            },
-          },
-        },
         velagesVache: {
           orderBy: { date: "desc" as const },
           take: 1,
@@ -172,7 +144,10 @@ async function getAnimaux(params: TroupeauFilterParams & { tri2?: string; multi?
     }).catch(() => null),
   ]);
 
-  const animaux = filtrerAnimauxParCriteresLocaux(animauxNonFiltres, filters, now);
+  const postCalvingRestDays = reproductionConfig?.reproReposObjectifJours ?? POST_CALVING_REST_DAYS;
+  const animaux = filtrerAnimauxParCriteresLocaux(animauxNonFiltres, filters, now)
+    .map((animal) => ({ ...animal, suivi: getSuiviReproductionTroupeau(animal, now, postCalvingRestDays) }))
+    .filter(({ suivi }) => correspondAuFiltreRepro(suivi, filters.repro));
   // Un moteur unique : le second critère départage uniquement les ex æquo du premier.
   const validSort = /^(numero|nom|age|sexe|categorie|repro|velage|veau)_(asc|desc)$/;
   const primarySort = filters.tri && validSort.test(filters.tri) ? filters.tri : "numero_asc";
@@ -182,12 +157,6 @@ async function getAnimaux(params: TroupeauFilterParams & { tri2?: string; multi?
   const categoryRank = (a: typeof animaux[number]) => {
     const index = categoryOrder.indexOf(getCategorie(a.sexbov, a.danais, a.estGenisse, a.categorie));
     return index < 0 ? categoryOrder.length : index;
-  };
-  const dueDate = (a: typeof animaux[number]) => {
-    const last = a.velagesVache[0]?.date ?? null;
-    const breeding = getCurrentCycleBreeding(a.saillies, last);
-    if (!breeding || breeding.gestation?.etat === "ROUGE" || a.reproductionEtatManuel === "ROUGE") return null;
-    return (breeding.gestation?.dateVelagePrevue ?? addDays(breeding.date, 283)).getTime();
   };
   const calfNumber = (a: typeof animaux[number]) => {
     if (a.tarieFaite) return null;
@@ -211,7 +180,7 @@ async function getAnimaux(params: TroupeauFilterParams & { tri2?: string; multi?
     if (field === "categorie") return (categoryRank(a) - categoryRank(b)) * direction;
     if (field === "age") return (b.danais.getTime() - a.danais.getTime()) * direction;
     if (field === "velage") return compareNullable(a.velagesVache[0]?.date?.getTime(), b.velagesVache[0]?.date?.getTime(), direction, (x, y) => x - y);
-    if (field === "repro") return compareNullable(dueDate(a), dueDate(b), direction, (x, y) => x - y);
+    if (field === "repro") return compareNullable(a.suivi.terme?.getTime(), b.suivi.terme?.getTime(), direction, (x, y) => x - y);
     if (field === "veau") return compareNullable(calfNumber(a), calfNumber(b), direction, (x, y) => x.localeCompare(y, "fr", { numeric: true }));
     return 0;
   };
@@ -225,34 +194,33 @@ async function getAnimaux(params: TroupeauFilterParams & { tri2?: string; multi?
     animaux,
     total: animaux.length,
     groupes,
-    postCalvingRestDays: reproductionConfig?.reproReposObjectifJours ?? 60,
+    postCalvingRestDays,
     weaningThresholdMonths: Math.max(1, Math.round(reproductionConfig?.tarissementVeauAgeMois ?? 6)),
   };
 }
 
-// Comptages du résumé : listes légères (quelques colonnes), une par valeur
-// cliquable, pour que chaque nombre corresponde au résultat du clic.
-const FACETTE_SELECT = { id: true, sexbov: true, danais: true, estGenisse: true, categorie: true, sevreFait: true } as const;
+const FACETTE_SELECT = {
+  id: true, sexbov: true, danais: true, estGenisse: true, categorie: true, sevreFait: true,
+  ...TROUPEAU_REPRO_SELECT,
+  velagesVache: { orderBy: { date: "desc" }, take: 1, select: { date: true } },
+} as const;
 
-async function getFacettes(params: TroupeauFilterParams) {
+async function getFacettes(params: TroupeauFilterParams, now: Date, postCalvingRestDays: number) {
   const filters = normalizeTroupeauFilters(params);
-  const lister = (f: TroupeauFilterParams) => prisma.animal.findMany({ where: buildTroupeauWhere(f), select: FACETTE_SELECT });
-  const valeursRepro: FacetteRepro[] = ["IMMINENTE", "PLEINE", "A_ECO", "VIDE"];
-  const [sansCategorie, sante, vue, ...parRepro] = await Promise.all([
-    lister({ ...filters, categorie: undefined, sexe: undefined }),
-    lister({ ...filters, sanitaire: "PROBLEME" }),
-    lister(filters),
-    ...valeursRepro.map((valeur) => lister({ ...filters, repro: valeur })),
+  const [base, sante] = await Promise.all([
+    prisma.animal.findMany({ where: buildTroupeauWhere({ ...filters, categorie: undefined, sexe: undefined }), select: FACETTE_SELECT }),
+    prisma.animal.findMany({ where: buildTroupeauWhere({ ...filters, sanitaire: "PROBLEME" }), select: FACETTE_SELECT }),
   ]);
-  return compterFacettes(
-    {
-      sansCategorie,
-      sante,
-      vue,
-      parRepro: Object.fromEntries(valeursRepro.map((valeur, index) => [valeur, parRepro[index]])) as Record<FacetteRepro, typeof vue>,
-    },
-    { categorie: filters.categorie, sevrage: filters.sevrage },
-  );
+  const avecSuivi = base.map((animal) => ({ ...animal, suivi: getSuiviReproductionTroupeau(animal, now, postCalvingRestDays) }));
+  const dansSexe = avecSuivi.filter((animal) => !filters.sexe || animal.sexbov === filters.sexe);
+  return compterFacettes({
+    sansCategorie: avecSuivi.filter(({ suivi }) => correspondAuFiltreRepro(suivi, filters.repro)),
+    vue: dansSexe.filter(({ suivi }) => correspondAuFiltreRepro(suivi, filters.repro)),
+    parRepro: Object.fromEntries(FACETTES_REPRO.map((valeur) => [
+      valeur, dansSexe.filter(({ suivi }) => correspondAuFiltreRepro(suivi, valeur)),
+    ])) as Record<FacetteRepro, typeof dansSexe>,
+    sante: sante.filter((animal) => correspondAuFiltreRepro(getSuiviReproductionTroupeau(animal, now, postCalvingRestDays), filters.repro)),
+  }, { categorie: filters.categorie, sevrage: filters.sevrage }, now);
 }
 
 export default async function TroupeauPage({ searchParams }: PageProps) {
@@ -269,15 +237,15 @@ export default async function TroupeauPage({ searchParams }: PageProps) {
   const tri2 = params.multi === "1" && /^(numero|nom|age|sexe|categorie|repro|velage|veau)_(asc|desc)$/.test(params.tri2 ?? "") ? params.tri2 : undefined;
   const showForm = params.nouveau === "1";
   const autoPrint = params.print === "1";
+  const today = new Date();
 
   const { animaux, total, groupes, postCalvingRestDays, weaningThresholdMonths } = await getAnimaux({
     sexe, q, categorie, tarie, repro, sanitaire, sevrage, groupe, tri, tri2, multi: params.multi,
-  });
+  }, today);
 
-  const facettes = await getFacettes({ sexe, q, categorie, tarie, repro, sanitaire, sevrage, groupe });
+  const facettes = await getFacettes({ sexe, q, categorie, tarie, repro, sanitaire, sevrage, groupe }, today, postCalvingRestDays);
 
   // Velles à vendre rapidement : categorie = "VELLE", statut ACTIF, âge entre 351 et 365 jours
-  const today = new Date();
   const dateMin = new Date(today); dateMin.setDate(dateMin.getDate() - 365);
   const dateMax = new Date(today); dateMax.setDate(dateMax.getDate() - 351);
   const vellesUrgentes = await prisma.animal.findMany({
@@ -292,17 +260,13 @@ export default async function TroupeauPage({ searchParams }: PageProps) {
 
   const tableauAnimaux = animaux.map<AnimalRow>((animal) => {
     const dernierVelage = animal.velagesVache[0];
-    const manual = effectiveManualReproduction(animal.reproductionEtatManuel, animal.reproductionEtatModifieAt, dernierVelage?.date ?? null);
     const reproductionSummary = getCurrentReproductionSummary(
       animal.saillies,
       dernierVelage?.date ?? null,
       today,
       animal.demandesEchographie,
     );
-    const currentBreeding = getCurrentCycleBreeding(
-      animal.saillies,
-      dernierVelage?.date ?? null,
-    );
+    const { saillie, terme, etat, joursAvantTerme, aEchographier } = animal.suivi;
     const activeCalves = new Map<string, { nutrav: string; href: string | null; toWean: boolean; birthDate: string | null }>();
     const isDueForWeaning = (birthDate: Date | null | undefined) =>
       birthDate ? classifyWeaningWindow(birthDate, weaningThresholdMonths, today).window === "NOW" : false;
@@ -340,22 +304,17 @@ export default async function TroupeauPage({ searchParams }: PageProps) {
       danais: animal.danais.toISOString(),
       sexbov: animal.sexbov,
       estGenisse: animal.estGenisse,
-      aEchographier: belongsToEchoActionList({
-        aEchographier: animal.aEchographier,
-        reproductionEtatManuel: manual,
-        demandesEchographie: animal.demandesEchographie,
-      }),
-      reproductionEtatManuel: manual as AnimalRow["reproductionEtatManuel"],
-      reproductionEtatPrecedent: (manual === null ? null : animal.reproductionEtatPrecedent) as AnimalRow["reproductionEtatPrecedent"],
+      aEchographier,
       categorie: animal.categorie,
       groupeNom: animal.groupe?.nom ?? null,
-      saillieDate: currentBreeding?.date.toISOString() ?? null,
-      gestationEtat: currentBreeding?.gestation?.etat ?? null,
-      gestationVelagePrevue: currentBreeding && currentBreeding.gestation?.etat !== "ROUGE" && animal.reproductionEtatManuel !== "ROUGE" ? (currentBreeding.gestation?.dateVelagePrevue ?? addDays(currentBreeding.date, 283)).toISOString() : null,
+      saillieDate: saillie?.date.toISOString() ?? null,
+      gestationEtat: saillie?.gestation?.etat ?? null,
+      gestationVelagePrevue: terme?.toISOString() ?? null,
+      reproductionEtat: etat,
+      joursAvantTerme,
       velageDate: dernierVelage?.date.toISOString() ?? null,
       dernierVeauMortNe: Boolean(dernierVelage?.veauxDetails?.some((detail) => detail.statut === "MORT_NE")),
       dernierVeauMort: Boolean(dernierVelage && (dernierVelage.veau?.sortie?.type === "MORT" || dernierVelage.veau?.statut === "MORT" || dernierVelage.veauxDetails.some((detail) => detail.statut === "MORT" || detail.animal?.sortie?.type === "MORT" || detail.animal?.statut === "MORT"))),
-      gestationTermineeParVelage: Boolean(dernierVelage && !currentBreeding),
       reproductionSummary: {
         lastCalvingDate: reproductionSummary.lastCalving?.toISOString() ?? null,
         daysSinceLastCalving: reproductionSummary.daysSinceLastCalving,
@@ -384,9 +343,8 @@ export default async function TroupeauPage({ searchParams }: PageProps) {
       <TroupeauScrollRestorer />
       <TroupeauTabs />
       <div className="flex items-center gap-2">
-<div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1">
           <h2 className="truncate text-xl font-bold text-gray-800">Animaux</h2>
-          
         </div>
         <MoreMenu
           printHref={`/troupeau?${new URLSearchParams(
@@ -464,7 +422,6 @@ export default async function TroupeauPage({ searchParams }: PageProps) {
       <div className="hidden md:block print:block">
         <Suspense fallback={<div className="bg-white rounded-xl shadow p-8 text-center text-gray-400 text-sm">Chargement…</div>}>
           <TroupeauTableau
-            postCalvingRestDays={postCalvingRestDays}
             animaux={tableauAnimaux}
           />
         </Suspense>
@@ -473,8 +430,8 @@ export default async function TroupeauPage({ searchParams }: PageProps) {
       {/* Cartes sur téléphone */}
       <div className="md:hidden print:hidden">
         {deploymentEnvironment(process.env) === "lab"
-          ? <TroupeauCockpit animaux={tableauAnimaux} postCalvingRestDays={postCalvingRestDays} />
-          : <TroupeauMobileList animaux={tableauAnimaux} postCalvingRestDays={postCalvingRestDays} />}
+          ? <TroupeauCockpit animaux={tableauAnimaux} />
+          : <TroupeauMobileList animaux={tableauAnimaux} />}
       </div>
 
     </div>

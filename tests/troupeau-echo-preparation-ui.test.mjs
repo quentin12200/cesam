@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [page, table, mobile, summary, batchRoute, singleRoute, manualRequests, requestState, filters] = await Promise.all([
+const [page, table, mobile, summary, batchRoute, singleRoute, manualRequests, requestState, filters, troupeauRepro] = await Promise.all([
   readFile(new URL("../app/troupeau/page.tsx", import.meta.url), "utf8"),
   readFile(new URL("../app/troupeau/TroupeauTableau.tsx", import.meta.url), "utf8"),
   readFile(new URL("../app/troupeau/TroupeauMobileList.tsx", import.meta.url), "utf8"),
@@ -11,14 +11,17 @@ const [page, table, mobile, summary, batchRoute, singleRoute, manualRequests, re
   readFile(new URL("../app/api/animaux/[nutrav]/echo-request/route.ts", import.meta.url), "utf8"),
   readFile(new URL("../lib/manual-echo-requests.ts", import.meta.url), "utf8"),
   readFile(new URL("../lib/echo-request-state.ts", import.meta.url), "utf8"),
-  readFile(new URL("../lib/troupeau-filters.ts", import.meta.url), "utf8"),
+  readFile(new URL("../app/troupeau/TroupeauFilters.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../lib/troupeau-reproduction.ts", import.meta.url), "utf8"),
 ]);
 
 test("le troupeau charge tout l'historique utile et construit le résumé du cycle", () => {
   assert.match(page, /getCurrentReproductionSummary/);
-  assert.match(page, /getCurrentCycleBreeding/);
-  assert.doesNotMatch(page.match(/saillies:\s*\{[\s\S]*?velagesVache:/)?.[0] ?? "", /take:\s*1/);
-  for (const field of ["dateEcho", "resultatEcho", "type: true"]) assert.match(page, new RegExp(field));
+  assert.match(page, /\.\.\.TROUPEAU_REPRO_SELECT/);
+  assert.match(troupeauRepro, /getCurrentCycleBreeding/);
+  const selection = troupeauRepro.slice(troupeauRepro.indexOf("  saillies: {"), troupeauRepro.indexOf("satisfies Prisma.AnimalSelect"));
+  assert.doesNotMatch(selection, /take:\s*1/);
+  for (const field of ["dateEcho", "resultatEcho", "type: true"]) assert.match(selection, new RegExp(field));
 });
 
 test("le tableau affiche le cycle, la demande active et le tri par dernier vêlage", () => {
@@ -29,7 +32,7 @@ test("le tableau affiche le cycle, la demande active et le tri par dernier vêla
   assert.match(summary, /✓ Positive/);
   assert.match(table, /triAsc="velage_asc"/);
   assert.match(table, /triDesc="velage_desc"/);
-  assert.match(filters, /"velage_asc", "velage_desc"/);
+  assert.match(filters, /value: "velage_asc"[\s\S]*value: "velage_desc"/);
 });
 
 test("la sélection multiple ne détourne pas le clic de ligne", () => {

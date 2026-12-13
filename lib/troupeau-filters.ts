@@ -1,13 +1,13 @@
 import type { Prisma } from "@prisma/client";
 import { filtrerAnimauxParCategorie, type AnimalCategorieFilterable } from "./troupeau-category-filter.ts";
 import { shouldDisplayNonWeaned } from "./troupeau-display.ts";
-import { CATEGORIES_FEMELLES, CATEGORIES_LABELS, CATEGORIES_MALES, VELAGE_IMMINENT_DAYS, type CategorieAnimal } from "./utils.ts";
+import { CATEGORIES_FEMELLES, CATEGORIES_LABELS, CATEGORIES_MALES, type CategorieAnimal } from "./utils.ts";
 import { belongsToEchoActionList } from "./echo-request-state.ts";
 
 export { belongsToEchoActionList } from "./echo-request-state.ts";
 
 export type TroupeauSexFilter = "F" | "M";
-export type TroupeauReproductionFilter = "PLEINE" | "VIDE" | "A_ECO" | "IMMINENTE";
+export type TroupeauReproductionFilter = (typeof TROUPEAU_REPRODUCTION_OPTIONS)[number]["value"];
 export type TroupeauHealthFilter = "PROBLEME" | "OK";
 export type TroupeauWeaningFilter = "NON_SEVRE" | "SEVRE";
 export type TroupeauDryOffFilter = "oui" | "non";
@@ -24,15 +24,21 @@ export interface TroupeauFilterParams {
   tri?: string;
 }
 
-export const TROUPEAU_CATEGORY_OPTIONS = (Object.entries(CATEGORIES_LABELS) as [CategorieAnimal, string][]).map(
-  ([value, label]) => ({ value, label })
+export function getTroupeauCategoryLabel(category: CategorieAnimal): string {
+  return category === "ENGRAISSEMENT" ? "À l’engraissement" : CATEGORIES_LABELS[category];
+}
+
+export const TROUPEAU_CATEGORY_OPTIONS = (Object.keys(CATEGORIES_LABELS) as CategorieAnimal[]).map(
+  (value) => ({ value, label: getTroupeauCategoryLabel(value) })
 );
 
 export const TROUPEAU_REPRODUCTION_OPTIONS = [
   { value: "PLEINE", label: "Gestantes" },
-  { value: "VIDE", label: "Vides" },
+  { value: "VIDE", label: "Vides confirmées" },
   { value: "A_ECO", label: "À écho" },
-  { value: "IMMINENTE", label: "Imminentes" },
+  { value: "IMMINENTE", label: "Vêlages proches" },
+  { value: "DEPASSE", label: "Termes dépassés" },
+  { value: "INCONNU", label: "Statut à renseigner" },
 ] as const;
 
 export const TROUPEAU_WEANING_OPTIONS = [
@@ -70,7 +76,7 @@ export function normalizeTroupeauFilters(params: TroupeauFilterParams): Troupeau
   };
 }
 
-export function buildTroupeauWhere(params: TroupeauFilterParams, now = new Date()): Prisma.AnimalWhereInput {
+export function buildTroupeauWhere(params: TroupeauFilterParams): Prisma.AnimalWhereInput {
   const filters = normalizeTroupeauFilters(params);
   const where: Prisma.AnimalWhereInput = { statut: "ACTIF" };
   const effectiveSex = impliedSexForCategory(filters.categorie) ?? filters.sexe;
@@ -90,41 +96,6 @@ export function buildTroupeauWhere(params: TroupeauFilterParams, now = new Date(
     where.velagesVache = { none: { veau: { statut: "ACTIF", sevreFait: false } } };
   }
   if (filters.groupe) where.groupeId = filters.groupe;
-
-  if (filters.repro === "PLEINE") {
-    where.sexbov = "F";
-    where.saillies = { some: { gestation: { etat: { in: ["VERT", "ROSE"] } } } };
-  } else if (filters.repro === "VIDE") {
-    where.sexbov = "F";
-    where.NOT = { saillies: { some: { gestation: { etat: { in: ["VERT", "ROSE"] } } } } };
-  } else if (filters.repro === "A_ECO") {
-    where.sexbov = "F";
-    where.AND = [
-      {
-        OR: [
-          { reproductionEtatManuel: "JAUNE" },
-          { aEchographier: true },
-          { demandesEchographie: { some: { etat: "A_FAIRE" } } },
-        ],
-      },
-    ];
-  } else if (filters.repro === "IMMINENTE") {
-    where.sexbov = "F";
-    // « Vêlage proche » est calculé à l'affichage (getEtatGestation) : gestation
-    // confirmée dont le terme tombe dans VELAGE_IMMINENT_DAYS jours ou est dépassé.
-    // La base ne stocke pas l'état ROSE : on applique la même règle ici.
-    const limite = new Date(now.getTime() + VELAGE_IMMINENT_DAYS * 24 * 60 * 60 * 1000);
-    where.saillies = {
-      some: {
-        gestation: {
-          OR: [
-            { etat: "ROSE" },
-            { etat: "VERT", velage: { is: null }, dateVelagePrevue: { lte: limite } },
-          ],
-        },
-      },
-    };
-  }
 
   if (filters.sanitaire === "PROBLEME") {
     where.evenements = { some: { resolu: false } };
@@ -160,7 +131,7 @@ export function getActiveTroupeauFilters(
   const filters = normalizeTroupeauFilters(params);
   const active: ActiveTroupeauFilter[] = [];
   if (filters.sexe) active.push({ key: "sexe", label: filters.sexe === "F" ? "♀ Femelles" : "♂ Mâles" });
-  if (filters.categorie) active.push({ key: "categorie", label: CATEGORIES_LABELS[filters.categorie as CategorieAnimal] });
+  if (filters.categorie) active.push({ key: "categorie", label: getTroupeauCategoryLabel(filters.categorie as CategorieAnimal) });
   const repro = TROUPEAU_REPRODUCTION_OPTIONS.find((option) => option.value === filters.repro);
   if (repro) active.push({ key: "repro", label: repro.label });
   const weaning = TROUPEAU_WEANING_OPTIONS.find((option) => option.value === filters.sevrage);

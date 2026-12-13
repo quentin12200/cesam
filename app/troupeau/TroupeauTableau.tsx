@@ -2,17 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { differenceInDays, intervalToDuration, format } from "date-fns";
+import { intervalToDuration, format } from "date-fns";
 import { CalendarDays, Hourglass, Clock3, Pause, X, Stethoscope } from "lucide-react";
 import {
   getCategorie,
-  getCategorieLabel,
   getCategorieColor,
-  getEtatGestation,
   formatAgeCompact,
-  type EtatGestation,
 } from "@/lib/utils";
-import { getBadgeClass } from "@/lib/utils";
+import { getTroupeauCategoryLabel } from "@/lib/troupeau-filters";
+import { LIBELLES_REPRO_TROUPEAU, type EtatReproductionTroupeau } from "@/lib/troupeau-reproduction";
 import AncestryEditor from "./[nutrav]/arbre/AncestryEditor";
 import TroupeauLigneActions from "./TroupeauLigneActions";
 import { REPRO_LISERE } from "@/lib/troupeau-visuel";
@@ -29,8 +27,8 @@ export interface AnimalRow {
   sexbov: string;
   estGenisse: boolean;
   aEchographier: boolean;
-  reproductionEtatManuel: EtatGestation | null;
-  reproductionEtatPrecedent: EtatGestation | null;
+  reproductionEtat: EtatReproductionTroupeau | null;
+  joursAvantTerme: number | null;
   categorie: string | null;
   groupeNom: string | null;
   saillieDate: string | null;
@@ -39,7 +37,6 @@ export interface AnimalRow {
   velageDate: string | null;
   dernierVeauMortNe: boolean;
   dernierVeauMort: boolean;
-  gestationTermineeParVelage: boolean;
   reproductionSummary: ReproductionSummaryRow;
   mereNutrav: string | null;
   mereNom: string | null;
@@ -56,27 +53,19 @@ export interface AnimalRow {
 
 interface Props {
   animaux: AnimalRow[];
-  postCalvingRestDays: number;
 }
 
-const REPRO_COLORS: Record<string, string> = {
+const REPRO_COLORS: Record<EtatReproductionTroupeau, string> = {
   VERT: "border border-emerald-300 bg-emerald-100 text-emerald-900",
   ROSE: "border border-orange-300 bg-orange-100 text-orange-900",
+  DEPASSE: "bg-red-800 text-white",
+  INCONNU: "border border-slate-200 bg-slate-50 text-slate-700",
   JAUNE: "border border-amber-300 bg-amber-100 text-amber-900",
   GRIS: "border border-slate-300 bg-slate-100 text-slate-800",
   ROUGE: "border border-rose-300 bg-rose-100 text-rose-900",
   REPOS: "border border-sky-300 bg-sky-100 text-sky-900",
 };
-const REPRO_ICONS = { VERT: CalendarDays, ROSE: Hourglass, JAUNE: Stethoscope, GRIS: Clock3, ROUGE: X, REPOS: Pause } as const;
-
-const ETAT_LABEL: Record<string, string> = {
-  VERT: "Gestante",
-  ROSE: "Vêlage proche",
-  JAUNE: "Écho",
-  GRIS: "Attente",
-  ROUGE: "Vide",
-  REPOS: "Repos",
-};
+const REPRO_ICONS = { VERT: CalendarDays, ROSE: Hourglass, DEPASSE: Hourglass, JAUNE: Stethoscope, GRIS: Clock3, INCONNU: Clock3, ROUGE: X, REPOS: Pause } as const;
 
 // ─── SortHeader ──────────────────────────────────────────────────────────────
 
@@ -128,7 +117,7 @@ function SortHeader({
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
-export default function TroupeauTableau({ animaux, postCalvingRestDays }: Props) {
+export default function TroupeauTableau({ animaux }: Props) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -311,6 +300,7 @@ export default function TroupeauTableau({ animaux, postCalvingRestDays }: Props)
         .troupeau-print-view th:nth-child(10), .troupeau-print-view td:nth-child(10) { width: 20% !important; }
         .troupeau-print-view .print-velage-date { display: block !important; font-size: 13px !important; font-weight: 900 !important; line-height: 1.1 !important; letter-spacing: .1px !important; }
         .troupeau-print-view .print-velage-date.urgent { color: #b45309 !important; }
+        .troupeau-print-view .print-velage-date.overdue { color: #991b1b !important; }
         .troupeau-print-view .print-repro-status { font-size: 8px !important; padding: 0 !important; border: 0 !important; background: transparent !important; }
         .troupeau-print-view .print-repro-status svg { display: none !important; }
         .troupeau-print-view .print-repro-layout { gap: 1px !important; }
@@ -357,8 +347,8 @@ export default function TroupeauTableau({ animaux, postCalvingRestDays }: Props)
               </th>
                <th className="px-2 py-1.5 text-left font-semibold print:hidden"><SortHeader label="Sexe" buildFilterUrl={buildFilterUrl} triAsc="sexe_asc" triDesc="sexe_desc" currentTri={currentTri} /></th>
               <th className={`px-2 py-1.5 text-left font-semibold ${printColumns.poids ? "" : "print:hidden"}`}>Dernier poids</th>
-              <th className={`px-2 py-1.5 text-left font-semibold ${printColumns.categorie ? "" : "print:hidden"}`}><span className="print-heading hidden">Catégorie</span><SortHeader label="Catégorie" buildFilterUrl={buildFilterUrl} triAsc="categorie_asc" triDesc="categorie_desc" currentTri={currentTri} /></th>
-              <th className="px-2 py-1.5 text-left font-semibold"><span className="print-heading hidden">Vêlage prévu</span><span className="inline-flex items-center gap-1"><SortHeader label="Vêlage prévu" buildFilterUrl={buildFilterUrl} triAsc="repro_asc" triDesc="repro_desc" currentTri={currentTri} /></span></th>
+              <th className={`w-[11%] px-2 py-1.5 text-left font-semibold ${printColumns.categorie ? "" : "print:hidden"}`}><span className="print-heading hidden">Catégorie</span><SortHeader label="Catégorie" buildFilterUrl={buildFilterUrl} triAsc="categorie_asc" triDesc="categorie_desc" currentTri={currentTri} /></th>
+              <th className="w-[15%] px-2 py-1.5 text-left font-semibold"><span className="print-heading hidden">Reproduction</span><span className="inline-flex items-center gap-1"><SortHeader label="Repro / terme" buildFilterUrl={buildFilterUrl} triAsc="repro_asc" triDesc="repro_desc" currentTri={currentTri} /></span></th>
               <th className="px-2 py-1.5 text-left font-semibold"><span className="print-heading hidden">Dernier vêlage</span><SortHeader label="Dernier vêlage" buildFilterUrl={buildFilterUrl} triAsc="velage_asc" triDesc="velage_desc" currentTri={currentTri} /></th>
               <th className="px-2 py-1.5 text-left font-semibold"><span className="print-heading hidden">Veau / Sevrage</span><SortHeader label="Veau / Sevrage" buildFilterUrl={buildFilterUrl} triAsc="veau_asc" triDesc="veau_desc" currentTri={currentTri} /></th>
               <th className="w-20 px-2 py-1.5 text-center print:hidden">Actions</th>
@@ -368,34 +358,15 @@ export default function TroupeauTableau({ animaux, postCalvingRestDays }: Props)
           <tbody>
             {animaux.map((animal, i) => {
               const danais = new Date(animal.danais);
-              const catLabel = getCategorieLabel(
-                animal.sexbov, danais, animal.estGenisse, animal.categorie
-              );
               const cat = getCategorie(
                 animal.sexbov, danais, animal.estGenisse, animal.categorie
               );
               const catColor = getCategorieColor(cat);
 
-              const etat: EtatGestation | null =
-                ["VACHE", "MOYENNE_GENISSE", "GRANDE_GENISSE", "A_ENGRAISSER"].includes(cat)
-                  ? (animal.gestationTermineeParVelage ? null : animal.reproductionEtatManuel) ?? getEtatGestation(
-                      animal.saillieDate ? new Date(animal.saillieDate) : null,
-                      animal.gestationEtat ?? null,
-                      animal.gestationVelagePrevue
-                        ? new Date(animal.gestationVelagePrevue)
-                        : null,
-                      animal.velageDate ? new Date(animal.velageDate) : null,
-                      false,
-                      postCalvingRestDays
-                    )
-                  : null;
-
+              const catLabel = getTroupeauCategoryLabel(cat);
+              const etat = animal.reproductionEtat;
               const ReproIcon = etat ? REPRO_ICONS[etat] : null;
-
-              const gestationDays =
-                etat === "VERT" && animal.gestationEtat === "VERT" && animal.saillieDate
-                  ? differenceInDays(new Date(), new Date(animal.saillieDate))
-                  : null;
+              const joursDeRetard = etat === "DEPASSE" && animal.joursAvantTerme !== null ? -animal.joursAvantTerme : null;
               const motherWeaning = getMotherWeaningDisplay({
                 motherNutrav: animal.mereNutrav,
                 sevreFait: animal.sevreFait,
@@ -459,8 +430,8 @@ export default function TroupeauTableau({ animaux, postCalvingRestDays }: Props)
                     <span
                       className={`text-[10px] font-medium px-1 py-0.5 rounded ${catColor}`}
                     >
-                      <span className="screen-category">{catLabel.replace("Grande génisse", "G. gén.").replace("Moyenne génisse", "M. gén.").replace("Petite génisse", "P. gén.").replace("Présélection génisse", "Présél.").replace("Engraissement", "Engrais.").replace("À engraisser", "À engrais.")}</span>
-                    <span className="print-category hidden">{catLabel.replace("Grande génisse", "G. génisse").replace("Moyenne génisse", "M. génisse").replace("Petite génisse", "P. génisse").replace("Présélection génisse", "Présél. génisse").replace("Engraissement", "Engrais.").replace("À engraisser", "À engrais.")}</span>
+                      <span className="screen-category">{catLabel.replace("Grande génisse", "G. gén.").replace("Moyenne génisse", "M. gén.").replace("Petite génisse", "P. gén.").replace("Présélection génisse", "Présél.")}</span>
+                    <span className="print-category hidden">{catLabel.replace("Grande génisse", "G. génisse").replace("Moyenne génisse", "M. génisse").replace("Petite génisse", "P. génisse").replace("Présélection génisse", "Présél. génisse")}</span>
                     </span>
                     {animal.enAttente && (
                       <span className="ml-1 text-xs font-bold px-1.5 py-0.5 rounded-full bg-orange-100 text-orange-700" title="Délai d'attente en cours">
@@ -471,22 +442,22 @@ export default function TroupeauTableau({ animaux, postCalvingRestDays }: Props)
                   <td className="px-2 py-2 align-middle">
                     {etat ? (
                       <div className="print-repro-layout flex min-w-0 flex-col gap-0.5">
-                        <div className="print-repro-badges flex items-center gap-1.5 whitespace-nowrap">
-                          <span className={`print-repro-status inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold whitespace-nowrap ${REPRO_COLORS[etat] ?? getBadgeClass(etat)}`}>{ReproIcon && <ReproIcon size={12} strokeWidth={2.25} aria-hidden="true" />}{ETAT_LABEL[etat] ?? etat}</span>
+                        <div className="print-repro-badges flex items-center gap-1.5 flex-wrap">
+                          <span className={`print-repro-status inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold whitespace-nowrap ${REPRO_COLORS[etat]}`}>{ReproIcon && <ReproIcon size={12} strokeWidth={2.25} aria-hidden="true" />}{LIBELLES_REPRO_TROUPEAU[etat]}{joursDeRetard !== null && ` · ${joursDeRetard} j`}</span>
                           {animal.aEchographier && etat !== "JAUNE" && (
                             <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">À écho</span>
                           )}
                         </div>
-                        {animal.gestationVelagePrevue && ["VERT", "ROSE", "GRIS", "JAUNE"].includes(etat) && (
+                        {animal.gestationVelagePrevue && ["VERT", "ROSE", "DEPASSE", "GRIS", "JAUNE"].includes(etat) && (
                           <div className="print-repro-date-row flex items-baseline gap-1.5 whitespace-nowrap">
-                            <span className={`print-velage-date ${etat === "ROSE" ? "urgent" : ""} font-semibold tabular-nums ${etat === "VERT" || etat === "ROSE" ? "text-green-800" : "text-gray-700"}`}>
+                            <span className={`print-velage-date ${etat === "DEPASSE" ? "overdue" : etat === "ROSE" ? "urgent" : ""} font-semibold tabular-nums ${etat === "DEPASSE" ? "text-red-800" : etat === "VERT" || etat === "ROSE" ? "text-green-800" : "text-gray-700"}`}>
                               {format(new Date(animal.gestationVelagePrevue), "dd/MM")}
                             </span>
-                            {etat !== "VERT" && etat !== "ROSE" && <span className="text-[10px] text-gray-500">estimé</span>}
+                            {etat !== "VERT" && etat !== "ROSE" && etat !== "DEPASSE" && <span className="text-[10px] text-gray-500">estimé</span>}
                           </div>
                         )}
                         <details className="group text-[11px] print:hidden" onClick={(event) => event.stopPropagation()}>
-                          <summary className="w-fit cursor-pointer select-none text-gray-500 hover:text-green-800">▸ Détails</summary>
+                          <summary className="w-fit cursor-pointer select-none text-gray-500 hover:text-green-800">Cycle repro</summary>
                           <div className="mt-1"><ReproductionCycleSummary summary={animal.reproductionSummary} /></div>
                         </details>
                       </div>
@@ -521,7 +492,7 @@ export default function TroupeauTableau({ animaux, postCalvingRestDays }: Props)
                   </td>
                    <td className="px-2 py-2 text-xs print:hidden" onClick={(event) => event.stopPropagation()}>
                      <details className="relative">
-                       <summary className="cursor-pointer whitespace-nowrap font-semibold text-green-700">Parenté ▾</summary>
+                       <summary className="cursor-pointer whitespace-nowrap font-semibold text-green-700">Voir</summary>
                        <div className="mt-2 min-w-[200px] rounded-lg border border-gray-200 bg-white p-2 shadow-sm">
                          <div className="text-gray-500 mb-1">Mère</div>
                     {animal.mereLieeNutrav ? (
