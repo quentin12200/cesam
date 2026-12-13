@@ -27,7 +27,7 @@ const categoryInfo: Record<AnimalCategory, {label: string; color: string}> = {
 function FinishingBadge({ status, compact = false }: { status?: Animal["finishing"]; compact?: boolean }) {
   const info = status && finishingInfo[status];
   if (!info) return null;
-  return <span className={"ml-0.5 inline-block rounded border px-0.5 align-middle text-[10px] font-bold leading-tight " + info.color}
+  return <span className={"ml-0.5 inline-block shrink-0 whitespace-nowrap rounded border px-0.5 align-middle text-[10px] font-bold leading-tight " + info.color}
     title={info.label} aria-label={info.label}>{compact ? info.code : info.label}</span>;
 }
 const pasture = "pre";
@@ -918,7 +918,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
             onClick={event => event.ctrlKey || event.metaKey ? toggleGroup(item.id, true) : selectAnimal(item)}
             aria-pressed={group.includes(item.id) || selected === item.id}
             title={animalDetails(item)}
-            className={"rounded px-2 py-1 text-xs font-bold ring-1 aria-pressed:outline aria-pressed:outline-2 aria-pressed:outline-emerald-800 " + categoryInfo[animalCategory(item)].color}>
+            className={"inline-flex items-center whitespace-nowrap rounded px-2 py-1 text-xs font-bold ring-1 aria-pressed:outline aria-pressed:outline-2 aria-pressed:outline-emerald-800 " + categoryInfo[animalCategory(item)].color}>
             {item.mother ? "↳ " : ""}{item.kind === "Taureau" && <BullHeadIcon size={15} className="mr-1 inline-block" />}{item.id}<FinishingBadge status={item.finishing} compact />{isAwaitingCalfMove(item, plan) && <span title={moveAlert}> ⚠</span>}
             </button>
           </div>)}
@@ -930,7 +930,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
           <div className="flex flex-wrap gap-1">{groupControl}<button type="button" className={button} onClick={printPlan}>Imprimer le plan</button></div>
         </div>
         <p className="mb-3 text-sm text-slate-600">{selectingGroup ? "Touche les numéros à sélectionner, puis choisis la destination." : "Glisse les animaux ici."}</p>
-        <div className="flex flex-wrap gap-2">{bullsFirst(plan.animals.filter(item => location(item, plan) === building.id && !item.mother)).map(item => <div key={item.id} className="rounded border border-emerald-200 bg-white p-1"><button type="button" draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} onDoubleClick={() => { if (!selectingGroup) openAnimal(item.id); }} onClick={event => (event.ctrlKey || event.metaKey) ? toggleGroup(item.id, true) : selectAnimal(item)} title={animalDetails(item)} className={"rounded px-2 py-1 text-xs font-bold ring-1 " + categoryInfo[animalCategory(item)].color}>{item.kind === "Taureau" && <BullHeadIcon size={15} className="mr-1 inline-block" />}{item.id}<FinishingBadge status={item.finishing} compact />{isAwaitingCalfMove(item, plan) && <span title={moveAlert} aria-label={moveAlert}> ⚠</span>}</button>{plan.animals.filter(calf => calf.mother === item.id).map(calf => <button type="button" key={calf.id} onDoubleClick={() => openAnimal(calf.id)} onClick={() => selectAnimal(calf)} draggable onDragStart={event => event.dataTransfer.setData("text/plain", calf.id)} title={animalDetails(calf)} className={"mt-1 block rounded px-1 text-xs ring-1 " + categoryInfo[animalCategory(calf)].color}>↳ {calf.id}{calf.weaning === "aSevrer" && " · À sevrer"}</button>)}</div>)}</div>
+        <div className="flex flex-wrap gap-2">{bullsFirst(plan.animals.filter(item => location(item, plan) === building.id && !item.mother)).map(item => <div key={item.id} className="rounded border border-emerald-200 bg-white p-1"><button type="button" draggable onDragStart={event => event.dataTransfer.setData("text/plain", item.id)} onDoubleClick={() => { if (!selectingGroup) openAnimal(item.id); }} onClick={event => (event.ctrlKey || event.metaKey) ? toggleGroup(item.id, true) : selectAnimal(item)} title={animalDetails(item)} className={"inline-flex items-center whitespace-nowrap rounded px-2 py-1 text-xs font-bold ring-1 " + categoryInfo[animalCategory(item)].color}>{item.kind === "Taureau" && <BullHeadIcon size={15} className="mr-1 inline-block" />}{item.id}<FinishingBadge status={item.finishing} compact />{isAwaitingCalfMove(item, plan) && <span title={moveAlert} aria-label={moveAlert}> ⚠</span>}</button>{plan.animals.filter(calf => calf.mother === item.id).map(calf => <button type="button" key={calf.id} onDoubleClick={() => openAnimal(calf.id)} onClick={() => selectAnimal(calf)} draggable onDragStart={event => event.dataTransfer.setData("text/plain", calf.id)} title={animalDetails(calf)} className={"mt-1 block rounded px-1 text-xs ring-1 " + categoryInfo[animalCategory(calf)].color}>↳ {calf.id}{calf.weaning === "aSevrer" && " · À sevrer"}</button>)}</div>)}</div>
         {selectionAnchor && <button type="button" className={button + " mt-3 lg:hidden"} onClick={() => move(selectionAnchor, building.id)}>Placer {selectedIds.length > 1 ? "le groupe" : selectionAnchor} ici</button>}
       </div> : <>
 
@@ -1005,7 +1005,7 @@ export default function Stabulation({ animals }: { animals: Animal[] }) {
                 {!editing && box.kind !== "couloir" && <div className={"relative z-10 grid grid-cols-[repeat(auto-fill,minmax(58px,1fr))] lg:grid-cols-[repeat(auto-fill,minmax(66px,1fr))] content-start gap-1 " + (box.kind === "veaux" ? "mt-0" : "mt-1")}>
                   {occupants.map(item =>
                     <button type="button" key={item.id}
-                      className={"min-h-8 touch-manipulation rounded px-1 text-sm font-black tabular-nums shadow-sm ring-1 lg:min-h-7 xl:text-base " + categoryInfo[animalCategory(item)].color + (selected === item.id || group.includes(item.id) ? " outline outline-2 outline-emerald-800" : "")}
+                      className={"min-h-8 touch-manipulation rounded text-sm font-black tabular-nums shadow-sm ring-1 lg:min-h-7 xl:text-base " + (item.finishing ? "inline-flex items-center justify-center whitespace-nowrap px-0.5 " : "px-1 ") + categoryInfo[animalCategory(item)].color + (selected === item.id || group.includes(item.id) ? " outline outline-2 outline-emerald-800" : "")}
                       draggable
                       aria-pressed={selected === item.id || group.includes(item.id)}
                       aria-label={item.kind + " " + item.id + (item.finishing ? " · " + finishingInfo[item.finishing].label : "") + (item.weaning === "aSevrer" ? " · À sevrer" : "") + (isAwaitingCalfMove(item, plan) ? " · " + moveAlert : "")}
