@@ -10,13 +10,14 @@ export async function GET() {
     orderBy: { nom: "asc" },
     select: {
       id: true, nom: true, dci: true, categorie: true, voie: true, uniteDosage: true,
-      temporaire: true, conditionnements: {
+      temporaire: true, aliasesVocaux: { select: { alias: true, transcription: true } }, conditionnements: {
         where: { actif: true }, select: { quantiteFlacon: true, uniteFlacon: true, doses: true },
       },
     },
   });
-  return NextResponse.json(produits.map(({ conditionnements, ...produit }) => ({
+  return NextResponse.json(produits.map(({ conditionnements, aliasesVocaux, ...produit }) => ({
     ...produit,
+    aliases: aliasesVocaux.flatMap(({ alias, transcription }) => [alias, transcription]),
     dosagePourKg: null, delaiAttenteViandeJ: null, delaiAttenteLaitJ: null, preconisations: [],
     ...propositionOrdonnance({ ...produit, formats: conditionnements }),
   })));

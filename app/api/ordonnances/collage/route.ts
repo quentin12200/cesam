@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { SOURCE_CONSIGNES_COLLEES, cleProduitColle, conditionnementColle, conserverContactOrdonnance, lireOrdonnanceCollee, variantesNumeroOrdonnance } from "@/lib/ordonnance-collage";
 
+import { correspondancesPharmacieCollage, normaliserVoiesCollage, siteVoieCollee } from "@/lib/ordonnance-collage-reperes";
+
 export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest) {
   const numero = request.nextUrl.searchParams.get("numero")?.trim();
@@ -49,25 +51,30 @@ export async function POST(request: NextRequest) {
         throw new CollageRefuse("Cette ordonnance contient un ancien médicament non relié. Complète d’abord sa fiche avec « Modifier », puis relance le collage.");
       }
 
-      const catalogue = await tx.medicament.findMany({ select: { id: true, nom: true, actif: true, temporaire: true } });
+      const catalogue = (await tx.medicament.findMany({ select: {
+        id: true, nom: true, actif: true, temporaire: true,
+        aliasesVocaux: { select: { alias: true, transcription: true } },
+      } })).map(({ aliasesVocaux, ...produit }) => ({ ...produit, aliases: aliasesVocaux.flatMap((a) => [a.alias, a.transcription]) }));
       const idsUtilises = new Set<string>();
       const lignes = [];
       let nouvellesFiches = 0;
       for (const [index, ligne] of ordonnance.produits.entries()) {
         const option = choix[index];
-        const cle = cleProduitColle(ligne.nom);
+        const voie = normaliserVoiesCollage(ligne.voie);
+        if (ligne.voie && !voie) throw new CollageRefuse(`Voie à vérifier pour « ${ligne.nom} ».`);
         let produit;
         if (option === "__CREER__") {
-          const correspondances = catalogue.filter((p) => cleProduitColle(p.nom) === cle);
+          const correspondances = correspondancesPharmacieCollage(ligne.nom, catalogue);
           if (correspondances.length > 1 || correspondances.some((p) => !p.actif)) {
             throw new CollageRefuse(`« ${ligne.nom} » existe déjà mais sa fiche doit être vérifiée dans la Pharmacie.`);
           }
           produit = correspondances[0];
           if (!produit) {
-            produit = await tx.medicament.create({
+            const nouvelleFiche = await tx.medicament.create({
               data: { nom: ligne.nom.toLocaleUpperCase("fr"), temporaire: true, actif: true, uniteDosage: null },
               select: { id: true, nom: true, actif: true, temporaire: true },
             });
+            produit = { ...nouvelleFiche, aliases: [] };
             catalogue.push(produit);
             nouvellesFiches++;
           }
@@ -81,13 +88,13 @@ export async function POST(request: NextRequest) {
         const champs = {
           conditionnement: conditionnementColle(ligne.presentation, ligne.quantite),
           numeroLot: ligne.lot || null,
-          voieExtraite: ligne.voie || null,
+          voieExtraite: voie,
           posologieExtraite: ligne.dosePrescrite || null,
           administrationInstructions: ligne.rythme || null,
           delaiAttenteViande: j(ligne.viande),
           delaiAttenteAbats: j(ligne.abats),
           delaiAttenteLait: j(ligne.lait),
-          precautions: ligne.precautions || null,
+          precautions: [ligne.precautions, siteVoieCollee(ligne.voie) && `Site indiqué : ${siteVoieCollee(ligne.voie)}.`].filter(Boolean).join(" ") || null,
         };
         lignes.push({ produit, ligne, champs });
       }
@@ -120,6 +127,10 @@ export async function POST(request: NextRequest) {
           const compléter = Object.fromEntries(Object.entries(champs).filter(([champ, valeur]) => (
             valeur !== null && (existant[champ as keyof typeof champs] === null || existant[champ as keyof typeof champs] === "")
           )));
+          if (champs.voieExtraite && existant.voieExtraite !== champs.voieExtraite
+            && normaliserVoiesCollage(existant.voieExtraite) === champs.voieExtraite) {
+            compléter.voieExtraite = champs.voieExtraite;
+          }
           if (Object.keys(compléter).length) await tx.ordonnanceMedicament.update({
             where: { id: existant.id }, data: {
               ...compléter,

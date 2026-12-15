@@ -5,7 +5,7 @@ import MedicamentPicker, { type MedicamentOption } from "@/app/sanitaire/nouvel-
 import type { LigneCatalogueOrdonnance } from "@/lib/ordonnance-catalogue";
 import StructuredPackagingEditor from "./StructuredPackagingEditor";
 
-export type ProduitOrdonnance = MedicamentOption & { voieExtraite: string; conditionnement: string };
+export type ProduitOrdonnance = MedicamentOption & { voieExtraite: string; conditionnement: string; aliases?: string[] };
 export type BrouillonCatalogue = LigneCatalogueOrdonnance & { nom: string };
 
 export function useCatalogueOrdonnance(ouvert = true) {
