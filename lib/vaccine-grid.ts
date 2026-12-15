@@ -47,6 +47,8 @@ export interface VaccinPharmacieGrille {
   medicamentId: string;
   nom: string;
   voie: string | null;
+  dose?: number | null;
+  uniteDosage?: string | null;
 }
 
 export interface AnimalGrille {
@@ -143,6 +145,7 @@ export interface CelluleGrille {
   /** Hors fenêtre d'âge choisie par l'élevage, pas un acte réalisé ni une contre-indication. */
   horsProgramme?: boolean;
   /** Administration spécifique à l'animal (branche questionnaire), issue de la Pharmacie. */
+  administrationSpecifique?: boolean;
   voie?: string | null;
   dose?: number | null;
   uniteDosage?: string | null;
@@ -290,8 +293,8 @@ export function construireBlocsVaccinaux(
         medicamentId: vaccin.medicamentId,
         medicamentNom: vaccin.nom,
         voie: vaccin.voie,
-        dose: null,
-        uniteDosage: null,
+        dose: vaccin.dose ?? null,
+        uniteDosage: vaccin.uniteDosage ?? null,
       }],
       protocoleId: null,
       medicamentId: vaccin.medicamentId,
@@ -447,9 +450,9 @@ function celluleProtocole(
         const existante = cellules.get(action.etape.id) ?? celluleVide();
         const etapeGrille = etapes.find((item) => item.id === action.etape!.id);
         const preconisation = etapeGrille?.preconisations?.find((item) => item.id === action.preconisationId);
-        const planning = { ...celluleDepuisPlanning(date, { debut: action.dateMin, fin: action.dateMax }), voie: preconisation?.voie ?? null, dose: preconisation?.dose ?? null, uniteDosage: preconisation?.unite ?? null };
+        const planning = { ...celluleDepuisPlanning(date, { debut: action.dateMin, fin: action.dateMax }), voie: preconisation?.voie ?? null, dose: preconisation?.dose ?? null, uniteDosage: preconisation?.unite ?? null, administrationSpecifique: Boolean(action.preconisationId) };
         if (existante.statut === "FAIT" && planning.date) {
-          cellules.set(action.etape.id, { ...existante, prochaine: { statut: planning.statut as Exclude<StatutCelluleGrille, "FAIT" | "VIDE">, date: planning.date, fenetre: planning.fenetre! } });
+          cellules.set(action.etape.id, { ...existante, voie: planning.voie, dose: planning.dose, uniteDosage: planning.uniteDosage, administrationSpecifique: planning.administrationSpecifique, prochaine: { statut: planning.statut as Exclude<StatutCelluleGrille, "FAIT" | "VIDE">, date: planning.date, fenetre: planning.fenetre! } });
         } else cellules.set(action.etape.id, { ...planning, rattachementProtocoleAutorise: true });
       }
     }

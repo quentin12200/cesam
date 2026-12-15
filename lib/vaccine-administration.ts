@@ -3,6 +3,7 @@
  * le protocole ne fait que choisir une préconisation existante. Aucune valeur n'est inventée :
  * en cas d'ambiguïté la dose reste inconnue (« dose ? ») plutôt que devinée.
  */
+import { normaliserUniteDose } from "./dose-units.ts";
 import { voieCourte } from "./vaccine-table-presentation.ts";
 
 export interface PreconisationAdministration {
@@ -11,6 +12,9 @@ export interface PreconisationAdministration {
   voie: string | null;
   dose: number | null;
   unite: string | null;
+  doseBase?: string | null;
+  categorieAnimaux?: string | null;
+  agePoidsConcerne?: string | null;
 }
 
 export interface AdministrationResolue {
@@ -90,4 +94,20 @@ export function resoudreAdministrationEtape({
     source,
     ambigue: ambigue && choisie == null,
   };
+}
+
+/** Le tableau peut sauter le formulaire seulement pour une dose validée, complète et non ambiguë. */
+export function dosePharmacieValidee(options: Parameters<typeof resoudreAdministrationEtape>[0]) {
+  const voie = cle(options.voieLiaison);
+  const a = resoudreAdministrationEtape(options);
+  const valides = options.preconisations.filter((p) => p.statut === "VALIDE" && (!voie || cle(p.voie) === voie));
+  const choisie = valides.find((p) => p.id === a.preconisationId);
+  const unite = normaliserUniteDose(choisie?.unite);
+  const nonLieeAmbigue = !options.preconisationLieeId && valides.some((p) =>
+    cle(p.voie) !== cle(choisie?.voie) || p.dose !== choisie?.dose || normaliserUniteDose(p.unite) !== unite ||
+    p.doseBase !== "ANIMAL" || p.categorieAnimaux?.trim() || p.agePoidsConcerne?.trim());
+  return (!options.preconisationLieeId || a.preconisationId === options.preconisationLieeId) && choisie?.doseBase === "ANIMAL" && choisie.voie && cle(choisie.voie) && !a.ambigue && !nonLieeAmbigue &&
+    choisie.dose != null && Number.isFinite(choisie.dose) && choisie.dose > 0 && unite
+    ? { voie: choisie.voie, dose: choisie.dose, unite }
+    : null;
 }

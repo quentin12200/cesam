@@ -8,6 +8,7 @@ import { getPreparationsVaccinales } from "@/lib/vaccine-preparation-data";
 import { unifierActesVaccinaux } from "@/lib/vaccine-acts";
 import { construireGrilleVaccinale, extraireActionsPrevues, type AnimalGrille } from "@/lib/vaccine-grid";
 import type { StatutProtocoleVaccinal } from "@/lib/vaccine-planner";
+import { dosePharmacieValidee } from "@/lib/vaccine-administration";
 import { readGridProtocols, projectGridProtocols } from "@/lib/vaccine-grid-protocols";
 import PreparationVaccinCard from "./PreparationVaccinCard";
 import TableauVaccinal from "./TableauVaccinal";
@@ -52,7 +53,7 @@ export default async function VaccinsPage() {
     // un vaccin comme Bovigrip doit avoir son bloc même sans protocole actif.
     prisma.medicament.findMany({
       where: { OR: [{ categorie: "VACCIN", actif: true }, { nom: { contains: "BULTAVO" } }, { nom: { contains: "FCO3" } }] },
-      select: { id: true, nom: true, voie: true },
+      select: { id: true, nom: true, voie: true, preconisations: { select: { id: true, statut: true, voie: true, dose: true, unite: true, doseBase: true, categorieAnimaux: true, agePoidsConcerne: true } } },
       orderBy: { nom: "asc" },
     }),
   ]);
@@ -84,7 +85,10 @@ export default async function VaccinsPage() {
   const grille = construireGrilleVaccinale(
     animauxGrille,
     protocolesGrille,
-    medicamentsVaccin.map((m) => ({ medicamentId: m.id, nom: m.nom, voie: m.voie }))
+    medicamentsVaccin.map((m) => {
+      const a = dosePharmacieValidee({ preconisations: m.preconisations, voieLiaison: m.voie });
+      return { medicamentId: m.id, nom: m.nom, voie: a?.voie ?? m.voie, dose: a?.dose, uniteDosage: a?.unite };
+    })
   );
   const actionsPrevues = extraireActionsPrevues(grille).map((action) => ({
     animalId: action.animalId,

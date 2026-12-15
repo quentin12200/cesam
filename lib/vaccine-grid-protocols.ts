@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { type ProtocoleGrille } from "@/lib/vaccine-grid";
-import { resoudreAdministrationEtape } from "@/lib/vaccine-administration";
+import { dosePharmacieValidee, resoudreAdministrationEtape } from "@/lib/vaccine-administration";
 export function readGridProtocols() { return prisma.protocoleVaccin.findMany({
       where: { actif: true },
       orderBy: { ordre: "asc" },
@@ -20,7 +20,7 @@ export function readGridProtocols() { return prisma.protocoleVaccin.findMany({
                     nom: true,
                     voie: true,
                     uniteDosage: true,
-                    preconisations: { select: { id: true, statut: true, voie: true, dose: true, unite: true } },
+                    preconisations: { select: { id: true, statut: true, voie: true, dose: true, unite: true, doseBase: true, categorieAnimaux: true, agePoidsConcerne: true } },
                   },
                 },
               },
@@ -40,13 +40,15 @@ export function projectGridProtocols(protocolesDb: Awaited<ReturnType<typeof rea
       const liaison = etape.medicaments[0] ?? null;
       const medicament = liaison?.medicament ?? null;
       // Pharmacie = vérité : voie + dose viennent des préconisations du médicament (voir lib/vaccine-administration.ts).
-      const administration = resoudreAdministrationEtape({
+      const optionsAdministration = {
         preconisations: medicament?.preconisations ?? [],
         preconisationLieeId: liaison?.preconisationId,
         voieLiaison: liaison?.voie,
         voieMedicament: medicament?.voie,
         uniteMedicament: medicament?.uniteDosage,
-      });
+      };
+      const administration = resoudreAdministrationEtape(optionsAdministration);
+      const administrationValidee = dosePharmacieValidee(optionsAdministration);
       return {
         id: etape.id, label: etape.label, ordre: etape.ordre, cycle: etape.cycle, reference: etape.reference,
         debutValeur: etape.debutValeur, debutUnite: etape.debutUnite, debutPosition: etape.debutPosition,
@@ -54,10 +56,10 @@ export function projectGridProtocols(protocolesDb: Awaited<ReturnType<typeof rea
         dateFixe: etape.dateFixe, recurrenceMois: etape.recurrenceMois, obligatoire: etape.obligatoire,
         medicamentId: liaison?.medicamentId ?? null,
         medicamentNom: medicament?.nom ?? null,
-        voie: administration.voie ?? "À renseigner",
-        dose: administration.dose,
-        uniteDosage: administration.unite,
-        preconisations: medicament?.preconisations.filter((item) => item.statut === "VALIDE" && item.dose != null).map((item) => ({ id: item.id, voie: item.voie, dose: item.dose, unite: item.unite })) ?? [],
+        voie: administrationValidee?.voie ?? administration.voie ?? "À renseigner",
+        dose: administrationValidee?.dose ?? null,
+        uniteDosage: administrationValidee?.unite ?? null,
+        preconisations: medicament?.preconisations.filter((item) => item.statut === "VALIDE" && item.doseBase === "ANIMAL" && item.dose != null).map((item) => ({ id: item.id, voie: item.voie, dose: item.dose, unite: item.unite })) ?? [],
         medicaments: etape.medicaments.map((item) => ({ medicament: { id: item.medicament.id, nom: item.medicament.nom } })),
       };
     }),

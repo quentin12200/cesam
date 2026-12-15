@@ -36,6 +36,7 @@ interface CelluleGrille {
   actes: ActeHistorique[];
   prochaine: { statut: "BIENTOT" | "A_FAIRE" | "EN_RETARD" | "PREVU"; date: string; fenetre: { debut: string; fin: string } } | null;
   fenetre: { debut: string; fin: string } | null;
+  administrationSpecifique?: boolean;
   voie?: string | null;
   dose?: number | null;
   uniteDosage?: string | null;
@@ -120,6 +121,21 @@ interface AjustementGroupe {
   voie: string;
   dose: string;
   uniteDosage: string;
+}
+
+function administrationDefaut(cellule: CelluleGrille | undefined, etape: SousColonne): AjustementGroupe {
+  const source = cellule?.administrationSpecifique ? cellule : etape;
+  const voie = source.voie?.trim() ?? "";
+  const uniteDosage = normaliserUniteDose(source.uniteDosage);
+  return {
+    voie: /^à renseigner$/i.test(voie) ? "" : voie,
+    dose: uniteDosage && typeof source.dose === "number" && Number.isFinite(source.dose) && source.dose > 0 ? String(source.dose) : "",
+    uniteDosage,
+  };
+}
+
+function administrationComplete(a: AjustementGroupe | undefined): boolean {
+  return Boolean(a?.voie.trim() && !/^à renseigner$/i.test(a.voie.trim()) && lireDose(a.dose) !== null && normaliserUniteDose(a.uniteDosage));
 }
 
 const dateCourte = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit", year: "2-digit" });
@@ -396,7 +412,11 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
     return regrouperActesVaccinaux(
       actes,
       (acte) => acte.etape.medicamentId,
-      (acte) => { const cellule = acte.ligne.cellules[acte.etape.id]; return `${acte.etape.id}:${cellule?.rattachementProtocoleAutorise ? "structure" : "libre"}:${cellule?.voie ?? acte.etape.voie ?? ""}:${cellule?.dose ?? acte.etape.dose ?? ""}`; },
+      (acte) => {
+        const cellule = acte.ligne.cellules[acte.etape.id];
+        const administration = administrationDefaut(cellule, acte.etape);
+        return JSON.stringify([acte.etape.id, !!cellule?.rattachementProtocoleAutorise, administration]);
+      },
     )
       .map(({ cle, actes: actesGroupe }): GroupeSession => ({
         cle,
@@ -487,11 +507,7 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
   }
 
   function administrationsParDefaut() {
-    return Object.fromEntries(groupesSession.map((groupe) => { const cellule = groupe.actes[0].ligne.cellules[groupe.etape.id]; return [groupe.cle, {
-      voie: (cellule?.voie ?? groupe.etape.voie) === "À renseigner" ? "" : cellule?.voie ?? groupe.etape.voie ?? "",
-      dose: "",
-      uniteDosage: normaliserUniteDose(cellule?.uniteDosage ?? groupe.etape.uniteDosage),
-    }]; }));
+    return Object.fromEntries(groupesSession.map((g) => [g.cle, administrationDefaut(g.actes[0].ligne.cellules[g.etape.id], g.etape)]));
   }
 
   const ordonnancesSessionEligibles = ordonnancesDisponibles.filter((ordonnance) => ordonnance.date.slice(0, 10) <= dateSession);
@@ -532,10 +548,13 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
       setErreur("Indique la date, l’exécutant et sélectionne au moins un acte.");
       return;
     }
-    const administrations = { ...administrationsParDefaut(), ...ajustements };
+    const defauts = administrationsParDefaut();
+    const administrations = Object.fromEntries(groupesSession.map((g) => [g.cle,
+      administrationComplete(defauts[g.cle]) ? defauts[g.cle] : ajustements[g.cle] ?? defauts[g.cle],
+    ]));
     setAjustements(administrations);
     setErreur("");
-    if (groupesSession.length > 0) {
+    if (groupesSession.some((g) => !administrationComplete(defauts[g.cle]))) {
       setDonneesManquantes(true);
       return;
     }
@@ -1133,6 +1152,13 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
             </label>
             <label className="flex min-h-10 items-center gap-2 text-xs font-semibold text-green-950"><input type="checkbox" checked={ordonnanceEnAttente} onChange={(event) => { setOrdonnanceEnAttente(event.target.checked); if (event.target.checked) { setOrdonnanceNumeroSession(""); setOrdonnanceIdSession(""); } }} />À rattacher plus tard</label>
           </div>
+          {groupesSession.length > 0 && <ul aria-label="Doses de la séance" className="space-y-1 text-xs text-green-950">
+            {groupesSession.map((g) => {
+              const a = administrationDefaut(g.actes[0].ligne.cellules[g.etape.id], g.etape);
+              const nom = g.etape.medicamentNom || g.bloc.nom;
+              return <li key={g.cle}>{nom} · {g.actes.length} animal(aux) · {administrationComplete(a) ? libelleVoieDose(a.voie, lireDose(a.dose), a.uniteDosage) : "Administration à renseigner"}</li>;
+            })}
+          </ul>}
           <button type="button" disabled={(actes.length === 0 && soinsEnAttente.length === 0) || enregistrement || repriseBloquee} onClick={enregistrerSelection} className="min-h-10 rounded-lg bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-40">{enregistrement ? "Enregistrement…" : `Enregistrer la séance · ${actes.length} vaccin(s) + ${soinsEnAttente.length} soin(s)`}</button>
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-2"><p className="mr-auto text-xs font-semibold text-green-950">{nombreAnimaux} animal(aux) · {actes.length} vaccination(s) sélectionnée(s)</p><button type="button" onClick={() => void ouvrirSoin()} className="min-h-8 rounded-lg border border-green-700 bg-white px-2 text-xs font-semibold text-green-900">+ Ajouter un soin / traitement</button>{soinMessage && <span className="text-xs font-semibold text-green-900">{soinMessage}</span>}{soinsEnAttente.length > 0 && <div className="flex flex-wrap items-center gap-2">{soinsEnAttente.map((soin, index) => <span key={index} className="rounded-lg bg-white px-2 py-1 text-xs font-semibold">{soin.traitements[0]?.medicamentNom} · {soin.animalIds.length} animaux {soinsEnregistres.has(index) ? "✓ enregistré" : <button type="button" disabled={enregistrement} onClick={() => { setSoinsEnAttente((actuels) => actuels.filter((_, i) => i !== index)); soinsTermines.current.clear(); setSoinsEnregistres(new Set()); }} aria-label={`Retirer le soin ${index + 1}`} className="ml-1 text-red-700 underline">Retirer</button>}</span>)}</div>}{actes.length > 0 && <button type="button" onClick={() => setActesSelectionnes(new Set())} className="min-h-8 rounded-lg border bg-white px-2 text-xs font-semibold">Vider la sélection</button>}</div>
@@ -1203,7 +1229,7 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
 
       {donneesManquantes && <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-2 sm:items-center" role="dialog" aria-modal="true" aria-label="Informations vaccinales manquantes"><div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl">
         <h2 className="text-lg font-black text-gray-900">Information nécessaire</h2><p className="mt-1 text-sm text-gray-600">Vérifie la voie et indique la dose réellement administrée.</p>
-        <div className="mt-4 space-y-3">{groupesSession.map((groupe) => { const administration = ajustements[groupe.cle] ?? { voie: "", dose: "", uniteDosage: "" }; return <label key={groupe.cle} className="block text-sm font-semibold text-gray-800">{groupe.etape.medicamentNom || groupe.bloc.nom} — {groupe.etape.label || "Injection"}<input autoFocus value={administration.voie} onChange={(event) => setAjustements((actuels) => ({ ...actuels, [groupe.cle]: { ...administration, voie: event.target.value } }))} placeholder="Voie d’administration" className="mt-1 min-h-10 w-full rounded-lg border px-3 font-normal" /><span className="mt-2 grid grid-cols-2 gap-2"><input aria-label="Dose administrée" inputMode="decimal" value={administration.dose} onChange={e=>setAjustements(a=>({...a,[groupe.cle]:{...administration,dose:e.target.value}}))} placeholder="Dose administrée" className="min-w-0 border rounded px-2"/><DoseUnitSelect value={administration.uniteDosage} onChange={v=>setAjustements(a=>({...a,[groupe.cle]:{...administration,uniteDosage:v}}))}/></span></label>; })}</div>
+        <div className="mt-4 space-y-3">{groupesSession.filter((g) => !administrationComplete(administrationDefaut(g.actes[0].ligne.cellules[g.etape.id], g.etape))).map((groupe) => { const administration = ajustements[groupe.cle] ?? { voie: "", dose: "", uniteDosage: "" }; return <label key={groupe.cle} className="block text-sm font-semibold text-gray-800">{groupe.etape.medicamentNom || groupe.bloc.nom} — {groupe.etape.label || "Injection"}<input autoFocus value={administration.voie} onChange={(event) => setAjustements((actuels) => ({ ...actuels, [groupe.cle]: { ...administration, voie: event.target.value } }))} placeholder="Voie d’administration" className="mt-1 min-h-10 w-full rounded-lg border px-3 font-normal" /><span className="mt-2 grid grid-cols-2 gap-2"><input aria-label="Dose administrée" inputMode="decimal" value={administration.dose} onChange={e=>setAjustements(a=>({...a,[groupe.cle]:{...administration,dose:e.target.value}}))} placeholder="Dose administrée" className="min-w-0 border rounded px-2"/><DoseUnitSelect value={administration.uniteDosage} onChange={v=>setAjustements(a=>({...a,[groupe.cle]:{...administration,uniteDosage:v}}))}/></span></label>; })}</div>
         {erreur && <p className="mt-3 text-sm font-semibold text-red-700">{erreur}</p>}
         <div className="mt-4 grid grid-cols-2 gap-2"><button type="button" disabled={enregistrement} onClick={() => { setDonneesManquantes(false); setErreur(""); }} className="min-h-11 rounded-lg border font-semibold text-gray-700 disabled:opacity-50">Annuler</button><button type="button" disabled={enregistrement} onClick={() => void validerSession()} className="min-h-11 rounded-lg bg-green-800 font-bold text-white disabled:opacity-50">{enregistrement ? "Enregistrement…" : "Enregistrer"}</button></div>
       </div></div>}
