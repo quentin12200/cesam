@@ -10,6 +10,7 @@ import RecordActionsMenu from "@/components/RecordActionsMenu";
 import { useOriginNavigation } from "@/lib/use-origin-navigation";
 import { formaterMedicamentPourListe } from "@/lib/ordonnance-display";
 import CatalogueOrdonnance, { useCatalogueOrdonnance, type BrouillonCatalogue } from "@/components/ordonnances/CatalogueOrdonnance";
+import CollerOrdonnance from "@/components/ordonnances/CollerOrdonnance";
 
 export interface OrdonnanceItem {
   id: string;
@@ -368,6 +369,7 @@ export default function OrdonnancesClient({
   const router = useRouter();
   const { hrefWithOrigin } = useOriginNavigation();
   const [showForm, setShowForm] = useState(false);
+  const [showCollage, setShowCollage] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState("");
   const [showArchives, setShowArchives] = useState(false);
@@ -419,7 +421,7 @@ export default function OrdonnancesClient({
   return (
     <div>
       {/* Action bar */}
-      <div className="flex items-center gap-2 mb-4">
+      <div className="flex flex-wrap items-center gap-2 mb-4">
         {scanPages.length === 0 && (
           <button
             onClick={() => fileRef.current?.click()}
@@ -430,13 +432,19 @@ export default function OrdonnancesClient({
           </button>
         )}
         <button
-          onClick={() => setShowForm((v) => !v)}
+          onClick={() => { setShowCollage(false); setShowForm((v) => !v); }}
           className="flex items-center gap-1.5 px-3 py-2 text-sm bg-blue-600 text-white rounded-xl hover:bg-blue-700 shadow-sm"
         >
           <Plus size={15} /> Nouvelle
         </button>
+        <button type="button" onClick={() => { setShowForm(false); setShowCollage((actuel) => !actuel); }}
+          className="min-h-11 rounded-lg border border-green-700 bg-white px-3 text-sm font-bold text-green-900">
+          Coller un texte
+        </button>
         <input ref={fileRef} type="file" accept="image/*,application/pdf" multiple className="hidden" onChange={handleFilePick} />
       </div>
+
+      {showCollage && <CollerOrdonnance onClose={() => setShowCollage(false)} />}
 
       {showForm && (
         <OrdonnanceForm

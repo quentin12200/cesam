@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { variantesNumeroOrdonnance } from "@/lib/ordonnance-collage";
 import { lireLignesCatalogue } from "@/lib/ordonnance-catalogue";
 import { logAction } from "@/lib/action-log";
 
@@ -27,7 +28,7 @@ export async function POST(request: NextRequest) {
     if (!jour || Number.isNaN(jour.getTime())) return NextResponse.json({ error: "Date d’ordonnance invalide." }, { status: 400 });
     try {
       const sauvegardee = await prisma.$transaction(async (tx) => {
-        if (cle && await tx.ordonnance.findFirst({ where: { numero: cle }, select: { id: true } })) return null;
+        if (cle && await tx.ordonnance.findFirst({ where: { numero: { in: variantesNumeroOrdonnance(cle) } }, select: { id: true } })) return null;
         const produits = await tx.medicament.findMany({
           where: { actif: true, id: { in: lignes.map((l) => l.medicamentId) } }, select: { id: true, nom: true },
         });

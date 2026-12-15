@@ -30,6 +30,7 @@ export interface LigneCatalogueOrdonnance {
   medicamentId: string;
   voieExtraite: string | null;
   conditionnement: string | null;
+  numeroLot?: string | null;
 }
 
 export function lireLignesCatalogue(value: unknown): LigneCatalogueOrdonnance[] | null {
@@ -41,10 +42,10 @@ export function lireLignesCatalogue(value: unknown): LigneCatalogueOrdonnance[] 
     if (!line || typeof line !== "object" || typeof line.medicamentId !== "string"
       || !line.medicamentId.trim() || line.medicamentId.length > 100 || ids.has(line.medicamentId)) return null;
     const valid = (field: unknown, length: number) => field == null || (typeof field === "string" && field.length <= length);
-    if (!valid(line.voieExtraite, 120) || !valid(line.conditionnement, 300)) return null;
+    if (!valid(line.voieExtraite, 120) || !valid(line.conditionnement, 300) || !valid(line.numeroLot, 80)) return null;
     const texte = (v: string | null | undefined) => v?.trim() || null;
     ids.add(line.medicamentId);
-    result.push({ medicamentId: line.medicamentId, voieExtraite: texte(line.voieExtraite), conditionnement: texte(line.conditionnement) });
+    result.push({ medicamentId: line.medicamentId, voieExtraite: texte(line.voieExtraite), conditionnement: texte(line.conditionnement), ...(line.numeroLot !== undefined && { numeroLot: texte(line.numeroLot) }) });
   }
   return result;
 }

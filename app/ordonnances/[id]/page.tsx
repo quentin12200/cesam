@@ -131,6 +131,7 @@ export default async function OrdonnanceDetailPage({ params, searchParams }: Pag
             return {
               id: item.id,
               pharmacieId: item.medicamentId,
+              numeroLot: item.numeroLot,
               storageType: "relation" as const,
               ordonnanceId: source.ordonnanceId,
               nomExtrait: item.nomExtrait,
@@ -173,6 +174,7 @@ export default async function OrdonnanceDetailPage({ params, searchParams }: Pag
           return {
             id: item.id,
             pharmacieId: item.medicamentId,
+            numeroLot: null,
             storageType: "legacy" as const,
             ordonnanceId: item.id,
             nomExtrait: item.medicamentNom,

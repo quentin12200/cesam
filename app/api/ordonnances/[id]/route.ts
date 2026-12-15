@@ -58,6 +58,12 @@ export async function PATCH(
   const prev = await prisma.ordonnance.findUnique({ where: { id } });
   if (!prev) return NextResponse.json({ error: "Ordonnance non trouvée" }, { status: 404 });
 
+  if (body.ordonnanceAttendue !== undefined && (
+    body.ordonnanceAttendue?.numero !== prev.numero
+    || body.ordonnanceAttendue?.date !== prev.date.toISOString().slice(0, 10)
+    || prev.statut === "ARCHIVE"
+  )) return NextResponse.json({ error: "L’ordonnance a changé. Vérifie à nouveau le texte avant de l’ajouter." }, { status: 409 });
+
   const ordonnanceIdsAutorises = medicaments?.length || ajouts.length
     ? (prev.photoUrls
       ? await prisma.ordonnance.findMany({ where: { photoUrls: prev.photoUrls }, select: { id: true } })
@@ -136,6 +142,7 @@ export async function PATCH(
           where: { id: medicament.id, ordonnanceId: { in: ordonnanceIdsAutorises } },
           data: {
             nomExtrait: nullableText(medicament.nomExtrait) ?? "",
+            ...(medicament.numeroLot !== undefined && { numeroLot: nullableText(medicament.numeroLot) }),
             conditionnement: nullableText(medicament.conditionnement),
             voieExtraite: nullableText(medicament.voieExtraite),
             posologieExtraite: nullableText(medicament.posologieExtraite),

@@ -71,6 +71,7 @@ interface LinkedVaccination {
 interface LinkedMedication {
   id: string;
   pharmacieId: string | null;
+  numeroLot: string | null;
   storageType: "relation" | "legacy";
   ordonnanceId: string;
   nomExtrait: string;
@@ -107,6 +108,7 @@ interface MedicationDraft {
   nomExtrait: string;
   conditionnement: string;
   conditionnementManuallyEdited: boolean;
+  numeroLot: string;
   voieExtraite: string;
   posologieExtraite: string;
   dose: string;
@@ -162,6 +164,7 @@ export default function OrdonnanceDetailClient({
     nomExtrait: medicament.nomExtrait,
     conditionnement: medicament.conditionnement ?? "",
     conditionnementManuallyEdited: false,
+    numeroLot: medicament.numeroLot ?? "",
     voieExtraite: medicament.voieExtraite ?? "",
     posologieExtraite: medicament.posologieExtraite ?? "",
     dose: medicament.dose?.toString() ?? "",
@@ -402,6 +405,7 @@ export default function OrdonnanceDetailClient({
                         <Package size={13} className="shrink-0 text-gray-500" />{conditionnementVisuel.ligne}
                       </span>
                     )}
+                    {medicament.numeroLot && <span className="rounded-full bg-gray-100 px-2 py-1 font-medium text-gray-700">Lot {medicament.numeroLot}</span>}
                     {conditionnementVisuel.totalDoses && (
                       <span className="rounded-full bg-gray-100 px-2 py-1 font-medium text-gray-600">{conditionnementVisuel.totalDoses}</span>
                     )}
@@ -515,6 +519,11 @@ export default function OrdonnanceDetailClient({
                     className="w-full rounded-lg border px-3 py-2 text-sm"
                   />
                 </div>
+                {medicament.storageType === "relation" && <label className="block text-xs text-gray-500">N° de lot
+                  <input value={medicament.numeroLot} maxLength={80}
+                    onChange={(event) => updateMedication(medicament.id, "numeroLot", event.target.value)}
+                    className="mt-1 min-h-11 w-full rounded-lg border px-3 text-base" />
+                </label>}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="sm:col-span-2">
                     <StructuredPackagingEditor
