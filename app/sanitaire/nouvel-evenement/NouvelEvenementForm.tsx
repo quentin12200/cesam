@@ -1,5 +1,6 @@
 "use client";
 import { normaliserUniteDose, lireDose, doseValide } from "@/lib/dose-units";
+import { doseFixeSoin, fichePosologieIncoherente, voieProposeeSoin } from "@/lib/posologie-soin";
 
 import BackButton from "@/app/components/BackButton";
 
@@ -143,12 +144,14 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
     setTraitementsDrafts((prev) => {
       if (prev.some((d) => d.medicament?.id === m.id)) return prev;
       const [first, ...rest] = prev;
+      const voie = voiceDraft?.voieAdministration ?? presetVaccination?.voie ?? voieProposeeSoin(m.preconisations, m.voie);
+      const fixe = presetVaccination || voiceDraft ? null : doseFixeSoin(m.preconisations, voie, m.temporaire || fichePosologieIncoherente(m));
       return [{
         ...first,
         medicament: m,
-        voie: voiceDraft?.voieAdministration ?? presetVaccination?.voie ?? m.voie ?? first.voie,
-        dose: "",
-        uniteDosage: normaliserUniteDose(presetVaccination?.uniteDosage ?? m.uniteDosage),
+        voie,
+        dose: fixe?.dose ?? "",
+        uniteDosage: fixe?.unite ?? normaliserUniteDose(presetVaccination?.uniteDosage),
         doseUnique: presetVaccination ? true : first.doseUnique,
       }, ...rest];
     });

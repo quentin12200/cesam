@@ -1,7 +1,8 @@
 "use client";
 import DelaiAttenteInput from "@/app/components/DelaiAttenteInput";
 import DoseUnitSelect from "@/app/components/DoseUnitSelect";
-import { normaliserUniteDose } from "@/lib/dose-units";
+import { doseFixeSoin, fichePosologieIncoherente, voieProposeeSoin } from "@/lib/posologie-soin";
+import PosologieSoin from "./PosologieSoin";
 
 
 import { X } from "lucide-react";
@@ -43,30 +44,20 @@ export default function TraitementDraftRow({ draft, medicaments, intervenants, o
 
   function choisirMedicament(m: MedicamentOption | null) {
     if (!m) {
-      onChange({ ...draft, medicament: null });
+      onChange({ ...draft, medicament: null, dose: "", uniteDosage: "", voie: "", delaiViande: "", delaiLait: "" });
       return;
     }
-
-    const rang: Record<string, number> = { VALIDE: 0, A_VERIFIER: 1, IMPORTE: 2 };
-    const preconisation = [...(m.preconisations ?? [])]
-      .sort((a, b) => (rang[a.statut] ?? 9) - (rang[b.statut] ?? 9))[0];
-
-    const voieProposee = preconisation?.voie ?? m.voie ?? "";
-    const voieNormalisee = VOIES_ADMINISTRATION.find(
-      (voie) => voie.code === voieProposee.toUpperCase()
-    )?.code ?? voieProposee;
+    const voie = voieProposeeSoin(m.preconisations, m.voie);
+    const fixe = doseFixeSoin(m.preconisations, voie, m.temporaire || fichePosologieIncoherente(m));
 
     onChange({
       ...draft,
       medicament: m,
-      voie: voieNormalisee,
+      voie,
       delaiViande: m.delaiAttenteViandeJ == null ? "" : String(m.delaiAttenteViandeJ),
       delaiLait: m.delaiAttenteLaitJ == null ? "" : String(m.delaiAttenteLaitJ),
-      // Une préconisation par kg ou par 100 kg n'est pas une dose administrée.
-      // Ne jamais recopier une valeur de référence dans la dose réelle.
-      dose: "",
-      uniteDosage: normaliserUniteDose(preconisation?.unite ?? m.uniteDosage),
-      motif: preconisation?.indicationMotif ?? draft.motif,
+      dose: fixe?.dose ?? "",
+      uniteDosage: fixe?.unite ?? "",
     });
   }
 
@@ -84,35 +75,11 @@ export default function TraitementDraftRow({ draft, medicaments, intervenants, o
         )}
       </div>
 
-      {draft.medicament && !draft.medicament.temporaire && (
-        <section key={draft.medicament.id} aria-label="Informations de posologie de la pharmacie" className="rounded-lg border border-gray-200 bg-white p-2 text-xs space-y-1">
-          <p className="font-semibold">Posologies de référence</p>
-          <p className="text-amber-900">À vérifier avant administration. La dose administrée reste à renseigner manuellement.</p>
-          {draft.medicament.nom.trim().toUpperCase() === "TOLFINE" && !/tolf[ée]nam/i.test(draft.medicament.dci ?? "") && <p role="alert" className="font-semibold text-red-800">Substance active incohérente ou manquante : vérifier la fiche et la prescription avant utilisation.</p>}
-          {draft.medicament.preconisations.length > 0 ? (
-            <table className="w-full table-fixed text-left break-words">
-              <thead><tr className="text-gray-500"><th className="w-1/4">Voie</th><th className="w-1/2">Dose réf.</th><th>Durée</th></tr></thead>
-              <tbody>{draft.medicament.preconisations.map(p => <tr key={p.id} className="border-t align-top">
-                <td className="py-1">{p.voie || "—"}<span className="block text-gray-600">{p.statut === "VALIDE" ? "Validée" : p.statut === "A_VERIFIER" ? "À vérifier" : "Non validée"}</span></td>
-                <td className="py-1 font-medium">{p.dose != null ? `${p.dose} ${p.unite ?? "unité ?" } ${p.doseBase ?? "(base ?)"}` : "—"}</td>
-                <td className="py-1">{p.dureeValeur != null ? `${p.dureeValeur} ${p.dureeUnite || "unité ?"}` : "—"}</td>
-              </tr>)}</tbody>
-            </table>
-          ) : <p>{draft.medicament.dosagePourKg != null ? `${draft.medicament.dosagePourKg} ${draft.medicament.uniteDosage ?? "unité ?"} / kg — à vérifier` : "Aucune posologie enregistrée"}</p>}
-          <details>
-            <summary className="min-h-11 cursor-pointer py-3 font-medium text-blue-800">Délais d’attente et détails</summary>
-            <div className="space-y-2">
-              <p>Fiche : {draft.medicament.voie || "Voie non renseignée"} · Viande : {draft.medicament.delaiAttenteViandeJ===-1?"Interdit":draft.medicament.delaiAttenteViandeJ ?? "?"} j · Lait : {draft.medicament.delaiAttenteLaitJ===-1?"Interdit":draft.medicament.delaiAttenteLaitJ ?? "?"} j</p>
-              {draft.medicament.preconisations.map(p => <p key={p.id}>{p.voie || "—"} · {p.indicationMotif || "Indication non renseignée"} · Fréquence : {p.frequence || "Non renseignée"} · Viande : {p.delaiAttenteViandeJ ?? "?"} j · Lait : {p.delaiAttenteLaitTraites ?? "?"} traites</p>)}
-              {!simulation && <a className="font-semibold text-blue-800 underline" href={`/pharmacie/${draft.medicament.id}`} target="_blank" rel="noopener noreferrer">Voir la fiche pharmacie</a>}
-            </div>
-          </details>
-        </section>
-      )}
+      {draft.medicament && <PosologieSoin medicament={draft.medicament} simulation={simulation} />}
       <div className="grid grid-cols-2 gap-2.5">
         <div>
           <label className="text-xs text-gray-500 block mb-1">Voie d&apos;administration *</label>
-          <select aria-label="Voie d’administration" value={draft.voie} onChange={(e) => set("voie", e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm bg-white">
+          <select aria-label="Voie d’administration" value={draft.voie} onChange={(e) => onChange({ ...draft, voie: e.target.value, dose: "", uniteDosage: "" })} className="w-full border rounded-lg px-3 py-2 text-sm bg-white">
             <option value="">Sélectionner…</option>
             {draft.voie && !VOIES_ADMINISTRATION.some((voie) => voie.code === draft.voie) && (
               <option value={draft.voie}>{draft.voie}</option>
@@ -128,9 +95,9 @@ export default function TraitementDraftRow({ draft, medicaments, intervenants, o
 
       <div className="grid grid-cols-3 gap-2.5">
         <div>
-          <label className="text-xs text-gray-500 block mb-1">Dose</label>
+          <label className="text-xs text-gray-500 block mb-1">Dose donnée {draft.medicament?.temporaire ? "*" : "(facultative)"}</label>
           <input type="text" inputMode="decimal" value={draft.dose} onChange={(e) => set("dose", e.target.value)}
-            className="w-full border rounded-lg px-3 py-2 text-sm" aria-label="Dose administrée" placeholder="0" />
+            className="w-full border rounded-lg px-3 py-2 text-sm" aria-label="Dose administrée" placeholder="Si mesurée" />
         </div>
         <div>
           <label className="text-xs text-gray-500 block mb-1">Unité</label>

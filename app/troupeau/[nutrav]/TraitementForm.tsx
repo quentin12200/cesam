@@ -15,6 +15,8 @@ import MedicamentPicker, {
   type MedicamentOption,
   type PreconisationOption,
 } from "@/app/sanitaire/nouvel-evenement/MedicamentPicker";
+import { doseFixeSoin, fichePosologieIncoherente, voieProposeeSoin } from "@/lib/posologie-soin";
+import PosologieSoin from "@/app/sanitaire/nouvel-evenement/PosologieSoin";
 import { useOriginNavigation } from "@/lib/use-origin-navigation";
 
 type Medicament = MedicamentOption;
@@ -54,12 +56,10 @@ export default function TraitementForm({ animalId, evenementId, onClose, initial
   const [frequence, setFrequence] = useState("");
   const [dose, setDose] = useState("");
   const [doseRecommandee, setDoseRecommandee] = useState<number | null>(null);
-  const [doseBase, setDoseBase] = useState("");
   const [uniteDosage, setUniteDosage] = useState("");
   const [motif, setMotif] = useState("");
   const [delaiAttenteViandeJ, setDelaiAttenteViandeJ] = useState<number | null>(null);
   const [delaiAttenteLaitJ, setDelaiAttenteLaitJ] = useState<number | null>(null);
-  const [preconisationChargee, setPreconisationChargee] = useState(false);
   const profilExecutant = useActiveExecutor();
   const [executantChoisi, setExecutant] = useState("");
   const executant = executantChoisi || profilExecutant;
@@ -93,9 +93,8 @@ export default function TraitementForm({ animalId, evenementId, onClose, initial
   const selectedMed = medicaments.find((m) => m.id === medicamentId);
 
   function preconisationPrioritaire(medicament: Medicament): PreconisationOption | null {
-    const rang: Record<string, number> = { VALIDE: 0, A_VERIFIER: 1, IMPORTE: 2 };
-    return [...(medicament.preconisations ?? [])]
-      .sort((a, b) => (rang[a.statut] ?? 9) - (rang[b.statut] ?? 9))[0] ?? null;
+    const preconisations = medicament.preconisations ?? [];
+    return preconisations.length === 1 && preconisations[0].statut === "VALIDE" ? preconisations[0] : null;
   }
 
   function convertirDureeEnJours(preconisation: PreconisationOption): string {
@@ -118,13 +117,13 @@ export default function TraitementForm({ animalId, evenementId, onClose, initial
   function appliquerMedicament(medicament: Medicament) {
     const preconisation = preconisationPrioritaire(medicament);
     setMedicamentId(medicament.id);
-    setVoie(preconisation?.voie ?? medicament.voie ?? "");
+    const voie = voieProposeeSoin(medicament.preconisations, medicament.voie);
+    const fixe = doseFixeSoin(medicament.preconisations, voie, medicament.temporaire || fichePosologieIncoherente(medicament));
+    setVoie(voie);
     setFrequence(preconisation?.frequence ?? "");
-    setDose("");
-    const doseProposee = preconisation?.dose ?? medicament.dosagePourKg ?? null;
-    setDoseRecommandee(doseProposee);
-    setDoseBase(preconisation?.doseBase ?? (medicament.dosagePourKg != null ? "KG" : ""));
-    setUniteDosage(normaliserUniteDose(preconisation?.unite ?? medicament.uniteDosage));
+    setDose(fixe?.dose ?? "");
+    setDoseRecommandee(fixe ? preconisation?.dose ?? null : null);
+    setUniteDosage(fixe?.unite ?? "");
     setDureeJours(preconisation ? convertirDureeEnJours(preconisation) : "3");
     setMotif(preconisation?.indicationMotif ?? "");
     setDelaiAttenteViandeJ(
@@ -133,7 +132,6 @@ export default function TraitementForm({ animalId, evenementId, onClose, initial
     setDelaiAttenteLaitJ(
       medicament.delaiAttenteLaitJ===-1?-1:preconisation?.delaiAttenteLaitTraites ?? medicament.delaiAttenteLaitJ ?? null
     );
-    setPreconisationChargee(Boolean(preconisation));
   }
 
   function choisirMedicament(medicament: Medicament | null) {
@@ -147,13 +145,11 @@ export default function TraitementForm({ animalId, evenementId, onClose, initial
     setFrequence("");
     setDose("");
     setDoseRecommandee(null);
-    setDoseBase("");
     setUniteDosage("");
     setDureeJours("3");
     setMotif("");
     setDelaiAttenteViandeJ(null);
     setDelaiAttenteLaitJ(null);
-    setPreconisationChargee(false);
   }
 
   function applyScannedWithMeds(meds: Medicament[], result: ScanResult) {
@@ -171,6 +167,7 @@ export default function TraitementForm({ animalId, evenementId, onClose, initial
     }
     if (result.voie) setVoie(result.voie);
     setDose("");
+    setDoseRecommandee(null);
     if (result.uniteDosage) setUniteDosage(normaliserUniteDose(result.uniteDosage));
     if (result.dureeJours != null) setDureeJours(String(result.dureeJours));
     if (result.dateDebut) setDateDebut(result.dateDebut);
@@ -197,6 +194,7 @@ export default function TraitementForm({ animalId, evenementId, onClose, initial
     }
     if (result.voie) setVoie(result.voie);
     setDose("");
+    setDoseRecommandee(null);
     if (result.uniteDosage) setUniteDosage(normaliserUniteDose(result.uniteDosage));
     if (result.dureeJours != null) setDureeJours(String(result.dureeJours));
     if (result.dateDebut) setDateDebut(result.dateDebut);
@@ -313,13 +311,7 @@ export default function TraitementForm({ animalId, evenementId, onClose, initial
         />
       </div>
 
-      {preconisationChargee && (
-        <div className="flex items-center gap-2 text-xs bg-green-50 border border-green-200 rounded-lg px-3 py-2 text-green-800">
-          <CheckCircle2 size={13} />
-          Préconisation chargée automatiquement. Tous les champs restent modifiables.
-        </div>
-      )}
-
+      {selectedMed && <PosologieSoin medicament={selectedMed} />}
       {selectedMed?.temporaire && <div className="grid grid-cols-2 gap-2 text-xs"><DelaiAttenteInput label="Viande" value={delaiAttenteViandeJ?.toString()??""} onChange={v=>setDelaiAttenteViandeJ(v===""?null:Number(v))}/><DelaiAttenteInput label="Lait" value={delaiAttenteLaitJ?.toString()??""} onChange={v=>setDelaiAttenteLaitJ(v===""?null:Number(v))}/><p className="col-span-2 text-amber-800">Vide = délai inconnu, à compléter.</p></div>}
       {(delaiAttenteViandeJ != null || delaiAttenteLaitJ != null) && (
         <div className="text-xs bg-orange-50 border border-orange-200 rounded-lg px-3 py-2 text-orange-700">
@@ -345,7 +337,7 @@ export default function TraitementForm({ animalId, evenementId, onClose, initial
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <div>
           <label className="text-xs text-gray-500 block mb-1">Voie</label>
-          <input value={voie} onChange={(e) => setVoie(e.target.value)}
+          <input value={voie} onChange={(e) => { setVoie(e.target.value); setDose(""); setDoseRecommandee(null); setUniteDosage(""); }}
             className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="IM/SC..." />
         </div>
         <div>
@@ -355,12 +347,7 @@ export default function TraitementForm({ animalId, evenementId, onClose, initial
         </div>
         <div>
           <label className="text-xs text-gray-500 block mb-1">
-            Dose administrée
-            {doseBase && (
-              <span className="ml-1 text-blue-600">
-                {doseBase === "ANIMAL" ? "par animal" : doseBase === "KG" ? "par kg" : doseBase === "100KG" ? "par 100 kg" : doseBase === "QUARTIER" ? "par quartier" : doseBase}
-              </span>
-            )}
+            Dose donnée {selectedMed?.temporaire ? "*" : "(facultative)"}
           </label>
           <input type="text" inputMode="decimal" aria-label="Dose administrée" value={dose} onChange={(e) => setDose(e.target.value)}
             className="w-full border rounded-lg px-3 py-2 text-sm" />
