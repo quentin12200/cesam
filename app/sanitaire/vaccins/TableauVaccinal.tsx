@@ -5,7 +5,7 @@ import { normaliserUniteDose, lireDose, doseValide } from "@/lib/dose-units";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Settings } from "lucide-react";
 import { useActiveExecutor } from "@/components/UserPreferencesProvider";
 import ExecutantSelect, { type Intervenant } from "@/app/sanitaire/nouvel-evenement/ExecutantSelect";
@@ -21,6 +21,7 @@ import { classeStatutVaccinal, comparerDateVelage, comparerEcheanceVaccinale, fo
 import { libelleFenetreVaccinale, selectionDepuisGroupeAgenda, type ActionAgenda, type GroupeAgenda } from "@/lib/vaccine-agenda";
 import { useVaccinWorkspace, type VaccinMode } from "./useVaccinWorkspace";
 import { compterVaccinationsVisibles } from "@/lib/vaccine-header-counts";
+import { cleAnnulation, DISMISSAL_KEY, filtrerEcheances, lireAnnulations } from "@/lib/vaccine-dismissal";
 import CalendrierVaccinal from "./CalendrierVaccinal";
 
 interface CelluleGrille {
@@ -168,7 +169,22 @@ function correspondStatut(cellule: CelluleGrille, filtres: ReadonlySet<Statut>):
     || (filtres.has("enRetard") && statut === "EN_RETARD");
 }
 
-export default function TableauVaccinal({ blocs, lignes, actionsPrevues }: { blocs: Bloc[]; lignes: Ligne[]; actionsPrevues: ActionAgenda[] }) {
+const emptyDismissals = () => null;
+const dismissalEvent = "cesam:vaccins:annulations-change";
+function subscribeDismissals(notify: () => void) {
+  function fromOtherTab(e: StorageEvent) { if (e.key === DISMISSAL_KEY || e.key === null) notify(); }
+  window.addEventListener("storage", fromOtherTab);
+  window.addEventListener(dismissalEvent, notify);
+  return () => {
+    window.removeEventListener("storage", fromOtherTab);
+    window.removeEventListener(dismissalEvent, notify);
+  };
+}
+function readDismissals() {
+  try { return window.localStorage.getItem(DISMISSAL_KEY); } catch { return null; }
+}
+
+export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPrevues }: { blocs: Bloc[]; lignes: Ligne[]; actionsPrevues: ActionAgenda[] }) {
   const router = useRouter();
   const [vue, setVue] = useState<"TABLEAU" | "AGENDA">("TABLEAU");
   const [recherche, setRecherche] = useState("");
@@ -241,10 +257,58 @@ export default function TableauVaccinal({ blocs, lignes, actionsPrevues }: { blo
   const [saisieOuverte, setSaisieOuverte] = useState(false);
   const [ordonnancePanneauOuvert, setOrdonnancePanneauOuvert] = useState(false);
 
+  const rawAnnulations = useSyncExternalStore(subscribeDismissals, readDismissals, emptyDismissals);
+  const annulations = useMemo(() => lireAnnulations(rawAnnulations), [rawAnnulations]);
+  const actionsVisibles = useMemo(() => filtrerEcheances(actionsPrevues, annulations), [actionsPrevues, annulations]);
+  const echeancesParCase = useMemo(() => new Map(actionsPrevues.map((a) => [cleActe(a.animalId, a.etapeId), a])), [actionsPrevues]);
+  const [actionGestion, setActionGestion] = useState<ActionAgenda | null>(null);
+  const [messageGestion, setMessageGestion] = useState("");
+  const dialogueGestion = useRef<HTMLDialogElement>(null);
+  const lignes = useMemo(() => {
+    if (!annulations.size) return lignesSource;
+    return lignesSource.map((ligne) => {
+      const cellules = { ...ligne.cellules };
+      let modifiee = false;
+      for (const [etapeId, cellule] of Object.entries(ligne.cellules)) {
+        const action = echeancesParCase.get(cleActe(ligne.animalId, etapeId));
+        if (!action || cellule.aValider || !annulations.has(cleAnnulation(action))) continue;
+        cellules[etapeId] = cellule.statut === "FAIT"
+          ? { ...cellule, prochaine: null }
+          : { ...cellule, statut: "VIDE", fenetre: null };
+        modifiee = true;
+      }
+      return modifiee ? { ...ligne, cellules } : ligne;
+    });
+  }, [lignesSource, echeancesParCase, annulations]);
+
+  useEffect(() => {
+    if (actionGestion && !dialogueGestion.current?.open) dialogueGestion.current?.showModal();
+  }, [actionGestion]);
+
+  function enregistrerAnnulation(action: ActionAgenda, annuler: boolean) {
+    try {
+      const prochaines = lireAnnulations(window.localStorage.getItem(DISMISSAL_KEY));
+      if (annuler) prochaines.add(cleAnnulation(action));
+      else prochaines.delete(cleAnnulation(action));
+      window.localStorage.setItem(DISMISSAL_KEY, JSON.stringify([...prochaines]));
+      if (annuler) setActesSelectionnes((actuels) => {
+        const suivantes = new Set(actuels);
+        suivantes.delete(cleActe(action.animalId, action.etapeId));
+        return suivantes;
+      });
+      window.dispatchEvent(new Event(dismissalEvent));
+      setMessageGestion(annuler ? "Échéance annulée sur cet appareil. Aucun vaccin enregistré." : "Échéance réactivée.");
+      dialogueGestion.current?.close();
+    } catch {
+      setMessageGestion("Impossible d’enregistrer le choix sur cet appareil.");
+      dialogueGestion.current?.close();
+    }
+  }
+
   const { message: messageBrouillon, vider: viderBrouillon } = useVaccinWorkspace({
     vue, recherche, vaccinModes, statuts, tri, directionTri, colonnesMasquees, anneesAffichees, toutHistorique, uniquementSelection,
     animauxSelectionnes, actesSelectionnes, dateSession, executant: executantChoisi, ajustements,
-  }, { setVue, setRecherche, setVaccinModes, setStatuts, setTri, setDirectionTri, setColonnesMasquees, setAnneesAffichees, setToutHistorique, setUniquementSelection, setAnimauxSelectionnes, setActesSelectionnes, setDateSession, setExecutant, setAjustements }, lignes, blocs);
+  }, { setVue, setRecherche, setVaccinModes, setStatuts, setTri, setDirectionTri, setColonnesMasquees, setAnneesAffichees, setToutHistorique, setUniquementSelection, setAnimauxSelectionnes, setActesSelectionnes, setDateSession, setExecutant, setAjustements }, lignesSource, blocs);
 
   useEffect(() => {
     fetch("/api/intervenants").then((reponse) => reponse.json()).then(setIntervenants).catch(() => {});
@@ -320,12 +384,13 @@ export default function TableauVaccinal({ blocs, lignes, actionsPrevues }: { blo
       for (const bloc of blocs) {
         for (const etape of bloc.sousColonnes) {
           const cle = cleActe(ligne.animalId, etape.id);
-          if (actesSelectionnes.has(cle)) index.set(cle, { cle, ligne, bloc, etape });
+          const echeance = echeancesParCase.get(cle);
+          if (actesSelectionnes.has(cle) && !(echeance && annulations.has(cleAnnulation(echeance)))) index.set(cle, { cle, ligne, bloc, etape });
         }
       }
     }
     return [...index.values()];
-  }, [actesSelectionnes, blocs, lignes]);
+  }, [actesSelectionnes, annulations, blocs, echeancesParCase, lignes]);
 
   const groupesSession = useMemo(() => {
     return regrouperActesVaccinaux(
@@ -698,6 +763,9 @@ export default function TableauVaccinal({ blocs, lignes, actionsPrevues }: { blo
 
   function renduCellule(cellule: CelluleGrille | undefined, ligne: Ligne, etape: SousColonne) {
     if (!cellule) return <span className="text-gray-300">—</span>;
+    const echeance = echeancesParCase.get(cleActe(ligne.animalId, etape.id));
+    const gestion = !cellule.aValider && etape.protocoleId && echeance ? echeance : null;
+    const annulee = gestion ? annulations.has(cleAnnulation(gestion)) : false;
     const bloc = blocs.find((item) => item.sousColonnes.some((sousColonne) => sousColonne.id === etape.id));
     const selectionne = actesSelectionnes.has(cleActe(ligne.animalId, etape.id));
     const disponible = celluleVaccinaleSelectionnable(cellule, etape.medicamentId);
@@ -724,7 +792,7 @@ export default function TableauVaccinal({ blocs, lignes, actionsPrevues }: { blo
       : null;
     const saisieLibre = etape.protocoleId === null && !cellule.aValider;
     const premiereEtape = bloc?.sousColonnes[0]?.id === etape.id && etape.cycle !== "ENTRETIEN";
-    const action = prochaine ? (() => {
+    const action = annulee ? <span className="block text-center text-[10px] font-semibold text-slate-600">Échéance annulée</span> : prochaine ? (() => {
       const libelle = libelleFenetreVaccinale(prochaine.statut, prochaine.fenetre.debut, prochaine.fenetre.fin, premiereEtape);
       return <button type="button" disabled={!disponible} aria-pressed={selectionne} onClick={() => basculerActe(ligne, etape)} title={cellule.statut === "FAIT" ? "Prochaine échéance : ajouter ou retirer des vaccinations à enregistrer" : disponible ? "Ajouter ou retirer des vaccinations à enregistrer" : "Médicament à renseigner"} className={`flex w-full items-center justify-center gap-1 rounded border px-1 py-0.5 ${classeStatutVaccinal[prochaine.statut]} ${selectionne ? "ring-2 ring-slate-800" : ""} disabled:cursor-not-allowed disabled:opacity-50`}><span className={`${cellule.statut === "FAIT" ? "text-[11px]" : "text-xl"} font-black leading-none`}>{selectionne ? "☑" : cellule.statut === "FAIT" ? "→" : "☐"}</span><span className="text-[10px] font-semibold leading-tight">{libelle.statut && <span className="block">{libelle.statut}</span>}<span className="block">{libelle.date}</span></span></button>;
     })() : saisieLibre
@@ -762,12 +830,15 @@ export default function TableauVaccinal({ blocs, lignes, actionsPrevues }: { blo
       ? <span title="Âge maximal de démarrage défini par l'élevage, sans vaccination enregistrée" className="block rounded border border-slate-300 bg-slate-50 px-1 py-1 text-center text-[10px] font-semibold text-slate-600">Hors programme</span>
       : null;
     if (!historique && !action && !aRattacher && !horsProgramme && !motifSansEcheance) return <span className="text-gray-300">—</span>;
-    return <div className="space-y-0.5">
+    return <div className="space-y-0.5" onContextMenu={gestion ? (event) => {
+      event.preventDefault();
+      setActionGestion(gestion);
+    } : undefined}>
       {historique}
       {aRattacher}
       {motifSansEcheance}
       {horsProgramme}
-      {action}
+      {gestion ? <div className="flex items-center gap-1"><div className="min-w-0 flex-1">{action}</div><button type="button" className="vaccin-print-hidden min-h-9 min-w-8 rounded border text-slate-700 hover:bg-slate-100" aria-label={`Options de l’échéance ${gestion.medicamentNom} · ${ligne.nutrav}`} onClick={() => setActionGestion(gestion)}>⋯</button></div> : action}
       {selectionne && cellule.statut === "FAIT" && !cellule.prochaine && <span className="block rounded border border-slate-700 px-1 text-center text-[10px] font-bold text-slate-900 ring-2 ring-slate-700">+ nouvelle</span>}
     </div>;
   }
@@ -972,6 +1043,20 @@ export default function TableauVaccinal({ blocs, lignes, actionsPrevues }: { blo
 
   return (
     <section id="tableau-vaccinal-impression" className="rounded-2xl bg-white shadow-sm">
+      {messageGestion && <p role="status" className="vaccin-print-hidden m-3 rounded-lg bg-slate-50 p-2 text-sm">{messageGestion}</p>}
+      <dialog ref={dialogueGestion} onClose={() => setActionGestion(null)} className="vaccin-print-hidden fixed inset-0 m-auto w-[min(24rem,calc(100%-2rem))] rounded-xl border p-4 shadow-xl backdrop:bg-black/40" aria-labelledby="titre-options-echeance">
+        {actionGestion && <>
+          <h2 id="titre-options-echeance" className="font-bold">Gérer l’échéance</h2>
+          <p className="mt-1 text-sm">{actionGestion.medicamentNom} · {actionGestion.nom || actionGestion.nutrav} · {afficherDate(actionGestion.dateMin)}</p>
+          <p className="mt-1 text-sm text-slate-600">Ce choix s’applique sur cet appareil et ne modifie pas le carnet sanitaire.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" onClick={() => dialogueGestion.current?.close()} className="min-h-11 rounded border px-3">Fermer</button>
+            {annulations.has(cleAnnulation(actionGestion))
+              ? <button type="button" onClick={() => enregistrerAnnulation(actionGestion, false)} className="min-h-11 rounded border px-3 font-semibold">Réactiver l’échéance</button>
+              : <button type="button" onClick={() => enregistrerAnnulation(actionGestion, true)} className="min-h-11 rounded border border-red-800 px-3 font-semibold text-red-900">Annuler cette échéance</button>}
+          </div>
+        </>}
+      </dialog>
       {messageBrouillon && <p role="status" className="vaccin-print-hidden m-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-950">{messageBrouillon}</p>}
       <h1 className="hidden text-lg font-black print:block">Tableau vaccinal</h1>
       <div className="vaccin-print-hidden px-3 pt-2"><button type="button" onClick={() => { setLotCorrectionOuvert(true); setLotErreur(""); setLotRapport(""); }} className="rounded-lg border border-green-800 px-3 py-2 text-sm font-semibold text-green-900">Modifier plusieurs injections (étape)</button></div>
@@ -1015,7 +1100,7 @@ export default function TableauVaccinal({ blocs, lignes, actionsPrevues }: { blo
         </details>
       </div>
 
-      {vue === "AGENDA" && <CalendrierVaccinal actions={actionsPrevues} lignes={lignes} blocs={blocs} anneesFiltre={anneesFiltre} onPreparer={preparerDepuisAgenda} />}
+      {vue === "AGENDA" && <CalendrierVaccinal actions={actionsVisibles} lignes={lignes} blocs={blocs} anneesFiltre={anneesFiltre} onPreparer={preparerDepuisAgenda} />}
       <div className={vue === "TABLEAU" ? "" : "hidden"}>
       <p className="vaccin-print-hidden mx-3 mb-2 flex flex-wrap items-center gap-x-2 text-xs text-gray-600"><span className="font-semibold">{libelleAnimauxSelectionnes(animauxSelectionnes.size)}</span><span aria-hidden="true">·</span><button type="button" disabled={animauxSelectionnes.size === 0} onClick={() => setUniquementSelection((actuel) => !actuel)} className="min-h-9 px-1 font-semibold text-green-800 underline disabled:opacity-40">{actionsSelectionAnimaux(uniquementSelection).basculerVue}</button><span aria-hidden="true">·</span><button type="button" disabled={animauxSelectionnes.size === 0} onClick={() => { setAnimauxSelectionnes(new Set()); setUniquementSelection(false); }} className="min-h-9 px-1 font-semibold text-green-800 underline disabled:opacity-40">{actionsSelectionAnimaux(uniquementSelection).vider}</button></p>
 
