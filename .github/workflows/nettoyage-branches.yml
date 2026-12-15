@@ -1,0 +1,52 @@
+name: Nettoyage - supprimer les branches listées
+# Bouton manuel (onglet Actions) : supprime les branches de
+# docs/branches-a-supprimer.txt, seulement si chacune pointe encore sur le
+# commit vérifié et n'a pas de PR ouverte. Ne touche jamais principal, beta, labo.
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Écrire SUPPRIMER pour lancer"
+        required: true
+permissions:
+  contents: write
+  pull-requests: read
+concurrency:
+  group: nettoyage-branches
+  cancel-in-progress: false
+jobs:
+  nettoyage:
+    if: ${{ inputs.confirmation == 'SUPPRIMER' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Supprimer les branches encore dans l'état vérifié
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          OWNER="${REPO%%/*}"
+          supprimees=0; sautees=0; absentes=0; echecs=0
+          while read -r nom sha _; do
+            [[ -z "$nom" || "$nom" == \#* ]] && continue
+            case "$nom" in
+              principal|beta|labo) echo "::warning::$nom est protégée : ignorée."; continue ;;
+            esac
+            actuel=$(gh api "repos/$REPO/git/ref/heads/$nom" --jq '.object.sha' 2>/dev/null || true)
+            if [ -z "$actuel" ]; then absentes=$((absentes+1)); continue; fi
+            if [ "$actuel" != "$sha" ]; then
+              echo "Sautée, modifiée depuis la vérification : $nom"; sautees=$((sautees+1)); continue
+            fi
+            ouvertes=$(gh api "repos/$REPO/pulls?state=open&head=$OWNER:$nom" --jq 'length')
+            if [ "$ouvertes" != 0 ]; then
+              echo "Sautée, PR ouverte : $nom"; sautees=$((sautees+1)); continue
+            fi
+            if gh api -X DELETE "repos/$REPO/git/refs/heads/$nom" >/dev/null; then
+              echo "Supprimée : $nom"; supprimees=$((supprimees+1))
+            else
+              echo "::warning::Échec de suppression : $nom"; echecs=$((echecs+1))
+            fi
+          done < docs/branches-a-supprimer.txt
+          echo "Supprimées : $supprimees · sautées : $sautees · déjà absentes : $absentes · échecs : $echecs" | tee -a "$GITHUB_STEP_SUMMARY"
