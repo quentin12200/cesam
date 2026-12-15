@@ -280,6 +280,15 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
   const [actionGestion, setActionGestion] = useState<ActionAgenda | null>(null);
   const [messageGestion, setMessageGestion] = useState("");
   const dialogueGestion = useRef<HTMLDialogElement>(null);
+  const dialogueLot = useRef<HTMLDialogElement>(null);
+  const [modeAnnulation, setModeAnnulation] = useState(false);
+  const [echeancesChoisies, setEcheancesChoisies] = useState<Set<string>>(new Set());
+  const echeancesLot = actionsVisibles.filter((a) => echeancesChoisies.has(cleAnnulation(a)));
+
+  function quitterAnnulation() {
+    setModeAnnulation(false);
+    setEcheancesChoisies(new Set());
+  }
   const lignes = useMemo(() => {
     if (!annulations.size) return lignesSource;
     return lignesSource.map((ligne) => {
@@ -301,19 +310,23 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
     if (actionGestion && !dialogueGestion.current?.open) dialogueGestion.current?.showModal();
   }, [actionGestion]);
 
-  function enregistrerAnnulation(action: ActionAgenda, annuler: boolean) {
+  function enregistrerAnnulation(actions: ActionAgenda[], annuler: boolean) {
     try {
       const prochaines = lireAnnulations(window.localStorage.getItem(DISMISSAL_KEY));
-      if (annuler) prochaines.add(cleAnnulation(action));
-      else prochaines.delete(cleAnnulation(action));
+      for (const action of actions) {
+        if (annuler) prochaines.add(cleAnnulation(action));
+        else prochaines.delete(cleAnnulation(action));
+      }
       window.localStorage.setItem(DISMISSAL_KEY, JSON.stringify([...prochaines]));
       if (annuler) setActesSelectionnes((actuels) => {
         const suivantes = new Set(actuels);
-        suivantes.delete(cleActe(action.animalId, action.etapeId));
+        for (const action of actions) suivantes.delete(cleActe(action.animalId, action.etapeId));
         return suivantes;
       });
       window.dispatchEvent(new Event(dismissalEvent));
-      setMessageGestion(annuler ? "Échéance annulée sur cet appareil. Aucun vaccin enregistré." : "Échéance réactivée.");
+      setMessageGestion(annuler
+        ? `${actions.length === 1 ? "Échéance annulée" : `${actions.length} échéances annulées`} sur cet appareil. Aucun vaccin enregistré.`
+        : "Échéance réactivée.");
       dialogueGestion.current?.close();
     } catch {
       setMessageGestion("Impossible d’enregistrer le choix sur cet appareil.");
@@ -780,6 +793,13 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
     setPanneauHistorique({ animalId: ligne.animalId, blocCle: bloc.cle, etapeId: etape.id });
   }
 
+  function infosAuSurvol(ligne: Ligne) {
+    const infos = [`Âge : ${formatAgeTerrain(ligne.danaisIso)}`];
+    const mere = [ligne.mereNom, ligne.mereNutrav].filter(Boolean).join(" · ");
+    if (colonnesMasquees.has("mere") && mere) infos.push(`Mère : ${mere}`);
+    return infos.join("\n");
+  }
+
   function renduCellule(cellule: CelluleGrille | undefined, ligne: Ligne, etape: SousColonne) {
     if (!cellule) return <span className="text-gray-300">—</span>;
     const echeance = echeancesParCase.get(cleActe(ligne.animalId, etape.id));
@@ -811,7 +831,18 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
       : null;
     const saisieLibre = etape.protocoleId === null && !cellule.aValider;
     const premiereEtape = bloc?.sousColonnes[0]?.id === etape.id && etape.cycle !== "ENTRETIEN";
-    const action = annulee ? <span className="block text-center text-[10px] font-semibold text-slate-600">Échéance annulée</span> : prochaine ? (() => {
+    const action = annulee ? <button type="button" className="block w-full text-center text-[10px] font-semibold text-slate-600" title="Gérer l’échéance annulée" onClick={() => setActionGestion(gestion)}>Échéance annulée</button>
+      : modeAnnulation && gestion && prochaine ? (() => {
+        const cle = cleAnnulation(gestion);
+        const cochee = echeancesChoisies.has(cle);
+        const libelle = libelleFenetreVaccinale(prochaine.statut, prochaine.fenetre.debut, prochaine.fenetre.fin, premiereEtape);
+        return <button type="button" aria-pressed={cochee} aria-label={`Choisir l’échéance à annuler : ${gestion.medicamentNom} · ${ligne.nutrav} · ${etape.label}`} onClick={() => setEcheancesChoisies((actuelles) => {
+          const suivantes = new Set(actuelles);
+          if (suivantes.has(cle)) suivantes.delete(cle);
+          else suivantes.add(cle);
+          return suivantes;
+        })} className={`min-h-10 w-full rounded border px-1 text-[10px] font-semibold ${cochee ? "border-red-800 bg-red-100 text-red-950 ring-1 ring-red-800" : "border-slate-300 bg-white text-slate-700"}`}>{cochee ? "☑" : "☐"} {libelle.statut} {libelle.date}</button>;
+      })() : modeAnnulation ? null : prochaine ? (() => {
       const libelle = libelleFenetreVaccinale(prochaine.statut, prochaine.fenetre.debut, prochaine.fenetre.fin, premiereEtape);
       return <button type="button" disabled={!disponible} aria-pressed={selectionne} onClick={() => basculerActe(ligne, etape)} title={cellule.statut === "FAIT" ? "Prochaine échéance : ajouter ou retirer des vaccinations à enregistrer" : disponible ? "Ajouter ou retirer des vaccinations à enregistrer" : "Médicament à renseigner"} className={`flex w-full items-center justify-center gap-1 rounded border px-1 py-0.5 ${classeStatutVaccinal[prochaine.statut]} ${selectionne ? "ring-2 ring-slate-800" : ""} disabled:cursor-not-allowed disabled:opacity-50`}><span className={`${cellule.statut === "FAIT" ? "text-[11px]" : "text-xl"} font-black leading-none`}>{selectionne ? "☑" : cellule.statut === "FAIT" ? "→" : "☐"}</span><span className="text-[10px] font-semibold leading-tight">{libelle.statut && <span className="block">{libelle.statut}</span>}<span className="block">{libelle.date}</span></span></button>;
     })() : saisieLibre
@@ -849,7 +880,7 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
       ? <span title="Âge maximal de démarrage défini par l'élevage, sans vaccination enregistrée" className="block rounded border border-slate-300 bg-slate-50 px-1 py-1 text-center text-[10px] font-semibold text-slate-600">Hors programme</span>
       : null;
     if (!historique && !action && !aRattacher && !horsProgramme && !motifSansEcheance) return <span className="text-gray-300">—</span>;
-    return <div className="space-y-0.5" onContextMenu={gestion ? (event) => {
+    return <div className="space-y-0.5" onContextMenu={gestion && !modeAnnulation ? (event) => {
       event.preventDefault();
       setActionGestion(gestion);
     } : undefined}>
@@ -857,7 +888,7 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
       {aRattacher}
       {motifSansEcheance}
       {horsProgramme}
-      {gestion ? <div className="flex items-center gap-1"><div className="min-w-0 flex-1">{action}</div><button type="button" className="vaccin-print-hidden min-h-9 min-w-8 rounded border text-slate-700 hover:bg-slate-100" aria-label={`Options de l’échéance ${gestion.medicamentNom} · ${ligne.nutrav}`} onClick={() => setActionGestion(gestion)}>⋯</button></div> : action}
+      {action}
       {selectionne && cellule.statut === "FAIT" && !cellule.prochaine && <span className="block rounded border border-slate-700 px-1 text-center text-[10px] font-bold text-slate-900 ring-2 ring-slate-700">+ nouvelle</span>}
     </div>;
   }
@@ -1071,8 +1102,8 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" onClick={() => dialogueGestion.current?.close()} className="min-h-11 rounded border px-3">Fermer</button>
             {annulations.has(cleAnnulation(actionGestion))
-              ? <button type="button" onClick={() => enregistrerAnnulation(actionGestion, false)} className="min-h-11 rounded border px-3 font-semibold">Réactiver l’échéance</button>
-              : <button type="button" onClick={() => enregistrerAnnulation(actionGestion, true)} className="min-h-11 rounded border border-red-800 px-3 font-semibold text-red-900">Annuler cette échéance</button>}
+              ? <button type="button" onClick={() => enregistrerAnnulation([actionGestion], false)} className="min-h-11 rounded border px-3 font-semibold">Réactiver l’échéance</button>
+              : <button type="button" onClick={() => enregistrerAnnulation([actionGestion], true)} className="min-h-11 rounded border border-red-800 px-3 font-semibold text-red-900">Annuler cette échéance</button>}
           </div>
         </>}
       </dialog>
@@ -1082,9 +1113,10 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
       <div className="vaccin-print-hidden flex flex-wrap items-start gap-2 p-3">
         <div className="inline-flex min-h-10 rounded-lg border bg-white p-1 text-sm font-semibold">
           <button type="button" aria-pressed={vue === "TABLEAU"} onClick={() => setVue("TABLEAU")} className={`rounded-md px-3 ${vue === "TABLEAU" ? "bg-green-800 text-white" : "text-gray-700"}`}>Tableau</button>
-          <button type="button" aria-pressed={vue === "AGENDA"} onClick={() => setVue("AGENDA")} className={`rounded-md px-3 ${vue === "AGENDA" ? "bg-green-800 text-white" : "text-gray-700"}`}>Agenda</button>
+          <button type="button" aria-pressed={vue === "AGENDA"} onClick={() => { quitterAnnulation(); setVue("AGENDA"); }} className={`rounded-md px-3 ${vue === "AGENDA" ? "bg-green-800 text-white" : "text-gray-700"}`}>Agenda</button>
         </div>
         {vue === "TABLEAU" && <>
+        {!modeAnnulation && <button type="button" onClick={() => { setMessageGestion(""); setModeAnnulation(true); }} className="min-h-10 rounded-lg border px-3 text-sm font-semibold text-slate-800">Annuler des échéances</button>}
         <input value={recherche} onChange={(event) => setRecherche(event.target.value)} placeholder="Recherche animal" aria-label="Rechercher un animal" className="min-h-10 min-w-48 flex-1 rounded-lg border px-3 text-sm" />
 
         <button type="button" onClick={() => setVaccinsMenuOuvert(true)} aria-haspopup="dialog" aria-expanded={vaccinsMenuOuvert} className="flex min-h-10 items-center rounded-lg border px-3 text-sm font-semibold text-gray-700">Vaccins affichés ({blocs.length - vaccinsMasques}/{blocs.length}) ▾</button>
@@ -1119,12 +1151,32 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
         </details>
       </div>
 
+      {modeAnnulation && vue === "TABLEAU" && <div className="vaccin-print-hidden mx-3 mb-2 rounded-lg border border-red-300 bg-red-50 p-2 text-sm text-red-950">
+        <p>Choisis les échéances à annuler dans le tableau. Aucun vaccin ne sera enregistré.</p>
+        <div className="mt-1 flex flex-wrap gap-2">
+          <button type="button" onClick={quitterAnnulation} className="min-h-10 rounded border bg-white px-2">Quitter la sélection</button>
+          <button type="button" disabled={!echeancesLot.length} onClick={() => dialogueLot.current?.showModal()} className="min-h-10 rounded bg-red-800 px-2 font-semibold text-white disabled:opacity-40">Vérifier la sélection ({echeancesLot.length})</button>
+        </div>
+      </div>}
+      <dialog ref={dialogueLot} className="vaccin-print-hidden fixed inset-0 m-auto max-h-[85dvh] w-[min(28rem,calc(100%-2rem))] overflow-auto rounded-xl border p-4 shadow-xl backdrop:bg-black/40" aria-labelledby="titre-annulation-lot">
+        <h2 id="titre-annulation-lot" className="font-bold">Annuler les échéances sélectionnées</h2>
+        <ul className="my-2 list-disc space-y-1 pl-5 text-sm">{echeancesLot.map((e) => <li key={cleAnnulation(e)}>{e.nutrav}{e.nom ? ` · ${e.nom}` : ""} · {e.medicamentNom} · {e.etapeLabel} · {afficherDate(e.dateMin)}</li>)}</ul>
+        <p className="text-sm text-slate-600">Sur cet appareil seulement. Le carnet sanitaire ne change pas.</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button type="button" onClick={() => dialogueLot.current?.close()} className="min-h-10 rounded border px-2">Revenir au tableau</button>
+          <button type="button" disabled={!echeancesLot.length} onClick={() => {
+            enregistrerAnnulation(echeancesLot, true);
+            dialogueLot.current?.close();
+            quitterAnnulation();
+          }} className="min-h-10 rounded bg-red-800 px-2 font-semibold text-white">Confirmer l’annulation</button>
+        </div>
+      </dialog>
       {vue === "AGENDA" && <CalendrierVaccinal actions={actionsVisibles} lignes={lignes} blocs={blocs} anneesFiltre={anneesFiltre} onPreparer={preparerDepuisAgenda} />}
       <div className={vue === "TABLEAU" ? "" : "hidden"}>
       <p className="vaccin-print-hidden mx-3 mb-2 flex flex-wrap items-center gap-x-2 text-xs text-gray-600"><span className="font-semibold">{libelleAnimauxSelectionnes(animauxSelectionnes.size)}</span><span aria-hidden="true">·</span><button type="button" disabled={animauxSelectionnes.size === 0} onClick={() => setUniquementSelection((actuel) => !actuel)} className="min-h-9 px-1 font-semibold text-green-800 underline disabled:opacity-40">{actionsSelectionAnimaux(uniquementSelection).basculerVue}</button><span aria-hidden="true">·</span><button type="button" disabled={animauxSelectionnes.size === 0} onClick={() => { setAnimauxSelectionnes(new Set()); setUniquementSelection(false); }} className="min-h-9 px-1 font-semibold text-green-800 underline disabled:opacity-40">{actionsSelectionAnimaux(uniquementSelection).vider}</button></p>
 
 
-      <div className="vaccin-print-hidden mx-3 mb-2 rounded-xl border border-green-200 bg-green-50 p-2 sm:p-3">
+      <div hidden={modeAnnulation} className="vaccin-print-hidden mx-3 mb-2 rounded-xl border border-green-200 bg-green-50 p-2 sm:p-3">
         <button type="button" onClick={() => setSaisieOuverte((actuel) => !actuel)} aria-expanded={saisieOuverte} className="flex min-h-9 w-full items-center justify-between text-left text-sm font-black text-green-950 sm:hidden"><span>💉 Saisie · {actes.length} vaccination(s) sélectionnée(s)</span><span aria-hidden="true">{saisieOuverte ? "▴" : "▾"}</span></button>
         <div className={`${saisieOuverte ? "block" : "hidden"} sm:block`}>
         <p className="mb-2 hidden text-sm font-black text-green-950 sm:block">Séance · {actes.length} vaccination(s) sélectionnée(s)</p>
@@ -1187,7 +1239,7 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
           </thead>
           <tbody className="divide-y">{resultat.map((ligne) => <tr key={ligne.animalId}>
             <td className="animal-selection-column sticky left-0 z-30 border-r bg-white p-1 text-center"><input type="checkbox" checked={animauxSelectionnes.has(ligne.animalId)} onChange={() => basculerDansSet(setAnimauxSelectionnes, ligne.animalId)} aria-label={`Sélectionner l’animal ${ligne.nutrav}`} className="h-5 w-5 accent-green-700" /></td>
-            <th scope="row" className="animal-fixed z-20 border-r bg-white p-1" style={{ left: decalageColonne("numero"), width: largeurColonne.numero, minWidth: largeurColonne.numero }}><Link href={`/troupeau/${ligne.nutrav}`} className="font-mono text-sm font-black text-green-800 underline">{ligne.nutrav}</Link>{(nonClassesParAnimal.get(ligne.animalId)?.length ?? 0) > 0 && <button type="button" onClick={() => setHistoriqueNonClasseAnimalId(ligne.animalId)} aria-label={`Voir ${nonClassesParAnimal.get(ligne.animalId)?.length} acte(s) vaccinaux non classés pour ${ligne.nutrav}`} className="vaccin-print-hidden mt-0.5 block min-h-8 w-full rounded border border-amber-700 bg-amber-50 text-[10px] font-bold text-amber-950">⚠ {nonClassesParAnimal.get(ligne.animalId)?.length}</button>}</th>
+            <th scope="row" className="animal-fixed z-20 border-r bg-white p-1" style={{ left: decalageColonne("numero"), width: largeurColonne.numero, minWidth: largeurColonne.numero }}><Link href={`/troupeau/${ligne.nutrav}`} title={infosAuSurvol(ligne)} className="font-mono text-sm font-black text-green-800 underline">{ligne.nutrav}</Link>{(nonClassesParAnimal.get(ligne.animalId)?.length ?? 0) > 0 && <button type="button" onClick={() => setHistoriqueNonClasseAnimalId(ligne.animalId)} aria-label={`Voir ${nonClassesParAnimal.get(ligne.animalId)?.length} acte(s) vaccinaux non classés pour ${ligne.nutrav}`} className="vaccin-print-hidden mt-0.5 block min-h-8 w-full rounded border border-amber-700 bg-amber-50 text-[10px] font-bold text-amber-950">⚠ {nonClassesParAnimal.get(ligne.animalId)?.length}</button>}</th>
             {!colonnesMasquees.has("nom") && <td className="animal-fixed z-20 max-w-24 border-r bg-white p-1 text-xs text-gray-600" style={{ left: decalageColonne("nom"), width: largeurColonne.nom, minWidth: largeurColonne.nom }}><span className="block truncate">{ligne.nom || "—"}</span></td>}
             {!colonnesMasquees.has("mere") && <td className="animal-fixed z-20 border-r bg-white p-1 text-xs text-gray-700" style={{ left: decalageColonne("mere"), width: largeurColonne.mere, minWidth: largeurColonne.mere }} title={ligne.mereNom ? `${ligne.mereNutrav ?? ""} — ${ligne.mereNom}` : ligne.mereNutrav ?? undefined}>{ligne.mereNutrav ? (ligne.mereLiee ? <Link href={`/troupeau/${ligne.mereNutrav}`} className="font-mono font-bold text-green-800 underline">{ligne.mereNutrav}</Link> : <span className="font-mono font-semibold">{ligne.mereNutrav}</span>) : "—"}</td>}
             {!colonnesMasquees.has("age") && <td className="animal-fixed z-20 border-r bg-white p-1 font-medium whitespace-nowrap text-gray-700" style={{ left: decalageColonne("age"), width: largeurColonne.age, minWidth: largeurColonne.age }}>{formatAgeTerrain(ligne.danaisIso)}</td>}
