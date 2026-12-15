@@ -97,6 +97,7 @@ export default async function OrdonnanceDetailPage({ params, searchParams }: Pag
       </div>
 
       <OrdonnanceDetailClient
+        key={`${ordonnanceComplete.id}:${ordonnanceComplete.updatedAt.getTime()}`}
         ordonnance={{
           id: ordonnanceComplete.id,
           date: ordonnanceComplete.date.toISOString(),
@@ -129,6 +130,7 @@ export default async function OrdonnanceDetailPage({ params, searchParams }: Pag
             const item = source.medication;
             return {
               id: item.id,
+              pharmacieId: item.medicamentId,
               storageType: "relation" as const,
               ordonnanceId: source.ordonnanceId,
               nomExtrait: item.nomExtrait,
@@ -170,6 +172,7 @@ export default async function OrdonnanceDetailPage({ params, searchParams }: Pag
             : null;
           return {
             id: item.id,
+            pharmacieId: item.medicamentId,
             storageType: "legacy" as const,
             ordonnanceId: item.id,
             nomExtrait: item.medicamentNom,

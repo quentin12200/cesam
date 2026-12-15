@@ -11,6 +11,7 @@ import { chargerPagesOrdonnance } from "@/lib/ordonnance-reanalysis-client";
 import { formatDate } from "@/lib/utils";
 import RecordActionsMenu from "@/components/RecordActionsMenu";
 import StructuredPackagingEditor from "@/components/ordonnances/StructuredPackagingEditor";
+import CatalogueOrdonnance, { useCatalogueOrdonnance, type BrouillonCatalogue } from "@/components/ordonnances/CatalogueOrdonnance";
 import { useOriginNavigation } from "@/lib/use-origin-navigation";
 import {
   formaterConditionnementVisuel,
@@ -69,6 +70,7 @@ interface LinkedVaccination {
 
 interface LinkedMedication {
   id: string;
+  pharmacieId: string | null;
   storageType: "relation" | "legacy";
   ordonnanceId: string;
   nomExtrait: string;
@@ -174,6 +176,9 @@ export default function OrdonnanceDetailClient({
     delaiAttenteAbats: medicament.delaiAttenteAbats?.toString() ?? "",
     delaiAttenteLait: medicament.delaiAttenteLait?.toString() ?? "",
   })));
+  const draftsDeDepart = useRef(medicationDrafts);
+  const [ajoutsMedicaments, setAjoutsMedicaments] = useState<BrouillonCatalogue[]>([]);
+  const catalogue = useCatalogueOrdonnance(editing);
   const documentUrlsAffiches = photoUrl && !ordonnance.photoUrls.includes(photoUrl)
     ? [photoUrl]
     : ordonnance.photoUrls;
@@ -199,6 +204,7 @@ export default function OrdonnanceDetailClient({
   async function save() {
     setSaving(true);
     setSaved(false);
+    setError("");
     try {
       const response = await fetch(`/api/ordonnances/${ordonnance.id}`, {
         method: "PATCH",
@@ -209,15 +215,22 @@ export default function OrdonnanceDetailClient({
             medicamentNom, dose: dose !== "" ? Number(dose) : null, uniteDosage: uniteDosage || null,
             voie: voie || null, dureeJours: dureeJours !== "" ? Number(dureeJours) : null,
           }),
-          medicaments: medicationDrafts,
+          medicaments: medicationDrafts.filter((m, i) => m !== draftsDeDepart.current[i]),
+          ajoutsMedicaments,
           motif: motif || null, animaux: animaux || null,
         }),
       });
-      if (!response.ok) throw new Error("Enregistrement impossible");
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null);
+        throw new Error(payload?.error || "Enregistrement impossible.");
+      }
       if (completeToOrigin("✓ Ordonnance enregistrée !")) return;
       setSaved(true);
       setEditing(false);
+      setAjoutsMedicaments([]);
       router.refresh();
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Enregistrement impossible.");
     } finally {
       setSaving(false);
     }
@@ -480,11 +493,19 @@ export default function OrdonnanceDetailClient({
             className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Dr Dupont" />
         </div>
 
+        <section className="space-y-2 border-t border-gray-100 pt-3" aria-label="Ajouter des médicaments">
+          <CatalogueOrdonnance
+            {...catalogue} lignes={ajoutsMedicaments} setLignes={setAjoutsMedicaments}
+            exclus={medicaments.flatMap((m) => [m.nomPharmacie, m.nomExtrait])}
+          />
+        </section>
+
         {medicationDrafts.length > 0 && (
           <div className="space-y-3 border-t border-gray-100 pt-3">
             <h4 className="text-sm font-semibold text-gray-800">Médicaments de l’ordonnance</h4>
-            {medicationDrafts.map((medicament, index) => (
-              <fieldset key={medicament.id} className="space-y-3 rounded-lg border border-gray-200 p-3">
+            {medicationDrafts.map((medicament, index) => {
+              const produit = catalogue.produits?.find((p) => p.id === medicaments[index]?.pharmacieId);
+              return <fieldset key={medicament.id} className="space-y-3 rounded-lg border border-gray-200 p-3">
                 <legend className="px-1 text-xs font-semibold text-gray-500">Médicament {index + 1}</legend>
                 <div>
                   <label className="mb-1 block text-xs text-gray-500">Nom lu sur l’ordonnance</label>
@@ -508,6 +529,12 @@ export default function OrdonnanceDetailClient({
                       onChange={(event) => updateMedication(medicament.id, "voieExtraite", event.target.value)}
                       className="w-full rounded-lg border px-3 py-2 text-sm"
                     />
+                    {!medicament.voieExtraite.trim() && produit?.voieExtraite && (
+                      <button type="button" className="min-h-10 text-left text-xs font-semibold text-green-800 underline"
+                        onClick={() => updateMedication(medicament.id, "voieExtraite", produit.voieExtraite)}>
+                        Reprendre la voie de la pharmacie : {produit.voieExtraite}
+                      </button>
+                    )}
                   </div>
                 </div>
                 {medicament.storageType === "relation" ? (
@@ -584,7 +611,7 @@ export default function OrdonnanceDetailClient({
                   ))}
                 </div>
               </fieldset>
-            ))}
+            })}
           </div>
         )}
 

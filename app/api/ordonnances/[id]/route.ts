@@ -6,6 +6,7 @@ import {
   supprimerGroupeOrdonnance,
   type OrdonnanceGroupDeletePersistence,
 } from "@/lib/ordonnance-group-delete";
+import { lireLignesCatalogue } from "@/lib/ordonnance-catalogue";
 import { evidenceAvecConditionnementCorrige } from "@/lib/ordonnance-packaging";
 
 function nullableText(value: unknown): string | null {
@@ -47,6 +48,9 @@ export async function PATCH(
     delaiAttenteViandeJ, delaiAttenteLaitJ, precautions, rappels, medicaments,
   } = body;
 
+  const ajouts = lireLignesCatalogue(body.ajoutsMedicaments);
+  if (!ajouts) return NextResponse.json({ error: "Liste de médicaments à ajouter invalide" }, { status: 400 });
+
   if (medicaments !== undefined && !Array.isArray(medicaments)) {
     return NextResponse.json({ error: "Liste de médicaments invalide" }, { status: 400 });
   }
@@ -54,7 +58,7 @@ export async function PATCH(
   const prev = await prisma.ordonnance.findUnique({ where: { id } });
   if (!prev) return NextResponse.json({ error: "Ordonnance non trouvée" }, { status: 404 });
 
-  const ordonnanceIdsAutorises = medicaments?.length
+  const ordonnanceIdsAutorises = medicaments?.length || ajouts.length
     ? (prev.photoUrls
       ? await prisma.ordonnance.findMany({ where: { photoUrls: prev.photoUrls }, select: { id: true } })
       : prev.photoUrl
@@ -157,6 +161,50 @@ export async function PATCH(
         if (result.count !== 1) throw new Error("Médicament hors ordonnance");
       }
 
+      if (ajouts.length) {
+        const lignesExistantes = await tx.ordonnanceMedicament.findMany({
+          where: { ordonnanceId: { in: ordonnanceIdsAutorises } }, select: { ordonnanceId: true, medicamentId: true },
+        });
+        const ids = new Set(lignesExistantes.map((l) => l.medicamentId));
+        const legacy = await tx.ordonnance.findMany({
+          where: { id: { in: ordonnanceIdsAutorises } }, select: { id: true, medicamentId: true, medicamentNom: true },
+        });
+        const nomCle = (nom: string) => nom.trim().toLocaleUpperCase("fr");
+        const nomsHistoriques = new Set(legacy.filter((l) => !lignesExistantes.some((source) => source.ordonnanceId === l.id)).map((l) => nomCle(l.medicamentNom)));
+        for (const l of legacy) if (l.medicamentId) ids.add(l.medicamentId);
+        const produits = await tx.medicament.findMany({
+          where: { actif: true, id: { in: ajouts.map((l) => l.medicamentId) } }, select: { id: true, nom: true },
+        });
+        if (produits.length !== ajouts.length) throw new Error("Un médicament sélectionné n’est plus disponible dans la pharmacie.");
+        if (!lignesExistantes.some((l) => l.ordonnanceId === id) && prev.medicamentNom.trim()) {
+          // L'ancien médicament est stocké sur l'entête. En garder une copie liée
+          // avant d'ajouter la première vraie ligne, sans modifier l'acte ni la source.
+          const historique = prev.medicamentId ? await tx.medicament.findUnique({ where: { id: prev.medicamentId } }) :
+            (await tx.medicament.findMany({ where: { nom: { equals: prev.medicamentNom.trim() } }, take: 2 }))[0];
+          if (!historique) throw new Error("Le médicament historique doit d’abord être identifié dans la pharmacie.");
+          await tx.ordonnanceMedicament.create({ data: {
+            ordonnanceId: id, medicamentId: historique.id, nomExtrait: updated.medicamentNom,
+            conditionnement: updated.conditionnement, voieExtraite: updated.voie, dose: updated.dose,
+            uniteDosage: updated.uniteDosage, referenceValue: updated.referenceValue,
+            referenceUnit: updated.referenceUnit, referenceType: updated.referenceType,
+            normalizedDoseValue: updated.normalizedDoseValue, normalizedDoseUnit: updated.normalizedDoseUnit,
+            dureeExtraite: updated.dureeJours, administrationCount: updated.administrationCount,
+            administrationIntervalHours: updated.administrationIntervalHours, repeatCondition: updated.repeatCondition,
+            administrationInstructions: updated.administrationInstructions, precautions: updated.precautions,
+            delaiAttenteViande: updated.delaiAttenteViandeJ, delaiAttenteAbats: updated.delaiAttenteAbatsJ,
+            delaiAttenteLait: updated.delaiAttenteLaitJ, statutCorrespondance: "matched",
+          } });
+          ids.add(historique.id);
+        }
+        for (const ligne of ajouts) {
+          const produit = produits.find((p) => p.id === ligne.medicamentId)!;
+          if (ids.has(produit.id) || nomsHistoriques.has(nomCle(produit.nom))) continue;
+          await tx.ordonnanceMedicament.create({ data: {
+            ...ligne, ordonnanceId: id, nomExtrait: produit.nom, statutCorrespondance: "matched",
+          } });
+        }
+      }
+
       return updated;
     });
 
@@ -167,8 +215,10 @@ export async function PATCH(
     } catch {}
 
     return NextResponse.json({ ...ordonnance, _undoId: undoId, _undoDesc: desc });
-  } catch {
-    return NextResponse.json({ error: "Ordonnance non trouvée" }, { status: 404 });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    const publique = ["Un médicament sélectionné n’est plus disponible dans la pharmacie.", "Le médicament historique doit d’abord être identifié dans la pharmacie."].includes(message);
+    return NextResponse.json({ error: publique ? message : "Enregistrement de l’ordonnance impossible." }, { status: publique ? 400 : 500 });
   }
 }
 

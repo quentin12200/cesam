@@ -9,6 +9,7 @@ import { ajouterPagesOrdonnance, supprimerPageOrdonnance } from "@/lib/ordonnanc
 import RecordActionsMenu from "@/components/RecordActionsMenu";
 import { useOriginNavigation } from "@/lib/use-origin-navigation";
 import { formaterMedicamentPourListe } from "@/lib/ordonnance-display";
+import CatalogueOrdonnance, { useCatalogueOrdonnance, type BrouillonCatalogue } from "@/components/ordonnances/CatalogueOrdonnance";
 
 export interface OrdonnanceItem {
   id: string;
@@ -65,9 +66,17 @@ function OrdonnanceForm({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [detailsOuverts, setDetailsOuverts] = useState(false);
+  const modeCatalogue = !initial && !existingId;
+  const [lignesCatalogue, setLignesCatalogue] = useState<BrouillonCatalogue[]>([]);
+  const catalogue = useCatalogueOrdonnance(modeCatalogue);
+
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (modeCatalogue && !lignesCatalogue.length) {
+      setSaveError("Choisis un médicament dans la pharmacie.");
+      return;
+    }
     setSaving(true);
     setSaveError("");
     const payload = {
@@ -75,6 +84,7 @@ function OrdonnanceForm({
       numero: numero || null,
       veterinaireNom: veterinaireNom || null,
       medicamentNom,
+      ...(modeCatalogue && { lignesCatalogue }),
       medicaments: [medicamentNom, ...autresMedicaments].map((nom) => nom.trim()).filter(Boolean),
       dose: dose !== "" ? Number(dose) : null,
       uniteDosage: uniteDosage || null,
@@ -98,7 +108,10 @@ function OrdonnanceForm({
         body: JSON.stringify(payload),
       });
     }
-    if (!response.ok) throw new Error("Enregistrement impossible.");
+    if (!response.ok) {
+      const result = await response.json().catch(() => null);
+      throw new Error(result?.error || "Enregistrement impossible.");
+    }
     onClose();
     router.refresh();
     } catch (error) {
@@ -136,6 +149,9 @@ function OrdonnanceForm({
           className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Dr Dupont" />
       </div>
 
+      {modeCatalogue
+        ? <CatalogueOrdonnance {...catalogue} lignes={lignesCatalogue} setLignes={setLignesCatalogue} />
+        : <>
       <div>
         <label className="text-xs text-gray-500 block mb-1">Médicament *</label>
         <input value={medicamentNom} onChange={(e) => setMedicamentNom(e.target.value)}
@@ -186,9 +202,10 @@ function OrdonnanceForm({
       </div>
 
 </div>}
+      </>}
       {saveError && <p role="alert" className="text-sm font-semibold text-red-700">{saveError}</p>}
       <div className="flex gap-2 pt-1">
-        <button type="submit" disabled={saving || !medicamentNom.trim()}
+        <button type="submit" disabled={saving || (modeCatalogue ? !lignesCatalogue.length : !medicamentNom.trim())}
           className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 disabled:opacity-50">
           <Save size={14} /> Enregistrer
         </button>

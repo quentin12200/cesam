@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { lireLignesCatalogue } from "@/lib/ordonnance-catalogue";
 import { logAction } from "@/lib/action-log";
 
 export async function GET() {
@@ -17,6 +18,41 @@ export async function POST(request: NextRequest) {
     dose, uniteDosage, voie, frequence, dureeJours, motif, animaux, notes, photoUrl,
     delaiAttenteViandeJ, delaiAttenteLaitJ, precautions, rappels,
   } = body;
+
+  if (body.lignesCatalogue !== undefined) {
+    const lignes = lireLignesCatalogue(body.lignesCatalogue);
+    if (!lignes?.length) return NextResponse.json({ error: "Choisis au moins un médicament de la pharmacie." }, { status: 400 });
+    const cle = typeof numero === "string" ? numero.trim() || null : null;
+    const jour = typeof date === "string" ? new Date(date) : null;
+    if (!jour || Number.isNaN(jour.getTime())) return NextResponse.json({ error: "Date d’ordonnance invalide." }, { status: 400 });
+    try {
+      const sauvegardee = await prisma.$transaction(async (tx) => {
+        if (cle && await tx.ordonnance.findFirst({ where: { numero: cle }, select: { id: true } })) return null;
+        const produits = await tx.medicament.findMany({
+          where: { actif: true, id: { in: lignes.map((l) => l.medicamentId) } }, select: { id: true, nom: true },
+        });
+        if (produits.length !== lignes.length) throw new Error("Catalogue modifié");
+        const nom = (id: string) => produits.find((p) => p.id === id)!.nom;
+        const premiere = lignes[0];
+        return tx.ordonnance.create({ data: {
+          date: jour, numero: cle,
+          veterinaireNom: typeof veterinaireNom === "string" ? veterinaireNom.trim() || null : null,
+          medicamentId: premiere.medicamentId, medicamentNom: nom(premiere.medicamentId),
+          voie: premiere.voieExtraite, conditionnement: premiere.conditionnement,
+          medicaments: { create: lignes.map((ligne) => ({
+            ...ligne, nomExtrait: nom(ligne.medicamentId), statutCorrespondance: "matched",
+          })) },
+        } });
+      });
+      if (!sauvegardee) return NextResponse.json({ error: "Ce numéro existe déjà. Ouvre cette ordonnance pour la compléter." }, { status: 409 });
+      try {
+        await logAction("CREATE_ORDONNANCE", "Ordonnance créée", { op: "delete", model: "ordonnance", id: sauvegardee.id });
+      } catch {}
+      return NextResponse.json(sauvegardee, { status: 201 });
+    } catch {
+      return NextResponse.json({ error: "Enregistrement impossible. Vérifie que les médicaments sont encore dans la pharmacie." }, { status: 400 });
+    }
+  }
 
   const noms = Array.isArray(medicaments) ? medicaments.map((item: unknown) => typeof item === "string" ? item.trim() : "").filter(Boolean) : [];
   const nomsUniques = [...new Set(noms.map((nom: string) => nom.toLocaleUpperCase("fr-FR")))];
