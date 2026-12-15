@@ -29,6 +29,7 @@ interface OrdonnanceData {
   date: string;
   numero: string | null;
   veterinaireNom: string | null;
+  veterinaireContact: string | null;
   medicamentNom: string;
   dose: number | null;
   uniteDosage: string | null;
@@ -71,6 +72,8 @@ interface LinkedVaccination {
 interface LinkedMedication {
   id: string;
   pharmacieId: string | null;
+  consignesCollees: boolean;
+  ficheProvisoire: boolean;
   numeroLot: string | null;
   storageType: "relation" | "legacy";
   ordonnanceId: string;
@@ -309,6 +312,7 @@ export default function OrdonnanceDetailClient({
             <p className="text-lg font-bold text-gray-900">Ordonnance du {formatDate(new Date(ordonnance.date))}</p>
             {ordonnance.numero && <p className="mt-0.5 text-sm text-gray-600">n°{ordonnance.numero}</p>}
             {ordonnance.veterinaireNom && <p className="mt-1 text-sm text-gray-600">{ordonnance.veterinaireNom}</p>}
+            {ordonnance.veterinaireContact && <p className="mt-1 break-words text-sm text-gray-600">{ordonnance.veterinaireContact}</p>}
             {ordonnance.motif && <p className="mt-1 text-sm text-gray-600">Motif : {ordonnance.motif}</p>}
             {ordonnance.animaux && <p className="mt-1 text-sm text-gray-500">Animaux : {ordonnance.animaux}</p>}
           </div>
@@ -372,9 +376,9 @@ export default function OrdonnanceDetailClient({
           <div className="mt-3 space-y-3">
             {medicaments.map((medicament) => {
               const conditionnementVisuel = formaterConditionnementVisuel(medicament.conditionnement);
-              const dosesPratiques = lignesDosePratiqueConsultation(medicament.posologieExtraite);
+              const dosesPratiques = medicament.consignesCollees ? [] : lignesDosePratiqueConsultation(medicament.posologieExtraite);
               const voie = formaterVoiesConsultation(medicament.voieExtraite);
-              const rythme = formaterRythme({
+              const rythme = medicament.consignesCollees ? medicament.administrationInstructions : formaterRythme({
                 administrationCount: medicament.administrationCount?.toString() ?? "",
                 administrationInstructions: medicament.administrationInstructions ?? "",
               });
@@ -390,6 +394,7 @@ export default function OrdonnanceDetailClient({
                 <article key={medicament.id} className="rounded-lg border border-gray-200 p-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-bold text-gray-950">{medicament.nomPharmacie}</p>
+                    {medicament.ficheProvisoire && <span className="rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900">Fiche pharmacie à vérifier</span>}
                     {categorie && (
                       <span
                         className="rounded-full border px-2 py-0.5 text-[11px] font-semibold"
@@ -412,6 +417,9 @@ export default function OrdonnanceDetailClient({
                     {voie && <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2 py-1 font-semibold text-blue-800"><Syringe size={13} /> {voie}</span>}
                   </div>
 
+                  {medicament.consignesCollees && medicament.posologieExtraite && (
+                    <p className="mt-2 text-sm"><strong>Dose prescrite :</strong> {medicament.posologieExtraite}</p>
+                  )}
                   {dosesPratiques.length > 0 && (
                     <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-sm font-semibold text-gray-900">
                       {dosesPratiques.map((dose) => <p key={dose}>{dose}</p>)}

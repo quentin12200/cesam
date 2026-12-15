@@ -8,6 +8,7 @@ import { ordonnanceMedicationSources } from "@/lib/ordonnance-detail";
 import { normaliserConditionnementEnregistre } from "@/lib/ordonnance-display";
 import OrdonnanceDetailClient from "./OrdonnanceDetailClient";
 
+import { SOURCE_CONSIGNES_COLLEES, lireContactOrdonnance } from "@/lib/ordonnance-collage";
 import BackButton from "@/app/components/BackButton";
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -103,6 +104,7 @@ export default async function OrdonnanceDetailPage({ params, searchParams }: Pag
           date: ordonnanceComplete.date.toISOString(),
           numero: ordonnanceComplete.numero,
           veterinaireNom: ordonnanceComplete.veterinaireNom,
+          veterinaireContact: lireContactOrdonnance(ordonnanceComplete.extractionStructuree),
           medicamentNom: ordonnanceComplete.medicamentNom,
           dose: ordonnanceComplete.dose,
           uniteDosage: ordonnanceComplete.uniteDosage,
@@ -132,6 +134,8 @@ export default async function OrdonnanceDetailPage({ params, searchParams }: Pag
               id: item.id,
               pharmacieId: item.medicamentId,
               numeroLot: item.numeroLot,
+              consignesCollees: item.texteSource === SOURCE_CONSIGNES_COLLEES,
+              ficheProvisoire: item.statutCorrespondance === "a_verifier",
               storageType: "relation" as const,
               ordonnanceId: source.ordonnanceId,
               nomExtrait: item.nomExtrait,
@@ -175,6 +179,8 @@ export default async function OrdonnanceDetailPage({ params, searchParams }: Pag
             id: item.id,
             pharmacieId: item.medicamentId,
             numeroLot: null,
+            consignesCollees: false,
+            ficheProvisoire: false,
             storageType: "legacy" as const,
             ordonnanceId: item.id,
             nomExtrait: item.medicamentNom,

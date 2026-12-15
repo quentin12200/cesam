@@ -1,15 +1,24 @@
+export const SOURCE_CONSIGNES_COLLEES = "Consignes de l’ordonnance collée";
+
 export interface ProduitColle {
   nom: string;
   presentation: string;
   quantite: string;
   lot: string;
   voie: string;
+  dosePrescrite?: string;
+  rythme?: string;
+  viande?: string;
+  abats?: string;
+  lait?: string;
+  precautions?: string;
 }
 
 export interface OrdonnanceCollee {
   numero: string;
   date: string;
   veterinaireNom: string;
+  veterinaireContact?: string;
   produits: ProduitColle[];
 }
 
@@ -42,21 +51,26 @@ export function lireOrdonnanceCollee(raw: string): OrdonnanceCollee {
   }
   if (lignes.length < 2 || lignes.length > 51) throw new Error("Colle l’en-tête et au moins un médicament.");
   const entete = lignes[0].split("|").map(nettoyer);
-  const [type, numero, date, veterinaireNom] = entete;
+  const [type, numero, date, veterinaireNom, contact = ""] = entete;
   const iso = date ? dateOrdonnance(date) : null;
-  if (!/^ORDO(?:NNANCE)?$/i.test(type) || entete.length !== 4 || !numero || numero === "?" || numero.length > 100 || !iso || veterinaireNom.length > 120) {
-    throw new Error("En-tête attendu : ORDO | numéro | JJ/MM/AAAA | vétérinaire");
+  if (!/^ORDO(?:NNANCE)?$/i.test(type) || ![4, 5].includes(entete.length) || !numero || numero === "?" || numero.length > 100 || !iso || veterinaireNom.length > 120 || contact.length > 400) {
+    throw new Error("En-tête attendu : ORDO | numéro | JJ/MM/AAAA | vétérinaire | coordonnées (facultatif)");
   }
   const produits = lignes.slice(1).map((ligne, i) => {
     const champs = ligne.split("|").map((ch) => inconnu(nettoyer(ch)));
-    const [nom, presentation, quantite, lot, voie = ""] = champs;
-    if ((champs.length !== 4 && champs.length !== 5) || !nom || nom.length > 160 || presentation.length > 160
-      || lot.length > 80 || voie.length > 120 || (quantite && !/^[1-9]\d{0,3}$/.test(quantite))) {
+    const [nom, presentation, quantite, lot, voie = "", dosePrescrite = "", rythme = "", viande = "", abats = "", lait = "", precautions = ""] = champs;
+    if (![4, 5, 11].includes(champs.length) || !nom || nom.length > 160 || presentation.length > 160
+      || lot.length > 80 || voie.length > 120
+      || [dosePrescrite, rythme, precautions].some((x) => x.length > 900)
+      || [viande, abats, lait].some((x) => x && !/^(?:0|[1-9]\d{0,3})$/.test(x)) || (quantite && !/^[1-9]\d{0,3}$/.test(quantite))) {
       throw new Error(`Produit ${i + 1} : nom | présentation | quantité délivrée | lot. Mets ? si une valeur est inconnue.`);
     }
-    return { nom, presentation, quantite, lot, voie };
+    return {
+      nom, presentation, quantite, lot, voie,
+      ...(champs.length === 11 && { dosePrescrite, rythme, viande, abats, lait, precautions }),
+    };
   });
-  return { numero, date: iso, veterinaireNom: inconnu(veterinaireNom), produits };
+  return { numero, date: iso, veterinaireNom: inconnu(veterinaireNom), ...(contact && { veterinaireContact: inconnu(contact) }), produits };
 }
 
 // Les accents et la casse n'empêchent pas une correspondance exacte ; aucun choix approximatif.
@@ -73,4 +87,35 @@ export function produitUniqueParNom<T extends { nom: string }>(nom: string, prod
   const cle = cleProduitColle(nom);
   const exacts = produits.filter((p) => cleProduitColle(p.nom) === cle);
   return exacts.length === 1 ? exacts[0] : null;
+}
+
+export function ecrireOrdonnanceCollee(ordo: OrdonnanceCollee): string {
+  const champ = (s?: string) => {
+    if (s?.includes("|")) throw new Error("Retire le caractère | des champs modifiés.");
+    return nettoyer(s ?? "") || "?";
+  };
+  return [
+    ["ORDO", ordo.numero, ordo.date, ordo.veterinaireNom, ordo.veterinaireContact].map(champ).join(" | "),
+    ...ordo.produits.map((p) => [p.nom, p.presentation, p.quantite, p.lot, p.voie, p.dosePrescrite, p.rythme, p.viande, p.abats, p.lait, p.precautions].map(champ).join(" | ")),
+  ].join("\n");
+}
+
+function objetJson(value: string | null) {
+  try {
+    const item: unknown = value ? JSON.parse(value) : null;
+    return item && typeof item === "object" && !Array.isArray(item) ? item as Record<string, unknown> : null;
+  } catch { return null; }
+}
+
+export function lireContactOrdonnance(value: string | null): string | null {
+  const json = objetJson(value);
+  return typeof json?.contactPrescripteurColle === "string" ? json.contactPrescripteurColle : null;
+}
+
+export function conserverContactOrdonnance(value: string | null, contact: string): string | undefined {
+  if (!contact || lireContactOrdonnance(value)) return undefined;
+  const json = objetJson(value);
+  // Ne jamais écraser une extraction ancienne au format inconnu.
+  if (value && !json) return undefined;
+  return JSON.stringify({ ...json, contactPrescripteurColle: contact });
 }

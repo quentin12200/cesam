@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import MedicamentPicker from "@/app/sanitaire/nouvel-evenement/MedicamentPicker";
-import { cleProduitColle, conditionnementColle, lireOrdonnanceCollee, produitUniqueParNom, type OrdonnanceCollee, type ProduitColle } from "@/lib/ordonnance-collage";
+import { cleProduitColle, ecrireOrdonnanceCollee, lireOrdonnanceCollee, produitUniqueParNom, type OrdonnanceCollee, type ProduitColle } from "@/lib/ordonnance-collage";
 import { useCatalogueOrdonnance } from "./CatalogueOrdonnance";
 
 interface Existante {
@@ -11,6 +11,7 @@ interface Existante {
   id: string;
   date: string;
   statut: string;
+  veterinaireNom: string | null;
   medicamentId: string | null;
   medicamentNom: string;
   medicaments: { medicamentId: string; nomExtrait: string }[];
@@ -19,7 +20,7 @@ type Ligne = ProduitColle & { medicamentId: string | null };
 
 const champ = "mt-1 min-h-11 w-full rounded-lg border border-gray-300 bg-white px-2 text-base";
 const bouton = "min-h-11 rounded-lg bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50";
-const exemple = "ORDO | NUMÉRO | JJ/MM/AAAA | Vétérinaire\nProduit | flacon de 50 ml | 1 | N° de lot | voie";
+const exemple = "ORDO | NUMÉRO | JJ/MM/AAAA | Vétérinaire | Coordonnées\nProduit | présentation | quantité | lot | voie | dose | fréquence / durée | viande j | abats j | lait j | précautions";
 
 export default function CollerOrdonnance({ onClose }: { onClose: () => void }) {
   const router = useRouter();
@@ -35,12 +36,11 @@ export default function CollerOrdonnance({ onClose }: { onClose: () => void }) {
   const nomsExistants = new Set([existante?.medicamentNom ?? "", ...existante?.medicaments.map((l) => l.nomExtrait) ?? []].map(cleProduitColle));
   const idsExistants = new Set([existante?.medicamentId, ...existante?.medicaments.map((l) => l.medicamentId) ?? []].filter(Boolean));
   const estDejaPresent = (l: Ligne) => Boolean(existante && (idsExistants.has(l.medicamentId) || nomsExistants.has(cleProduitColle(l.nom))));
-  const restantes = lignes.filter((l) => !estDejaPresent(l));
-  const ids = restantes.map((l) => l.medicamentId);
+  const ids = lignes.map((l) => l.medicamentId === "__CREER__" ? `nouveau:${cleProduitColle(l.nom)}` : l.medicamentId);
   const doublon = ids.some((id, i) => id !== null && ids.indexOf(id) !== i);
-  const manqueQuantite = restantes.some((l) => !l.quantite);
-  const quantitesValides = restantes.every((l) => !l.quantite || (/^[1-9]\d{0,3}$/.test(l.quantite) && l.presentation.trim()));
-  const complet = restantes.length > 0 && !doublon && ids.every(Boolean) && quantitesValides && (!manqueQuantite || confirmeIncomplet);
+  const manqueQuantite = lignes.some((l) => !l.quantite);
+  const quantitesValides = lignes.every((l) => !l.quantite || (/^[1-9]\d{0,3}$/.test(l.quantite) && l.presentation.trim()));
+  const complet = lignes.length > 0 && !doublon && ids.every(Boolean) && quantitesValides && (!manqueQuantite || confirmeIncomplet);
 
   function modifier(i: number, patch: Partial<Ligne>) {
     setConfirmeIncomplet(false);
@@ -73,20 +73,14 @@ export default function CollerOrdonnance({ onClose }: { onClose: () => void }) {
     if (!aperçu || !complet || busy) return;
     setBusy(true);
     setErreur("");
-    const sélection = restantes.map((l) => ({
-      medicamentId: l.medicamentId,
-      conditionnement: conditionnementColle(l.presentation, l.quantite),
-      numeroLot: l.lot.trim() || null,
-      voieExtraite: l.voie.trim() || null,
-    }));
     try {
-      const res = await fetch(existante ? `/api/ordonnances/${encodeURIComponent(existante.id)}` : "/api/ordonnances", {
-        method: existante ? "PATCH" : "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(existante ? {
-          ajoutsMedicaments: sélection,
-          ordonnanceAttendue: { numero: existante.numero, date: aperçu.date },
-        } : {
-          numero: aperçu.numero, date: aperçu.date, veterinaireNom: aperçu.veterinaireNom, lignesCatalogue: sélection,
+      const res = await fetch("/api/ordonnances/collage", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          texte: ecrireOrdonnanceCollee({ ...aperçu, produits: lignes }),
+          choix: lignes.map((l) => l.medicamentId),
+          laisserQuantitesVides: confirmeIncomplet,
+          existanteId: existante?.id ?? null,
         }),
       });
       const résultat = await res.json();
@@ -117,17 +111,29 @@ export default function CollerOrdonnance({ onClose }: { onClose: () => void }) {
       </button>
     </> : <>
       <p className="text-sm font-bold">N° {aperçu.numero} · {aperçu.date.split("-").reverse().join("/")}{aperçu.veterinaireNom ? ` · ${aperçu.veterinaireNom}` : ""}</p>
-      {existante && <p className="text-sm text-green-950">Cette ordonnance existe. Seuls les nouveaux médicaments seront ajoutés.</p>}
+      {existante && <p className="text-sm text-green-950">Cette ordonnance existe. Les champs renseignés sont conservés ; seules les données manquantes sont complétées.</p>}
+      {aperçu.veterinaireContact && <p className="text-sm">{aperçu.veterinaireContact}</p>}
+      {existante?.veterinaireNom && cleProduitColle(existante.veterinaireNom) !== cleProduitColle(aperçu.veterinaireNom)
+        && <p className="text-sm text-amber-900">Prescripteur déjà enregistré : {existante.veterinaireNom}. Il sera conservé.</p>}
       <ol className="space-y-2">
         {lignes.map((l, i) => {
           const présent = estDejaPresent(l);
           return <li key={i} className="space-y-2 rounded-lg border border-gray-200 bg-white p-3">
             <p className="text-sm font-bold">{l.nom}</p>
-            {présent ? <p className="text-sm text-green-800">Déjà présent · inchangé</p> : <>
-              <MedicamentPicker medicaments={produits ?? []}
+            {présent && <p className="text-sm text-green-800">Déjà présent · on conserve les champs renseignés</p>}
+            {l.medicamentId === "__CREER__"
+              ? <div className="flex items-center justify-between gap-2 rounded border border-amber-300 p-2 text-sm">
+                  <span>Créer une fiche provisoire : {l.nom}</span>
+                  <button type="button" className="min-h-11 underline" onClick={() => modifier(i, { medicamentId: null })}>Changer</button>
+                </div>
+              : <MedicamentPicker medicaments={produits ?? []}
                 value={produits?.find((p) => p.id === l.medicamentId) ?? null}
-                onChange={(p) => modifier(i, { medicamentId: p?.id ?? null })} />
-              {!l.medicamentId && <p className="text-xs text-amber-900">Choisis le produit correspondant dans la pharmacie.</p>}
+                onChange={(p) => modifier(i, { medicamentId: p?.id ?? null })} />}
+              {!l.medicamentId && <>
+                <p className="text-xs text-amber-900">Choisis le produit dans la Pharmacie ou crée une fiche à vérifier.</p>
+                <button type="button" className="min-h-11 rounded-lg border px-3 text-sm font-semibold text-green-900"
+                  onClick={() => modifier(i, { medicamentId: "__CREER__" })}>Créer la fiche provisoire</button>
+              </>}
               <div className="grid gap-2 sm:grid-cols-3">
                 <label className="text-sm">Présentation
                   <input value={l.presentation} maxLength={160} className={champ} onChange={(e) => modifier(i, { presentation: e.target.value })} />
@@ -143,7 +149,25 @@ export default function CollerOrdonnance({ onClose }: { onClose: () => void }) {
               <label className="block text-sm">Voie indiquée sur l’ordonnance
                 <input value={l.voie} maxLength={120} className={champ} onChange={(e) => modifier(i, { voie: e.target.value })} />
               </label>
-            </>}
+              <details className="rounded border border-gray-200 px-2 py-1" open={Boolean(l.dosePrescrite || l.rythme || l.viande || l.abats || l.lait || l.precautions) || undefined}>
+                <summary className="min-h-10 cursor-pointer py-2 text-sm font-semibold">Consignes du vétérinaire</summary>
+                <label className="block text-sm">Dose prescrite
+                  <input value={l.dosePrescrite ?? ""} maxLength={900} className={champ} onChange={(e) => modifier(i, { dosePrescrite: e.target.value })} />
+                </label>
+                <label className="mt-2 block text-sm">Fréquence, durée ou rappel
+                  <input value={l.rythme ?? ""} maxLength={900} className={champ} onChange={(e) => modifier(i, { rythme: e.target.value })} />
+                </label>
+                <div className="mt-2 grid grid-cols-3 gap-2">
+                  {([["viande", "Viande"], ["abats", "Abats"], ["lait", "Lait"]] as const).map(([k, label]) => <label key={k} className="text-xs">
+                    {label} (jours)
+                    <input value={l[k] ?? ""} maxLength={4} inputMode="numeric" placeholder="?"
+                      className={champ} onChange={(e) => modifier(i, { [k]: e.target.value })} />
+                  </label>)}
+                </div>
+                <label className="mt-2 block text-sm">Précautions
+                  <input value={l.precautions ?? ""} maxLength={900} className={champ} onChange={(e) => modifier(i, { precautions: e.target.value })} />
+                </label>
+              </details>
           </li>;
         })}
       </ol>
@@ -153,7 +177,6 @@ export default function CollerOrdonnance({ onClose }: { onClose: () => void }) {
         <input type="checkbox" className="h-5 w-5 shrink-0" checked={confirmeIncomplet} onChange={(e) => setConfirmeIncomplet(e.target.checked)} />
         Laisser les quantités inconnues non renseignées
       </label>}
-      {!restantes.length && <p className="text-sm">Tous les produits sont déjà présents.</p>}
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={() => void enregistrer()} disabled={!complet || busy} className={bouton}>
           {busy ? "Enregistrement…" : existante ? "Compléter l’ordonnance" : "Enregistrer l’ordonnance"}

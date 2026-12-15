@@ -23,3 +23,13 @@ test("ne choisit ni variante approximative ni fiche ambiguë", () => {
   assert.equal(produitUniqueParNom("TEST A", [{ nom: "TEST À" }, { nom: "TEST A" }]), null);
   assert.ok(variantesNumeroOrdonnance("FICTIF-1[V]").includes("FICTIF-1"));
 });
+
+test("relit les coordonnées, les consignes et le délai zéro sans transformer l'inconnu", () => {
+  const lu = lireOrdonnanceCollee("ORDO | LONG | 10/10/2026 | Dr Exemple | Cabinet exemple\nProduit fictif | flacon de 50 ml | ? | LOT1 | SC | Texte prescription | Rythme inscrit | 0 | ? | 5 | Précaution");
+  assert.equal(lu.veterinaireContact, "Cabinet exemple");
+  assert.equal(lu.produits[0].viande, "0");
+  assert.equal(lu.produits[0].abats, "");
+  assert.equal(lu.produits[0].dosePrescrite, "Texte prescription");
+  assert.equal(lu.produits[0].rythme, "Rythme inscrit");
+  assert.equal(lu.produits[0].precautions, "Précaution");
+});
