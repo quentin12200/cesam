@@ -16,23 +16,35 @@ export async function PATCH(
         return NextResponse.json({ error: "nutrav requis" }, { status: 400 });
       }
 
-      const prevCapteur = await prisma.capteurVelage.findUnique({ where: { id } });
-      const prevState = prevCapteur ? {
-        actif: prevCapteur.actif,
-        animalNutrav: prevCapteur.animalNutrav,
-        animalNom: prevCapteur.animalNom,
-        dateAttribution: prevCapteur.dateAttribution,
-      } : {};
+      const numeroTravail = nutrav.trim();
+      const resultat = await prisma.$transaction(async (tx) => {
+        const prevCapteur = await tx.capteurVelage.findUnique({ where: { id } });
+        if (!prevCapteur || prevCapteur.actif) return { erreur: "Ce capteur n’est plus disponible." } as const;
 
-      const capteur = await prisma.capteurVelage.update({
-        where: { id },
-        data: {
-          actif: true,
-          animalNutrav: nutrav.trim(),
-          animalNom: nom?.trim() || null,
-          dateAttribution: new Date(),
-        },
+        const autre = await tx.capteurVelage.findFirst({
+          where: { actif: true, animalNutrav: numeroTravail },
+          select: { numero: true },
+        });
+        if (autre) return { erreur: `Cette vache a déjà le capteur ${autre.numero}.` } as const;
+
+        const capteur = await tx.capteurVelage.update({
+          where: { id, actif: false },
+          data: {
+            actif: true,
+            animalNutrav: numeroTravail,
+            animalNom: nom?.trim() || null,
+            dateAttribution: new Date(),
+          },
+        });
+        return { capteur, prevState: {
+          actif: prevCapteur.actif,
+          animalNutrav: prevCapteur.animalNutrav,
+          animalNom: prevCapteur.animalNom,
+          dateAttribution: prevCapteur.dateAttribution,
+        } } as const;
       });
+      if ("erreur" in resultat) return NextResponse.json({ error: resultat.erreur }, { status: 409 });
+      const { capteur, prevState } = resultat;
 
       const desc = `Capteur attribué à ${nutrav.trim()}`;
       let undoId = "";

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ChevronDown, ChevronUp, Plus, Wifi, X } from "lucide-react";
 
@@ -16,6 +16,7 @@ interface Capteur {
 export default function CapteurManager({ capteurs: initial }: { capteurs: Capteur[] }) {
   const router = useRouter();
   const [capteurs, setCapteurs] = useState(initial);
+  useEffect(() => setCapteurs(initial), [initial]);
   const [gestionOuverte, setGestionOuverte] = useState(false);
   const [assigningId, setAssigningId] = useState<string | null>(null);
   const [nutravInput, setNutravInput] = useState("");
@@ -26,6 +27,7 @@ export default function CapteurManager({ capteurs: initial }: { capteurs: Capteu
   const [numeroInput, setNumeroInput] = useState("");
   const [erreurAjout, setErreurAjout] = useState("");
   const [messageAjout, setMessageAjout] = useState("");
+  const [erreurAttribution, setErreurAttribution] = useState("");
 
   async function ajouterCapteur() {
     setMessageAjout("");
@@ -63,6 +65,7 @@ export default function CapteurManager({ capteurs: initial }: { capteurs: Capteu
 
   async function handleAttribuer(id: string) {
     if (!nutravInput.trim()) return;
+    setErreurAttribution("");
     setLoading(true);
     try {
       const res = await fetch(`/api/capteurs/${id}`, {
@@ -80,7 +83,13 @@ export default function CapteurManager({ capteurs: initial }: { capteurs: Capteu
         setAssigningId(null);
         setNutravInput("");
         setNomInput("");
+        router.refresh();
+      } else {
+        const result = await res.json();
+        setErreurAttribution(result.error || "Impossible d’attribuer le capteur.");
       }
+    } catch {
+      setErreurAttribution("Impossible d’attribuer le capteur. Vérifie ta connexion.");
     } finally {
       setLoading(false);
     }
@@ -101,6 +110,7 @@ export default function CapteurManager({ capteurs: initial }: { capteurs: Capteu
             capteur.id === id ? { ...updated, dateAttribution: null } : capteur
           )
         );
+        router.refresh();
       }
     } finally {
       setLoading(false);
@@ -108,6 +118,7 @@ export default function CapteurManager({ capteurs: initial }: { capteurs: Capteu
   }
 
   function annulerAttribution() {
+    setErreurAttribution("");
     setAssigningId(null);
     setNutravInput("");
     setNomInput("");
@@ -259,6 +270,7 @@ export default function CapteurManager({ capteurs: initial }: { capteurs: Capteu
                         <X size={16} />
                       </button>
                     </div>
+                    {erreurAttribution && <p role="alert" className="text-sm text-red-700 sm:col-span-3">{erreurAttribution}</p>}
                   </div>
                 ) : (
                   <div className="flex items-center gap-3">
@@ -266,7 +278,7 @@ export default function CapteurManager({ capteurs: initial }: { capteurs: Capteu
                     <span className="text-xs text-gray-400">Disponible</span>
                     <button
                       type="button"
-                      onClick={() => setAssigningId(capteur.id)}
+                      onClick={() => { setErreurAttribution(""); setAssigningId(capteur.id); }}
                       disabled={loading}
                       className="ml-auto p-2 text-green-700 hover:bg-green-50 rounded-lg"
                       title="Attribuer le capteur"

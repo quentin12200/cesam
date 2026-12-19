@@ -3,13 +3,14 @@
 import { useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { GestationCalendarTable } from "./GestationCalendarTable";
+import CapteurAttributionRapide from "@/app/velage/CapteurAttributionRapide";
 import type { GestationCalendarRow } from "@/lib/gestation-calendar";
 
 const LIMITE_MINIMALE = 5;
 const PERIODE_PRIORITAIRE_JOURS = 10;
 const MS_PAR_JOUR = 24 * 60 * 60 * 1000;
 
-export default function GestationCalendarSection({ rows, now }: { rows: GestationCalendarRow[]; now: Date }) {
+export default function GestationCalendarSection({ rows, now, capteurs }: { rows: GestationCalendarRow[]; now: Date; capteurs: Array<{id: string; numero: number; actif: boolean; animalNutrav: string | null}> }) {
   const [expanded, setExpanded] = useState(false);
   const aujourdHui = new Date(now);
   aujourdHui.setHours(0, 0, 0, 0);
@@ -34,7 +35,7 @@ export default function GestationCalendarSection({ rows, now }: { rows: Gestatio
 
   return (
     <>
-      <GestationCalendarTable rows={visible} now={now} />
+      <GestationCalendarTable rows={visible} now={now} renderRowAction={(vache) => <CapteurAttributionRapide vache={vache} capteurs={capteurs} />} />
       {reste > 0 && (
         <button
           type="button"
