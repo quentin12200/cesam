@@ -73,13 +73,13 @@ export function GestationCalendarTable({ rows, now, noPrintProgress = false, ren
           const countdown = daysLeft >= 0 ? `J-${daysLeft}` : `J+${Math.abs(daysLeft)}`;
 
           return (
-            <div key={g.id} className={`flex items-center border-l-4 ${classes.border}`}>
+            <div key={g.id} className={`relative border-l-4 ${classes.border}`}>
               <Link
                 href={`/troupeau/${g.nutrav}?onglet=reproduction`}
-                className="block min-w-0 flex-1 px-3 py-2.5 hover:bg-gray-50 active:bg-gray-100 transition-colors"
+                className="block px-3 py-2.5 hover:bg-gray-50 active:bg-gray-100 transition-colors"
                 aria-label={`Ouvrir la fiche reproduction de ${g.nutrav} ${g.nobovi ?? "Sans nom"}`}
               >
-                <div className="flex items-baseline justify-between gap-3">
+                <div className={`flex items-baseline justify-between gap-3 ${renderRowAction ? "pr-12" : ""}`}>
                   <div className="min-w-0 flex items-baseline gap-1.5">
                     <span className="font-mono font-bold text-sm text-green-800 shrink-0">
                       {g.nutrav}
@@ -106,7 +106,7 @@ export function GestationCalendarTable({ rows, now, noPrintProgress = false, ren
                   </span>
                 </div>
               </Link>
-              {renderRowAction && <div className="mr-2 shrink-0">{renderRowAction(g)}</div>}
+              {renderRowAction && <div className="absolute right-2 top-0 flex size-11 items-center justify-center">{renderRowAction(g)}</div>}
             </div>
           );
         })}

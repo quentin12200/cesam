@@ -48,7 +48,14 @@ export default function CapteurAttributionRapide({ vache, capteurs }: {
   }
 
   if (dejaAttribue) {
-    return <span className="shrink-0 rounded-full bg-green-100 px-2 py-1 text-xs font-medium text-green-900">Capteur {dejaAttribue.numero}</span>;
+    return (
+      <span className="inline-flex size-11 items-center justify-center" title={`Capteur ${dejaAttribue.numero}`}>
+        <span className="sr-only">Capteur </span>
+        <span className="min-w-7 max-w-10 truncate rounded-full bg-green-100 px-1.5 py-0.5 text-center text-xs font-semibold tabular-nums text-green-900">
+          {dejaAttribue.numero}
+        </span>
+      </span>
+    );
   }
 
   return (
