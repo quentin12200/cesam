@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AlertTriangle, ChevronDown, ChevronUp, Plus, Wifi, X } from "lucide-react";
 
 interface Capteur {
@@ -13,15 +14,58 @@ interface Capteur {
 }
 
 export default function CapteurManager({ capteurs: initial }: { capteurs: Capteur[] }) {
+  const router = useRouter();
   const [capteurs, setCapteurs] = useState(initial);
+  useEffect(() => setCapteurs(initial), [initial]);
   const [gestionOuverte, setGestionOuverte] = useState(false);
   const [assigningId, setAssigningId] = useState<string | null>(null);
   const [nutravInput, setNutravInput] = useState("");
   const [nomInput, setNomInput] = useState("");
   const [loading, setLoading] = useState(false);
 
+  const [ajoutOuvert, setAjoutOuvert] = useState(false);
+  const [numeroInput, setNumeroInput] = useState("");
+  const [erreurAjout, setErreurAjout] = useState("");
+  const [messageAjout, setMessageAjout] = useState("");
+  const [erreurAttribution, setErreurAttribution] = useState("");
+
+  async function ajouterCapteur() {
+    setMessageAjout("");
+    setErreurAjout("");
+    const saisie = numeroInput.trim();
+    const numero = Number(saisie);
+    if (!/^\d+$/.test(saisie) || numero < 1 || numero > 2147483647) {
+      setErreurAjout("Saisis un numéro de capteur entier et positif.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch("/api/capteurs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ numero }),
+      });
+      const result = await res.json();
+      if (!res.ok) {
+        setErreurAjout(result.error || "Impossible d’ajouter le capteur.");
+        return;
+      }
+      setCapteurs((current) =>
+        [...current.filter((capteur) => capteur.id !== result.id), result].sort((a, b) => a.numero - b.numero)
+      );
+      setNumeroInput("");
+      setMessageAjout(`Capteur ${numero} ajouté et disponible.`);
+      router.refresh();
+    } catch {
+      setErreurAjout("Impossible d’ajouter le capteur. Vérifie ta connexion et réessaie.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function handleAttribuer(id: string) {
     if (!nutravInput.trim()) return;
+    setErreurAttribution("");
     setLoading(true);
     try {
       const res = await fetch(`/api/capteurs/${id}`, {
@@ -39,7 +83,13 @@ export default function CapteurManager({ capteurs: initial }: { capteurs: Capteu
         setAssigningId(null);
         setNutravInput("");
         setNomInput("");
+        router.refresh();
+      } else {
+        const result = await res.json();
+        setErreurAttribution(result.error || "Impossible d’attribuer le capteur.");
       }
+    } catch {
+      setErreurAttribution("Impossible d’attribuer le capteur. Vérifie ta connexion.");
     } finally {
       setLoading(false);
     }
@@ -60,6 +110,7 @@ export default function CapteurManager({ capteurs: initial }: { capteurs: Capteu
             capteur.id === id ? { ...updated, dateAttribution: null } : capteur
           )
         );
+        router.refresh();
       }
     } finally {
       setLoading(false);
@@ -67,6 +118,7 @@ export default function CapteurManager({ capteurs: initial }: { capteurs: Capteu
   }
 
   function annulerAttribution() {
+    setErreurAttribution("");
     setAssigningId(null);
     setNutravInput("");
     setNomInput("");
@@ -137,6 +189,48 @@ export default function CapteurManager({ capteurs: initial }: { capteurs: Capteu
 
       {gestionOuverte && (
         <div className="border-t border-gray-100 divide-y divide-gray-100">
+          <div className="px-4 py-3">
+            {!ajoutOuvert ? (
+              <button
+                type="button"
+                onClick={() => { setAjoutOuvert(true); annulerAttribution(); }}
+                disabled={loading}
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-green-200 px-3 text-sm font-medium text-green-800 hover:bg-green-50"
+              >
+                <Plus size={16} aria-hidden="true" />
+                Ajouter un capteur
+              </button>
+            ) : (
+              <form onSubmit={(event) => { event.preventDefault(); void ajouterCapteur(); }}>
+                <label htmlFor="nouveau-capteur" className="block text-sm font-medium text-gray-800">N° du capteur</label>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <input
+                    id="nouveau-capteur"
+                    inputMode="numeric"
+                    autoFocus
+                    value={numeroInput}
+                    onChange={(event) => { setNumeroInput(event.target.value); setErreurAjout(""); setMessageAjout(""); }}
+                    disabled={loading}
+                    className="min-h-11 min-w-0 flex-1 rounded-lg border px-3 text-base"
+                    placeholder="Ex. 38"
+                  />
+                  <button type="submit" disabled={loading || !numeroInput.trim()} className="min-h-11 rounded-lg bg-green-700 px-3 text-sm font-semibold text-white disabled:opacity-50">
+                    Ajouter
+                  </button>
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => { setAjoutOuvert(false); setNumeroInput(""); setErreurAjout(""); setMessageAjout(""); }}
+                    className="min-h-11 rounded-lg px-2 text-sm text-gray-700 hover:bg-gray-100"
+                  >
+                    Fermer
+                  </button>
+                </div>
+                {erreurAjout && <p role="alert" className="mt-2 text-sm text-red-700">{erreurAjout}</p>}
+                {messageAjout && <p role="status" className="mt-2 text-sm text-green-800">{messageAjout}</p>}
+              </form>
+            )}
+          </div>
           {capteursDisponibles.length === 0 ? (
             <p className="px-4 py-3 text-xs text-gray-500">Aucun capteur disponible.</p>
           ) : (
@@ -176,6 +270,7 @@ export default function CapteurManager({ capteurs: initial }: { capteurs: Capteu
                         <X size={16} />
                       </button>
                     </div>
+                    {erreurAttribution && <p role="alert" className="text-sm text-red-700 sm:col-span-3">{erreurAttribution}</p>}
                   </div>
                 ) : (
                   <div className="flex items-center gap-3">
@@ -183,7 +278,8 @@ export default function CapteurManager({ capteurs: initial }: { capteurs: Capteu
                     <span className="text-xs text-gray-400">Disponible</span>
                     <button
                       type="button"
-                      onClick={() => setAssigningId(capteur.id)}
+                      onClick={() => { setErreurAttribution(""); setAssigningId(capteur.id); }}
+                      disabled={loading}
                       className="ml-auto p-2 text-green-700 hover:bg-green-50 rounded-lg"
                       title="Attribuer le capteur"
                       aria-label={`Attribuer le capteur ${capteur.numero}`}

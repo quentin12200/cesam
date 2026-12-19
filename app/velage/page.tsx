@@ -109,7 +109,11 @@ export default async function VelagePage({ searchParams }: { searchParams: Promi
             Calendrier de gestation ({gestationCalendar.length})
           </h3>
         </div>
-        <GestationCalendarSection rows={gestationCalendar} now={now} />
+        <GestationCalendarSection
+          rows={gestationCalendar}
+          now={now}
+          capteurs={capteurs.map(({ id, numero, actif, animalNutrav }) => ({ id, numero, actif, animalNutrav }))}
+        />
       </div>
 
       {/* Capteurs */}

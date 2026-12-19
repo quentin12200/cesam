@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { differenceInDays } from "date-fns";
 import type { GestationCalendarRow } from "@/lib/gestation-calendar";
 import { VELAGE_IMMINENT_COLORS } from "@/lib/utils";
@@ -58,7 +59,7 @@ function echeanceClasses(daysLeft: number) {
   };
 }
 
-export function GestationCalendarTable({ rows, now, noPrintProgress = false }: { rows: GestationCalendarRow[]; now: Date; noPrintProgress?: boolean }) {
+export function GestationCalendarTable({ rows, now, noPrintProgress = false, renderRowAction }: { rows: GestationCalendarRow[]; now: Date; noPrintProgress?: boolean; renderRowAction?: (row: GestationCalendarRow) => ReactNode }) {
   if (rows.length === 0) {
     return <div className="text-center text-gray-400 py-6 text-sm">Aucune gestation active en cours</div>;
   }
@@ -72,39 +73,41 @@ export function GestationCalendarTable({ rows, now, noPrintProgress = false }: {
           const countdown = daysLeft >= 0 ? `J-${daysLeft}` : `J+${Math.abs(daysLeft)}`;
 
           return (
-            <Link
-              key={g.id}
-              href={`/troupeau/${g.nutrav}?onglet=reproduction`}
-              className={`block border-l-4 ${classes.border} px-3 py-2.5 hover:bg-gray-50 active:bg-gray-100 transition-colors`}
-              aria-label={`Ouvrir la fiche reproduction de ${g.nutrav} ${g.nobovi ?? "Sans nom"}`}
-            >
-              <div className="flex items-baseline justify-between gap-3">
-                <div className="min-w-0 flex items-baseline gap-1.5">
-                  <span className="font-mono font-bold text-sm text-green-800 shrink-0">
-                    {g.nutrav}
-                  </span>
-                  <span className="text-gray-400 shrink-0">—</span>
-                  <span className="font-semibold text-sm text-gray-800 truncate">
-                    {g.nobovi ?? "Sans nom"}
+            <div key={g.id} className={`relative border-l-4 ${classes.border}`}>
+              <Link
+                href={`/troupeau/${g.nutrav}?onglet=reproduction`}
+                className="block px-3 py-2.5 hover:bg-gray-50 active:bg-gray-100 transition-colors"
+                aria-label={`Ouvrir la fiche reproduction de ${g.nutrav} ${g.nobovi ?? "Sans nom"}`}
+              >
+                <div className={`flex items-baseline justify-between gap-3 ${renderRowAction ? "pr-12" : ""}`}>
+                  <div className="min-w-0 flex items-baseline gap-1.5">
+                    <span className="font-mono font-bold text-sm text-green-800 shrink-0">
+                      {g.nutrav}
+                    </span>
+                    <span className="text-gray-400 shrink-0">—</span>
+                    <span className="font-semibold text-sm text-gray-800 truncate">
+                      {g.nobovi ?? "Sans nom"}
+                    </span>
+                  </div>
+                  <span className={`font-mono text-base font-bold tabular-nums shrink-0 ${classes.countdown}`}>
+                    {countdown}
                   </span>
                 </div>
-                <span className={`font-mono text-base font-bold tabular-nums shrink-0 ${classes.countdown}`}>
-                  {countdown}
-                </span>
-              </div>
 
-              <div className="mt-1 text-[11px] leading-4 text-gray-500">
-                <span>
-                  Vêlage <span className="font-semibold text-gray-700">{fmt(g.dateVelagePrevue)}</span>
-                </span>
-                <span className="text-gray-300"> · </span>
-                <span>Saillie {g.saillieDate ? fmt(g.saillieDate) : "—"}</span>
-                <span className="text-gray-300"> · </span>
-                <span>
-                  Père : <span className="text-gray-600">{g.taureauNom ?? "IA"}</span>
-                </span>
-              </div>
-            </Link>
+                <div className="mt-1 text-[11px] leading-4 text-gray-500">
+                  <span>
+                    Vêlage <span className="font-semibold text-gray-700">{fmt(g.dateVelagePrevue)}</span>
+                  </span>
+                  <span className="text-gray-300"> · </span>
+                  <span>Saillie {g.saillieDate ? fmt(g.saillieDate) : "—"}</span>
+                  <span className="text-gray-300"> · </span>
+                  <span>
+                    Père : <span className="text-gray-600">{g.taureauNom ?? "IA"}</span>
+                  </span>
+                </div>
+              </Link>
+              {renderRowAction && <div className="absolute right-2 top-0 flex size-11 items-center justify-center">{renderRowAction(g)}</div>}
+            </div>
           );
         })}
       </div>
@@ -119,6 +122,7 @@ export function GestationCalendarTable({ rows, now, noPrintProgress = false }: {
               <th className="px-3 py-2.5 text-center font-semibold">Saillie</th>
               <th className="px-3 py-2.5 text-center font-semibold">Père</th>
               <th className={`px-2 py-2.5 text-center font-semibold ${noPrintProgress ? "no-print" : ""}`}>Prog.</th>
+              {renderRowAction && <th className="px-2 py-2.5 text-center font-semibold print:hidden">Capteur</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
@@ -159,6 +163,7 @@ export function GestationCalendarTable({ rows, now, noPrintProgress = false }: {
                   <td className={`px-2 py-2.5 text-center ${noPrintProgress ? "no-print" : ""}`}>
                     <GestationCircle daysLeft={daysLeft} />
                   </td>
+                  {renderRowAction && <td className="px-2 text-center print:hidden">{renderRowAction(g)}</td>}
                 </tr>
               );
             })}
