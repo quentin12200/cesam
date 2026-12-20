@@ -897,10 +897,21 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
           </div>
           <div className="flex items-center gap-3 pr-16">
             <BackButton className="rounded-full bg-white/10 p-2 text-white hover:bg-white/20" />
-            <h2 className="flex flex-wrap items-baseline gap-x-3">
+            <h2 className="min-w-0 flex flex-wrap items-baseline gap-x-3 gap-y-1.5">
               <span className="text-3xl font-extrabold tracking-tight">{animal.nutrav}</span>
               {animal.nobovi?.trim() && <span className="break-all text-xl font-bold">{animal.nobovi}</span>}
               <span className="text-sm text-emerald-100">{getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie)} · {formatAge(animal.danais)}</span>
+              {isFemelle && etat && (
+                <Link href={tabHref("reproduction")} className={`inline-flex items-center rounded-lg px-2.5 py-1 text-sm font-semibold leading-5 hover:underline underline-offset-2 ${
+                  retard > 0 ? "bg-red-900 text-white" :
+                  etat === "ROUGE" ? "bg-rose-100 text-rose-900" :
+                  etat === "VERT" ? "bg-emerald-100 text-emerald-950" :
+                  etat === "JAUNE" ? "bg-yellow-100 text-yellow-950" :
+                  etat === "ROSE" ? "bg-orange-100 text-orange-950" : "bg-slate-100 text-slate-800"
+                }`}>
+                  {retard > 0 ? `Terme dépassé de ${retard} ${retard === 1 ? "jour" : "jours"}` : statutTerrain}
+                </Link>
+              )}
             </h2>
           </div>
           <details className="group sm:col-span-2 sm:row-start-2">
@@ -912,20 +923,11 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
             {outilsFiche}
             </div>
           </details>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            {isFemelle && etat && (retard > 0 ? (
-              <Link href={tabHref("reproduction")} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-red-900 px-3 text-white hover:underline underline-offset-4">
-                <span className="text-sm font-medium">Terme dépassé de</span>
-                <strong className="whitespace-nowrap text-2xl font-bold tracking-tight tabular-nums text-white">{retard} {retard === 1 ? "jour" : "jours"}</strong>
-              </Link>
-            ) : <Link href={tabHref("reproduction")} className="inline-flex items-center gap-2 text-sm font-semibold hover:underline">
-              <span aria-hidden="true" className={`size-3 rounded-full ring-1 ring-white/70 ${
-                etat === "ROUGE" ? "bg-red-500" :
-                etat === "VERT" ? "bg-green-400" :
-                etat === "JAUNE" ? "bg-yellow-300" :
-                etat === "ROSE" ? "bg-orange-400" : "bg-slate-300"
-              }`}/>{statutTerrain}
-            </Link>)}
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {animal.statut === "ACTIF" && <details className="group/saisie w-fit open:w-full">
+            <summary className="flex min-h-9 w-fit cursor-pointer list-none items-center gap-1 text-sm text-emerald-100 hover:underline [&::-webkit-details-marker]:hidden">Autres saisies <ChevronDown size={14} className="group-open/saisie:rotate-180"/></summary>
+            {saisiesAnimal}
+          </details>}
               {onglet !== "identite" && animal.demandesEchographie.length > 0 && (
                 <EchoStatusBadge
                   nutrav={animal.nutrav}
@@ -942,10 +944,6 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               {onglet === "identite" && <Link href={withReturnTo("/sanitaire/nouvel-evenement?animal=" + encodeURIComponent(animal.nutrav), retourSaisieTerrain)} className="inline-flex min-h-11 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-full bg-white/15 px-2 sm:px-4 text-sm font-bold leading-none hover:bg-white/25"><Plus size={16} strokeWidth={2.5} className="shrink-0" aria-hidden="true"/><span>Évènement</span></Link>}
             </div>}
           </div>
-          {animal.statut === "ACTIF" && <details className="group/saisie mt-1">
-            <summary className="flex min-h-9 w-fit cursor-pointer list-none items-center gap-1 text-sm text-emerald-100 hover:underline [&::-webkit-details-marker]:hidden">Autres saisies <ChevronDown size={14} className="group-open/saisie:rotate-180"/></summary>
-            {saisiesAnimal}
-          </details>}
         </header>
       ) : (
       <div className="px-3 pt-3">
