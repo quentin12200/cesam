@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import PatteSelector from "@/components/PatteSelector";
 import HoofPrintIcon from "@/components/HoofPrintIcon";
 import type { PatteParage } from "@/lib/parage";
-import { Plus, CalendarPlus, Scale, Activity, Heart, Baby, Stethoscope, ScanLine, X } from "lucide-react";
+import { Plus, Scale, Activity, Heart, Baby, Stethoscope, ScanLine, X } from "lucide-react";
 import { useOriginNavigation } from "@/lib/use-origin-navigation";
 import { useReproductionModal } from "@/app/components/ReproductionModalProvider";
 import EchoModal from "./EchoModal";
@@ -34,7 +34,7 @@ export default function QuickActionsBar({
   saillieDate,
   testReproEnabled = false,
   className,
-  inlineActions = false, terrain, planifierAction,
+  inlineActions = false, terrain,
 }: Props) {
   const router = useRouter();
   const { hrefWithOrigin } = useOriginNavigation();
@@ -64,29 +64,21 @@ export default function QuickActionsBar({
     });
   }
 
-  const [mode, setMode] = useState<"parage" | "pesee" | null>(null);
+  const [parageOuvert, setParageOuvert] = useState(false);
   const [pattes, setPattes] = useState<PatteParage[]>([]);
   const [note, setNote] = useState("");
-  const [prevoir, setPrevoir] = useState(false);
-  const [jour, setJour] = useState(terrain?.jour ?? "");
   const [busy, setBusy] = useState(false);
   const [retour, setRetour] = useState("");
   const [parageAjoute, setParageAjoute] = useState(false);
-  function afficher(next: "parage" | "pesee") {
+  function basculerParage() {
     setRetour("");
-    setPrevoir(false);
-    setMode(next === mode ? null : next);
+    setParageOuvert(!parageOuvert);
   }
   async function enregistrer() {
-    if (busy || !mode) return;
-    if (mode === "pesee" && !prevoir) {
-      router.push(hrefWithOrigin("/troupeau/pesee?animal="+encodeURIComponent(nutrav)));
-      return;
-    }
+    if (busy || !parageOuvert) return;
     setBusy(true);
     setRetour("");
     try {
-      if (mode === "parage") {
         const res = await fetch("/api/parages", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({animalIds:[animalId], motif:"PARAGE", pattes, note}),
@@ -95,12 +87,7 @@ export default function QuickActionsBar({
         setParageAjoute(true);
         setRetour(nutrav + " ajoutée à la liste de parage.");
         setPattes([]); setNote("");
-      } else if (planifierAction) {
-        const erreur = await planifierAction(jour);
-        if (erreur) { setRetour(erreur); return; }
-        setRetour("Pesée prévue le " + jour.split("-").reverse().join("/") + "");
-      }
-      setMode(null);
+      setParageOuvert(false);
       router.refresh();
     } catch (e) {setRetour(e instanceof Error ? e.message : "Enregistrement impossible.");}
     finally {setBusy(false);}
@@ -139,24 +126,54 @@ export default function QuickActionsBar({
               {tuile("Échographie", <ScanLine size={18}/>, () => setEchoOpen(true))}
               {!terrain.velageVisible && tuile("Vêlage", <Baby size={18}/>, () => router.push(hrefWithOrigin("/velage?nouveau=1&mere="+encodeURIComponent(nutrav))))}
               {tuile("Événement", <Stethoscope size={18}/>, () => router.push(hrefWithOrigin("/sanitaire/nouvel-evenement?animal="+encodeURIComponent(nutrav))))}
-              {tuile(dejaParage ? "Voir le parage" : "Parage", <HoofPrintIcon size={18}/>, () => dejaParage ? router.push("/parage") : afficher("parage"), mode === "parage")}
-              {tuile("Pesée", <Scale size={18}/>, () => afficher("pesee"), mode === "pesee")}
+              {tuile(dejaParage ? "Voir le parage" : "Parage", <HoofPrintIcon size={18}/>, () => dejaParage ? router.push("/parage") : basculerParage(), parageOuvert)}
+              {tuile("Peser", <Scale size={18}/>, () => router.push(hrefWithOrigin("/troupeau/pesee?animal="+encodeURIComponent(nutrav))))}
             </div>
-            {mode && <div className="rounded-2xl bg-white p-3 text-sm text-emerald-950">
-              <div className="flex items-center justify-between"><strong>{mode === "parage" ? "Ajouter au parage" : "Pesée"} · {nutrav}</strong>
-                <button type="button" disabled={busy} aria-label="Fermer la saisie" className="p-2" onClick={()=>{setMode(null);setRetour("");}}><X size={18}/></button>
+            {parageOuvert && <div className="rounded-2xl bg-white p-3 text-sm text-emerald-950">
+              <div className="flex items-center justify-between"><strong>Ajouter au parage · {nutrav}</strong>
+                <button type="button" disabled={busy} aria-label="Fermer la saisie" className="p-2" onClick={()=>{setParageOuvert(false);setRetour("");}}><X size={18}/></button>
               </div>
-              {mode === "parage" ? <>
                 <p className="mb-2">Pattes concernées</p>
                 <PatteSelector value={pattes} onChange={setPattes}/>
                 <input aria-label="Note pour le pareur" placeholder="Note pour le pareur (facultatif)" className="mt-2 w-full rounded-xl border p-2" value={note} onChange={e=>setNote(e.target.value)}/>
-              </> : <div className="space-y-2">
-                <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-emerald-50 px-3 font-semibold"><CalendarPlus size={18}/>Prévoir pour plus tard<input type="checkbox" className="ml-auto size-5 accent-emerald-800" checked={prevoir} disabled={busy} onChange={e=>setPrevoir(e.target.checked)}/></label>
-                {prevoir && <label className="block">Date de pesée<input type="date" min={terrain.jour} value={jour} onChange={e=>setJour(e.target.value)} className="mt-1 block w-full rounded-xl border p-2"/></label>}
-              </div>}
-              <button type="button" disabled={busy || (mode === "parage" ? !pattes.length : prevoir && (!jour || jour < terrain.jour))} onClick={enregistrer} className="mt-3 min-h-11 w-full rounded-xl bg-emerald-900 px-3 font-semibold text-white disabled:opacity-40">{busy ? "Enregistrement…" : mode === "parage" ? "Ajouter à la liste de parage" : prevoir ? "Prévoir dans le calendrier" : "Peser maintenant"}</button>
+              <button type="button" disabled={busy || !pattes.length} onClick={enregistrer} className="mt-3 min-h-11 w-full rounded-xl bg-emerald-900 px-3 font-semibold text-white disabled:opacity-40">{busy ? "Enregistrement…" : "Ajouter à la liste de parage"}</button>
             </div>}
             {retour && <p role="status" className="rounded-xl bg-white px-3 py-2 text-sm text-emerald-950">{retour}{!mode && <a className="ml-2 underline" href={parageAjoute && retour.includes("parage") ? "/parage" : "/calendrier?mois="+jour.slice(0,7)}>Ouvrir</a>}</p>}
+          </div> : inlineActions ? actions : (
+            <>
+              <button type="button" onClick={() => setMenuOpen((open) => !open)}
+                aria-expanded={menuOpen} aria-controls={`animal-actions-${nutrav}`}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-green-700 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-800">
+                <Plus size={19} /> Actions
+              </button>
+              {menuOpen && (
+                <div id={`animal-actions-${nutrav}`} role="group" aria-label="Actions rapides" className="absolute left-0 top-full z-30 mt-1 w-[min(19rem,calc(100vw-3rem))] rounded-xl border border-gray-200 bg-white p-2 shadow-xl">
+                  {actions}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {echoOpen && (
+        <EchoModal
+          nutrav={nutrav}
+          saillieId={saillieId}
+          saillieDate={saillieDate}
+          onClose={() => setEchoOpen(false)}
+          onDone={() => {
+            setEchoOpen(false);
+            router.refresh();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+            </div>}
+            {retour && <p role="status" className="rounded-xl bg-white px-3 py-2 text-sm text-emerald-950">{retour}{!parageOuvert && <a className="ml-2 underline" href="/parage">Ouvrir</a>}</p>}
           </div> : inlineActions ? actions : (
             <>
               <button type="button" onClick={() => setMenuOpen((open) => !open)}
