@@ -137,11 +137,10 @@ export default function QuickActionsBar({
         <div ref={menuRef} className={`relative ${className ?? "px-3 pt-2 pb-0.5"}`}>
           {terrain ? <div className="space-y-2">
             <div className="flex flex-wrap gap-1.5">
-              {isFemelle && <>
-              {!terrain.velageVisible && tuile("Vêlage", "velage", () => router.push(hrefWithOrigin("/velage?nouveau=1&mere="+encodeURIComponent(nutrav))))}
-              {tuile("Chaleur", "chaleur", () => openReproduction("chaleur"))}
+              {isFemelle && <>{tuile("Chaleur", "chaleur", () => openReproduction("chaleur"))}
               {tuile("Saillie / IA", "saillie", () => openReproduction("saillie"))}
               {tuile("Échographie", "echo", () => setEchoOpen(true))}
+              {!terrain.velageVisible && tuile("Vêlage", "velage", () => router.push(hrefWithOrigin("/velage?nouveau=1&mere="+encodeURIComponent(nutrav))))}
               </>}
               {!terrain.evenementVisible && tuile("Événement", "evenement", () => router.push(hrefWithOrigin("/sanitaire/nouvel-evenement?animal="+encodeURIComponent(nutrav))))}
               {tuile(dejaParage ? "Voir le parage" : "Parage", "parage", () => dejaParage ? router.push("/parage") : basculerParage(), parageOuvert)}
