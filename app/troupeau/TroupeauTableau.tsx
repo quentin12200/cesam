@@ -280,24 +280,24 @@ export default function TroupeauTableau({ animaux }: Props) {
         .troupeau-print-view tbody tr:nth-child(5n) { border-bottom: 2px solid #475569 !important; }
         .troupeau-print-view tr { display: table-row !important; break-inside: avoid-page; page-break-inside: avoid; }
         .troupeau-print-view th, .troupeau-print-view td { display: table-cell !important; padding: 3px 2px !important; line-height: 1.2 !important; overflow-wrap: normal !important; white-space: normal !important; vertical-align: middle !important; }
-        .troupeau-print-view th:nth-child(6), .troupeau-print-view td:nth-child(6) { display: none !important; }
+        .troupeau-print-view th:nth-child(12), .troupeau-print-view td:nth-child(12) { display: none !important; }
         .troupeau-print-view th:nth-child(2), .troupeau-print-view td:nth-child(2) { width: 11% !important; }
         .troupeau-print-view th:nth-child(3), .troupeau-print-view td:nth-child(3) { width: 16% !important; }
-        .troupeau-print-view th:nth-child(4), .troupeau-print-view td:nth-child(4) { width: 9% !important; }
-        .troupeau-print-view th:nth-child(7), .troupeau-print-view td:nth-child(7) { width: 14% !important; }
-        .troupeau-print-view th:nth-child(8), .troupeau-print-view td:nth-child(8) { width: 16% !important; }
-        .troupeau-print-view th:nth-child(9), .troupeau-print-view td:nth-child(9) { width: 14% !important; }
-        .troupeau-print-view th:nth-child(10), .troupeau-print-view td:nth-child(10) { width: 20% !important; }
+        .troupeau-print-view th:nth-child(5), .troupeau-print-view td:nth-child(5) { width: 9% !important; }
+        .troupeau-print-view th:nth-child(4), .troupeau-print-view td:nth-child(4) { width: 14% !important; }
+        .troupeau-print-view th:nth-child(7), .troupeau-print-view td:nth-child(7) { width: 16% !important; }
+        .troupeau-print-view th:nth-child(8), .troupeau-print-view td:nth-child(8) { width: 14% !important; }
+        .troupeau-print-view th:nth-child(9), .troupeau-print-view td:nth-child(9) { width: 20% !important; }
         .troupeau-print-view td:nth-child(2) { font-size: 11px !important; font-weight: 800 !important; color: #111827 !important; white-space: nowrap !important; }
-        .troupeau-print-view td:nth-child(8), .troupeau-print-view td:nth-child(9) { font-size: 9.5px !important; font-weight: 600 !important; font-variant-numeric: tabular-nums; }
-        .troupeau-print-view td:nth-child(9) { white-space: nowrap !important; }
-        .troupeau-print-view td:nth-child(7) { font-size: 8.5px !important; }
-        .troupeau-print-view td:nth-child(8) { width: 22% !important; }
-        .troupeau-print-view th:nth-child(8) { width: 22% !important; }
+        .troupeau-print-view td:nth-child(7), .troupeau-print-view td:nth-child(8) { font-size: 9.5px !important; font-weight: 600 !important; font-variant-numeric: tabular-nums; }
+        .troupeau-print-view td:nth-child(8) { white-space: nowrap !important; }
+        .troupeau-print-view td:nth-child(4) { font-size: 8.5px !important; }
+        .troupeau-print-view td:nth-child(7) { width: 22% !important; }
+        .troupeau-print-view th:nth-child(7) { width: 22% !important; }
         .troupeau-print-view th:nth-child(3), .troupeau-print-view td:nth-child(3) { width: 13% !important; }
-        .troupeau-print-view th:nth-child(7), .troupeau-print-view td:nth-child(7) { width: 12% !important; }
-        .troupeau-print-view th:nth-child(9), .troupeau-print-view td:nth-child(9) { width: 13% !important; }
-        .troupeau-print-view th:nth-child(10), .troupeau-print-view td:nth-child(10) { width: 20% !important; }
+        .troupeau-print-view th:nth-child(4), .troupeau-print-view td:nth-child(4) { width: 12% !important; }
+        .troupeau-print-view th:nth-child(8), .troupeau-print-view td:nth-child(8) { width: 13% !important; }
+        .troupeau-print-view th:nth-child(9), .troupeau-print-view td:nth-child(9) { width: 20% !important; }
         .troupeau-print-view .print-velage-date { display: block !important; font-size: 13px !important; font-weight: 900 !important; line-height: 1.1 !important; letter-spacing: .1px !important; }
         .troupeau-print-view .print-velage-date.urgent { color: #b45309 !important; }
         .troupeau-print-view .print-velage-date.overdue { color: #991b1b !important; }
@@ -342,17 +342,17 @@ export default function TroupeauTableau({ animaux }: Props) {
                 />
               </th>
               <th className={`px-2 py-1.5 text-left font-semibold ${printColumns.nom ? "" : "print:hidden"}`}><span className="print-heading hidden">Nom</span><SortHeader label="Nom" buildFilterUrl={buildFilterUrl} triAsc="nom_asc" triDesc="nom_desc" currentTri={currentTri} /></th>
+              <th className={`w-[11%] px-2 py-1.5 text-left font-semibold ${printColumns.categorie ? "" : "print:hidden"}`}><span className="print-heading hidden">Catégorie</span><SortHeader label="Catégorie" buildFilterUrl={buildFilterUrl} triAsc="categorie_asc" triDesc="categorie_desc" currentTri={currentTri} /></th>
               <th className={`px-2 py-1.5 text-left font-semibold ${printColumns.age ? "" : "print:hidden"}`}>
                 <span className="print-heading hidden">Âge</span><SortHeader label="Âge" buildFilterUrl={buildFilterUrl} triAsc="age_asc" triDesc="age_desc" currentTri={currentTri} />
               </th>
                <th className="px-2 py-1.5 text-left font-semibold print:hidden"><SortHeader label="Sexe" buildFilterUrl={buildFilterUrl} triAsc="sexe_asc" triDesc="sexe_desc" currentTri={currentTri} /></th>
-              <th className={`px-2 py-1.5 text-left font-semibold ${printColumns.poids ? "" : "print:hidden"}`}>Dernier poids</th>
-              <th className={`w-[11%] px-2 py-1.5 text-left font-semibold ${printColumns.categorie ? "" : "print:hidden"}`}><span className="print-heading hidden">Catégorie</span><SortHeader label="Catégorie" buildFilterUrl={buildFilterUrl} triAsc="categorie_asc" triDesc="categorie_desc" currentTri={currentTri} /></th>
               <th className="w-[15%] px-2 py-1.5 text-left font-semibold"><span className="print-heading hidden">Reproduction</span><span className="inline-flex items-center gap-1"><SortHeader label="Repro / terme" buildFilterUrl={buildFilterUrl} triAsc="repro_asc" triDesc="repro_desc" currentTri={currentTri} /></span></th>
               <th className="px-2 py-1.5 text-left font-semibold"><span className="print-heading hidden">Dernier vêlage</span><SortHeader label="Dernier vêlage" buildFilterUrl={buildFilterUrl} triAsc="velage_asc" triDesc="velage_desc" currentTri={currentTri} /></th>
               <th className="px-2 py-1.5 text-left font-semibold"><span className="print-heading hidden">Veau / Sevrage</span><SortHeader label="Veau / Sevrage" buildFilterUrl={buildFilterUrl} triAsc="veau_asc" triDesc="veau_desc" currentTri={currentTri} /></th>
               <th className="w-20 px-2 py-1.5 text-center print:hidden">Actions</th>
               <th className="px-2 py-1.5 text-left font-semibold print:hidden">Parenté</th>
+              <th className={`w-[96px] px-2 py-1.5 text-right font-semibold leading-tight ${printColumns.poids ? "" : "print:hidden"}`}>Dernier poids</th>
             </tr>
           </thead>
           <tbody>
@@ -407,25 +407,6 @@ export default function TroupeauTableau({ animaux }: Props) {
                       <span className="text-gray-400 italic">—</span>
                     )}
                   </td>
-                  <td className={`px-2 py-1.5 text-gray-600 whitespace-nowrap ${printColumns.age ? "" : "print:hidden"}`}>
-                    {formatAgeCompact(danais)}
-                  </td>
-                  <td className="px-2 py-1.5 text-gray-600 print:hidden">{animal.sexbov === "F" ? "F" : "M"}</td>
-                  <td className={`px-2 py-1.5 text-gray-700 whitespace-nowrap ${printColumns.poids ? "" : "print:hidden"}`}>
-                    {animal.dernierPoids !== null ? (
-                      <div>
-                        <span className="font-semibold">{animal.dernierPoids} kg</span>
-                        {animal.dernierePeseeDate && (
-                          <div className="text-[10px] text-gray-400">
-                            {new Intl.RelativeTimeFormat("fr", { numeric: "auto" }).format(
-                              -Math.max(0, Math.round((Date.now() - new Date(animal.dernierePeseeDate).getTime()) / 86400000)),
-                              "day"
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    ) : <span className="text-gray-200">—</span>}
-                  </td>
                   <td className={`px-2 py-1.5 whitespace-nowrap ${printColumns.categorie ? "" : "print:hidden"}`}>
                     <span
                       className={`text-[10px] font-medium px-1 py-0.5 rounded ${catColor}`}
@@ -439,6 +420,10 @@ export default function TroupeauTableau({ animaux }: Props) {
                       </span>
                     )}
                   </td>
+                  <td className={`px-2 py-1.5 text-gray-600 whitespace-nowrap ${printColumns.age ? "" : "print:hidden"}`}>
+                    {formatAgeCompact(danais)}
+                  </td>
+                  <td className="px-2 py-1.5 text-gray-600 print:hidden">{animal.sexbov === "F" ? "F" : "M"}</td>
                   <td className="px-2 py-2 align-middle">
                     {etat ? (
                       <div className="print-repro-layout flex min-w-0 flex-col gap-0.5">
@@ -524,6 +509,21 @@ export default function TroupeauTableau({ animaux }: Props) {
                      </details>
                    </td>
 
+                  <td className={`px-2 py-1.5 text-right tabular-nums text-gray-700 ${printColumns.poids ? "" : "print:hidden"}`}>
+                    {animal.dernierPoids !== null ? (
+                      <div>
+                        <span className="whitespace-nowrap font-semibold">{animal.dernierPoids} kg</span>
+                        {animal.dernierePeseeDate && (
+                          <div className="text-[10px] leading-tight text-gray-400">
+                            {new Intl.RelativeTimeFormat("fr", { numeric: "auto" }).format(
+                              -Math.max(0, Math.round((Date.now() - new Date(animal.dernierePeseeDate).getTime()) / 86400000)),
+                              "day"
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ) : <span className="text-gray-200">—</span>}
+                  </td>
                 </tr>
               );
             })}
