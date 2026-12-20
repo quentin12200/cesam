@@ -10,7 +10,7 @@ type SavedPlan = {
   buildings?: { id?: string; name?: string; zones?: { id?: string; kind?: string }[] }[];
 };
 
-export default function TerrainLieuVie({ nutrav, animalId }: { nutrav: string; animalId: string }) {
+export default function TerrainLieuVie({ nutrav, animalId, compact }: { nutrav: string; animalId: string; compact?: boolean }) {
   const [lieu, setLieu] = useState<string | null>(null);
 
   useEffect(() => {
@@ -38,6 +38,7 @@ export default function TerrainLieuVie({ nutrav, animalId }: { nutrav: string; a
     };
   }, [nutrav, animalId]);
 
+  if (compact) return lieu ? <div><dt>Lieu de vie</dt><dd>{lieu}</dd></div> : null;
   return <>{lieu ?? "-"}</>;
 }
 
