@@ -536,6 +536,35 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
       href: `${tabHref("sante")}#vaccins-a-faire`,
     }));
 
+
+  // Résumé de lecture uniquement : reprend les échéances déjà calculées, sans créer d'actes.
+  const terrainActions = ficheTerrainEssai && onglet === "identite" && animal.statut === "ACTIF" ? [
+    ...vaccineActions.map((action) => {
+      const late = action.statut === "EN_RETARD";
+      const due = late || action.statut === "A_FAIRE";
+      return {
+        key: JSON.stringify(["vaccin", action.protocoleId, action.etapeId, action.dateMin]),
+        label: "Vaccin · " + (action.medicamentNom || action.etapeLabel),
+        detail: late ? "En retard · échéance du " + formatDate(action.dateMax)
+          : due ? "À faire au plus tard le " + formatDate(action.dateMax)
+          : "À partir du " + formatDate(action.dateMin),
+        date: due ? action.dateMax : action.dateMin,
+        priority: late ? 0 : due ? 1 : 2,
+        href: tabHref("sante") + "#vaccins-a-faire",
+      };
+    }),
+    ...(activeEchoRequest ? [{
+      key: "echo-" + activeEchoRequest.id,
+      label: "Échographie",
+      detail: "Demande en cours",
+      date: null,
+      priority: 1,
+      href: tabHref("reproduction"),
+    }] : []),
+  ].sort((a, b) => a.priority - b.priority ||
+    (a.date?.getTime() ?? Number.MAX_SAFE_INTEGER) - (b.date?.getTime() ?? Number.MAX_SAFE_INTEGER)) : [];
+  const dernierIvvTerrain = ivvList[0]?.ivv ?? null;
+
   return (
     <div className="max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto min-h-screen bg-gray-50">
       {/* Header */}
@@ -669,28 +698,56 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                 <span className="text-xs font-medium text-slate-500">Fiche test · 0555</span>
               </div>
               <div className="grid gap-2 sm:grid-cols-3">
-                <div className={`min-w-0 rounded-xl border p-3 ${termeDepasseTerrain ? "border-red-200 bg-red-50" : "border-slate-200 bg-slate-50"}`}>
-                  <p className="text-xs font-semibold text-slate-600">Reproduction</p>
+                <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <h4 className="text-sm font-bold text-slate-900">À faire</h4>
+                  {terrainActions.length > 0 ? (
+                    <>
+                      <ul className="mt-1 divide-y divide-slate-200">
+                        {terrainActions.slice(0, 3).map((action) => (
+                          <li key={action.key}>
+                            <Link href={action.href} className="flex min-h-11 flex-col justify-center py-1.5 text-sm">
+                              <span className="break-words font-semibold text-green-800 underline underline-offset-2">{action.label}</span>
+                              <span className={action.priority === 0 ? "font-semibold text-red-800" : "text-slate-700"}>{action.detail}</span>
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                      {terrainActions.slice(3).some((action) => !action.key.startsWith("echo-")) && <Link href={tabHref("sante") + "#vaccins-a-faire"} className="inline-flex min-h-11 items-center text-sm font-semibold text-green-800 underline underline-offset-2">Voir le planning vaccinal</Link>}
+                      {terrainActions.slice(3).some((action) => action.key.startsWith("echo-")) && <Link href={tabHref("reproduction")} className="inline-flex min-h-11 items-center text-sm font-semibold text-green-800 underline underline-offset-2">Voir l’écho à faire</Link>}
+                    </>
+                  ) : <p className="mt-1 text-sm text-slate-700">{vaccinesUncertain ? "Planning vaccinal à vérifier" : "Aucune échéance enregistrée"}</p>}
+                </div>
+                <div className={"min-w-0 rounded-xl border p-3 " + (termeDepasseTerrain ? "border-red-200 bg-red-50" : "border-slate-200 bg-slate-50")}>
+                  <h4 className="text-sm font-bold text-slate-900">Situation</h4>
+                  <p className="mt-1 text-xs font-semibold text-slate-600">Reproduction</p>
                   <p className={`mt-1 text-base font-bold ${termeDepasseTerrain ? "text-red-800" : "text-slate-900"}`}>
                     {statutTerrain}{termeDepasseTerrain && joursAvantTermeTerrain !== null ? ` de ${Math.abs(joursAvantTermeTerrain)} j` : ""}
                   </p>
                   {termeTerrain && joursAvantTermeTerrain !== null && <p className="text-sm text-slate-700">Vêlage prévu le {formatDate(termeTerrain)}</p>}
+                  {lastCalving && joursAvantTermeTerrain === null && <p className="text-sm text-slate-700">
+                    Dernier vêlage le {formatDate(lastCalving)}{reproductiveCycleProps.calfNumber && " · Veau " + reproductiveCycleProps.calfNumber}
+                  </p>}
                   {currentBreeding?.date && joursAvantTermeTerrain !== null && <p className="mt-1 text-xs text-slate-600">
                     D’après {currentBreeding.type === "IA" ? "l’IA" : "la saillie"} du {formatDate(currentBreeding.date)}
                     {reproductiveCycleProps.breedingReference && ` · ${reproductiveCycleProps.breedingReference}`}
                   </p>}
-                  <Link href={tabHref("reproduction")} className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-green-800 underline underline-offset-2">Voir le suivi repro</Link>
+                  <p className="mt-1 break-words text-sm text-slate-700">Groupe : {animal.groupe?.nom ?? "non renseigné"}</p>
+                  {animal.tarieFaite && <p className="text-sm text-slate-700">Tarie{animal.dateTarie ? " le " + formatDate(animal.dateTarie) : ""}</p>}
+                  <Link href={tabHref("reproduction")} className="inline-flex min-h-11 items-center text-sm font-semibold text-green-800 underline underline-offset-2">Voir la repro</Link>
                 </div>
                 <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <p className="text-xs font-semibold text-slate-600">Groupe et suivi</p>
-                  <p className="mt-1 break-words text-base font-bold text-slate-900">{animal.groupe?.nom ?? "Aucun groupe"}</p>
-                  {animal.tarieFaite && <p className="text-sm text-slate-700">Tarie{animal.dateTarie ? ` le ${formatDate(animal.dateTarie)}` : ""}</p>}
-                </div>
-                <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <p className="text-xs font-semibold text-slate-600">Dernière pesée</p>
-                  <p className="mt-1 text-base font-bold text-slate-900">{dernierePeseeTerrain ? `${dernierePeseeTerrain.poids} kg` : "Aucune pesée enregistrée"}</p>
-                  {dernierePeseeTerrain && <p className="text-sm text-slate-700">{formatDate(dernierePeseeTerrain.date)}</p>}
-                  <Link href="#pesees" className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-green-800 underline underline-offset-2">Voir les pesées</Link>
+                  <h4 className="text-sm font-bold text-slate-900">Performances</h4>
+                  <dl className="mt-1 space-y-2 text-sm text-slate-700">
+                    <div>
+                      <dt className="text-xs font-semibold text-slate-600">Dernière pesée</dt>
+                      <dd>{dernierePeseeTerrain ? <><strong>{dernierePeseeTerrain.poids} kg</strong> · {formatDate(dernierePeseeTerrain.date)}</> : "Pas encore de pesée"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs font-semibold text-slate-600">Dernier intervalle entre vêlages (IVV)</dt>
+                      <dd>{dernierIvvTerrain !== null && dernierIvvTerrain > 0 ? <strong>{dernierIvvTerrain} jours</strong> : "Intervalle non calculable"}</dd>
+                    </div>
+                  </dl>
+                  <Link href="#pesees" className="inline-flex min-h-11 items-center text-sm font-semibold text-green-800 underline underline-offset-2">Voir les pesées</Link>
                 </div>
               </div>
             </section>}
