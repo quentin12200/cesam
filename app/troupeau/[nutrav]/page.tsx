@@ -26,6 +26,8 @@ import AnimalJournal, { type JournalEntry } from "./AnimalJournal";
 import AnimalHealthOverview from "./AnimalHealthOverview";
 import TerrainLieuVie from "./TerrainLieuVie";
 import TerrainActions from "./TerrainActions";
+import CarnetSanteTerrain, { type OperationCarnet, type VaccinCarnet } from "./CarnetSanteTerrain";
+import { stadeVaccinCarnet } from "@/lib/carnet-sante-terrain";
 import { terrainVaccinDecisionKey } from "@/lib/terrain-vaccine-decisions";
 import { animalTabHref, withReturnTo } from "@/lib/origin-navigation";
 import { notFound } from "next/navigation";
@@ -250,10 +252,16 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
     return { group, sex, month: Number(month), kg: weights.reduce((total, kg) => total + kg, 0) / weights.length, count: weights.length };
   }).sort((a, b) => a.month - b.month);
 
+  const environnement = deploymentEnvironment(process.env);
+  const ficheTerrainEssai = animal.nutrav === "0555" && animal.sexbov === "F" && (environnement === "lab" || environnement === "local");
+
   // Même vérité historique que /sanitaire/vaccins : un vaccin saisi comme simple Traitement
   // (médicament catégorie VACCIN) compte comme fait ici aussi. Voir lib/vaccine-acts.ts.
   const traitementsVaccinAnimal = await prisma.traitement.findMany({
-    where: { animalId: animal.id, medicament: { categorie: "VACCIN" } },
+    where: {
+      animalId: animal.id, medicament: { categorie: "VACCIN" },
+      ...(ficheTerrainEssai && onglet === "sante" ? { statut: { not: "ANNULE" } } : {}),
+    },
     select: { id: true, dateDebut: true, medicamentNom: true, medicamentId: true, protocoleVaccinId: true, etapeProtocoleVaccinId: true, gestationId: true, voie: true, dose: true, uniteDosage: true, etapeProtocoleVaccin: { select: { label: true } } },
   });
   const actesVaccinaux = unifierActesVaccinaux(
@@ -412,8 +420,6 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
   } satisfies ReproductiveCycleTimelineProps;
 
   const isFemelle = animal.sexbov === "F";
-  const environnement = deploymentEnvironment(process.env);
-  const ficheTerrainEssai = animal.nutrav === "0555" && isFemelle && (environnement === "lab" || environnement === "local");
   const termeTerrain = reproductiveCycleProps.dueDate;
   const joursAvantTermeTerrain = ficheTerrainEssai && (etat === "VERT" || etat === "ROSE") && termeTerrain
     ? getGestationProgress(reproductiveCycleProps.breedingDate, termeTerrain)?.remainingDays ?? null
@@ -541,10 +547,17 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
     }));
 
 
-  const retourSaisieTerrain = tabHref("identite") + "#actions-essentielles";
+  const retourSaisieTerrain = onglet === "sante" ? tabHref("sante") + "#vaccins-a-faire" : tabHref("identite") + "#actions-essentielles";
   const traitementTerrainHref = animal.statut === "ACTIF" ? withReturnTo(
     "/sanitaire/nouvel-evenement?" + new URLSearchParams({ animal: animal.nutrav, ficheSanitaire: "traitement" }), retourSaisieTerrain,
   ) : null;
+  function raccourciVaccin(action: (typeof vaccineActions)[number]) {
+    if (!action.protocoleId || !action.medicamentId) return null;
+    return withReturnTo("/sanitaire/nouvel-evenement?" + new URLSearchParams({
+      animal: nutrav, ficheSanitaire: "vaccin", protocole: action.protocoleId,
+      etape: action.etapeId, medicament: action.medicamentId, debut: action.dateMin.toISOString(), fin: action.dateMax.toISOString(),
+    }), retourSaisieTerrain);
+  }
   // Le lien ouvre seulement le brouillon : la saisie n'est jamais validée au clic.
   const terrainActions = ficheTerrainEssai && onglet === "identite" && animal.statut === "ACTIF" ? [
     ...vaccineActions.map((action) => {
@@ -560,12 +573,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
         priority: late ? 0 : due ? 1 : 2,
         href: tabHref("sante") + "#vaccins-a-faire",
         decisionKey: terrainVaccinDecisionKey(action),
-        saisieHref: action.protocoleId && action.medicamentId ? withReturnTo(
-          "/sanitaire/nouvel-evenement?" + new URLSearchParams({
-            animal: animal.nutrav, ficheSanitaire: "vaccin", protocole: action.protocoleId,
-            etape: action.etapeId, medicament: action.medicamentId, debut: action.dateMin.toISOString(), fin: action.dateMax.toISOString(),
-          }), retourSaisieTerrain,
-        ) : null,
+        saisieHref: raccourciVaccin(action),
       };
     }),
     ...(activeEchoRequest ? [{
@@ -599,8 +607,87 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
     { titre: "Sortis", produits: produitsTerrain.filter((veau) => veau.statut !== "ACTIF") },
   ];
 
+  const evenementsSante = onglet === "sante" ? animal.evenements.map((e) => ({
+    ...e,
+    symptomes: e.symptomes.map((s) => ({ id: s.id, libelle: s.libelle, typeEvenementId: s.typeEvenementId })),
+    reponses: e.reponses.map((r) => ({
+      id: r.id,
+      questionId: r.questionId,
+      libelleEnregistre: r.libelleEnregistre,
+      valeur: r.valeur,
+      questionType: r.question?.type ?? "TEXTE",
+    })),
+    traitements: animal.traitements
+      .filter((t) => t.evenementId === e.id)
+      .map((t) => ({
+        id: t.id,
+        medicamentId: t.medicamentId,
+        medicamentNom: t.medicamentNom,
+        dateDebut: t.dateDebut.toISOString(),
+        dureeJours: t.dureeJours,
+        voie: t.voie,
+        frequence: t.frequence,
+        dose: t.dose,
+        doseRecommandee: t.doseRecommandee,
+        uniteDosage: t.uniteDosage,
+        poidsUtilise: t.poidsUtilise,
+        motif: t.motif,
+        veterinaire: t.veterinaire,
+        statut: t.statut,
+        delaiAttenteViandeJ: delaisInconnus(t).viande ? null : t.delaiAttenteViandeJ ?? t.medicament?.delaiAttenteViandeJ ?? null,
+        delaiAttenteLaitJ: delaisInconnus(t).lait ? null : t.delaiAttenteLaitJ ?? t.medicament?.delaiAttenteLaitJ ?? null,
+        ordonnanceNumero: t.ordonnanceNumero,
+        ordonnanceId: t.ordonnanceId,
+        ordonnanceAAssocier: t.ordonnanceAAssocier,
+      })),
+  })) : [];
+  const traitementsOrphelinsSante = onglet === "sante" ? animal.traitements
+    .filter((t) => !t.evenementId)
+    .map((t) => ({
+      id: t.id,
+      medicamentId: t.medicamentId,
+      medicamentNom: t.medicamentNom,
+      dateDebut: t.dateDebut.toISOString(),
+      dureeJours: t.dureeJours,
+      voie: t.voie,
+      frequence: t.frequence,
+      dose: t.dose,
+      doseRecommandee: t.doseRecommandee,
+      uniteDosage: t.uniteDosage,
+      poidsUtilise: t.poidsUtilise,
+      motif: t.motif,
+      veterinaire: t.veterinaire,
+      statut: t.statut,
+      delaiAttenteViandeJ: delaisInconnus(t).viande ? null : t.delaiAttenteViandeJ ?? t.medicament?.delaiAttenteViandeJ ?? null,
+      delaiAttenteLaitJ: delaisInconnus(t).lait ? null : t.delaiAttenteLaitJ ?? t.medicament?.delaiAttenteLaitJ ?? null,
+      ordonnanceNumero: t.ordonnanceNumero,
+      ordonnanceId: t.ordonnanceId,
+      ordonnanceAAssocier: t.ordonnanceAAssocier,
+    })) : [];
+  const soinsDetails = onglet === "sante" ? <EvenementsSection
+    animalId={animal.id} affichageDelaiAttente={affichageDelaiAttente}
+    evenements={evenementsSante} traitementsOrphelins={traitementsOrphelinsSante} carnetCompact={ficheTerrainEssai}
+  /> : null;
+  const operationsCarnet: OperationCarnet[] = ficheTerrainEssai && onglet === "sante" ? vaccineActions.map((action) => ({
+    key: terrainVaccinDecisionKey(action), product: action.medicamentNom || action.etapeLabel,
+    medId: action.medicamentId, protocoleId: action.protocoleId,
+    stage: stadeVaccinCarnet(action.etapeLabel, action.typeEtape === "ENTRETIEN" ? "ENTRETIEN" : null),
+    date: action.statut === "A_FAIRE" || action.statut === "EN_RETARD" ? action.dateMax : action.dateMin,
+    status: action.statut, href: raccourciVaccin(action),
+  })).sort((a, b) => {
+    const ordre = { EN_RETARD: 0, A_FAIRE: 1, BIENTOT: 2, PREVU: 3 };
+    return ordre[a.status] - ordre[b.status] || a.date.getTime() - b.date.getTime();
+  }) : [];
+  const vaccinesBySource = new Map(actesVaccinaux.filter((v) => v.sourceId).map((v) => [v.sourceType + ":" + v.sourceId, v]));
+  const injectionById = new Map(animal.vaccinations.map((v) => [v.id, v.typeInjection]));
+  const vaccinsCarnet: VaccinCarnet[] = ficheTerrainEssai && onglet === "sante" ? historiqueVaccinalSante.map((v) => {
+    const acte = vaccinesBySource.get(v.sourceType + ":" + v.sourceId);
+    return { ...v, medId: acte?.medicamentId ?? null, protocoleId: acte?.protocoleId ?? null,
+      typeInjection: v.sourceType === "VACCINATION" && v.sourceId ? injectionById.get(v.sourceId) ?? null : null };
+  }) : [];
+
   return (
-    <div className="max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto min-h-screen bg-gray-50">
+    <div className={ficheTerrainEssai && onglet === "sante" ? "mx-auto min-h-screen max-w-6xl bg-gray-50" : "max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto min-h-screen bg-gray-50"}>
       {/* Header */}
       <div className="px-3 pt-3">
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-2xl border border-gray-100 bg-white p-3 shadow-sm sm:grid-cols-[auto_minmax(0,1fr)_auto]">
@@ -1017,6 +1104,17 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
 
         {/* ─── ONGLET SANTÉ ─── */}
         {onglet === "sante" && (
+          ficheTerrainEssai ? <CarnetSanteTerrain
+            operations={operationsCarnet}
+            vaccins={vaccinsCarnet}
+            evenements={evenementsSante}
+            traitementsOrphelins={traitementsOrphelinsSante}
+            affichage={affichageDelaiAttente}
+            traitementHref={traitementTerrainHref}
+            soinHref={animal.statut === "ACTIF" ? withReturnTo("/sanitaire/nouvel-evenement?animal=" + encodeURIComponent(animal.nutrav), tabHref("sante")) : null}
+            incertain={vaccinesUncertain}
+            mhe={mheStatus}
+          >{soinsDetails}</CarnetSanteTerrain> :
           <>
             <AnimalHealthOverview
               actions={vaccineActions.map(({ protocoleId, etapeId, etapeLabel, medicamentNom, statut, dateMin, dateMax }) => ({
@@ -1030,65 +1128,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               mhe={mheStatus}
               careCount={animal.evenements.length + animal.traitements.filter((t) => !t.evenementId).length}
             >
-              <EvenementsSection
-                animalId={animal.id}
-                affichageDelaiAttente={affichageDelaiAttente}
-                evenements={animal.evenements.map((e) => ({
-                  ...e,
-                  symptomes: e.symptomes.map((s) => ({ id: s.id, libelle: s.libelle, typeEvenementId: s.typeEvenementId })),
-                  reponses: e.reponses.map((r) => ({
-                    id: r.id,
-                    questionId: r.questionId,
-                    libelleEnregistre: r.libelleEnregistre,
-                    valeur: r.valeur,
-                    questionType: r.question?.type ?? "TEXTE",
-                  })),
-                  traitements: animal.traitements
-                    .filter((t) => t.evenementId === e.id)
-                    .map((t) => ({
-                      id: t.id,
-                      medicamentNom: t.medicamentNom,
-                      dateDebut: t.dateDebut.toISOString(),
-                      dureeJours: t.dureeJours,
-                      voie: t.voie,
-                      frequence: t.frequence,
-                      dose: t.dose,
-                      doseRecommandee: t.doseRecommandee,
-                      uniteDosage: t.uniteDosage,
-                      poidsUtilise: t.poidsUtilise,
-                      motif: t.motif,
-                      veterinaire: t.veterinaire,
-                      statut: t.statut,
-                      delaiAttenteViandeJ: delaisInconnus(t).viande ? null : t.delaiAttenteViandeJ ?? t.medicament?.delaiAttenteViandeJ ?? null,
-                      delaiAttenteLaitJ: delaisInconnus(t).lait ? null : t.delaiAttenteLaitJ ?? t.medicament?.delaiAttenteLaitJ ?? null,
-                      ordonnanceNumero: t.ordonnanceNumero,
-                      ordonnanceId: t.ordonnanceId,
-                      ordonnanceAAssocier: t.ordonnanceAAssocier,
-                    })),
-                }))}
-                traitementsOrphelins={animal.traitements
-                  .filter((t) => !t.evenementId)
-                  .map((t) => ({
-                    id: t.id,
-                    medicamentNom: t.medicamentNom,
-                    dateDebut: t.dateDebut.toISOString(),
-                    dureeJours: t.dureeJours,
-                    voie: t.voie,
-                    frequence: t.frequence,
-                    dose: t.dose,
-                    doseRecommandee: t.doseRecommandee,
-                    uniteDosage: t.uniteDosage,
-                    poidsUtilise: t.poidsUtilise,
-                    motif: t.motif,
-                    veterinaire: t.veterinaire,
-                    statut: t.statut,
-                    delaiAttenteViandeJ: delaisInconnus(t).viande ? null : t.delaiAttenteViandeJ ?? t.medicament?.delaiAttenteViandeJ ?? null,
-                    delaiAttenteLaitJ: delaisInconnus(t).lait ? null : t.delaiAttenteLaitJ ?? t.medicament?.delaiAttenteLaitJ ?? null,
-                    ordonnanceNumero: t.ordonnanceNumero,
-                    ordonnanceId: t.ordonnanceId,
-                    ordonnanceAAssocier: t.ordonnanceAAssocier,
-                  }))}
-              />
+              {soinsDetails}
             </AnimalHealthOverview>
           </>
         )}

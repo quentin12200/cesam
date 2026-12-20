@@ -16,6 +16,7 @@ import { useOriginNavigation } from "@/lib/use-origin-navigation";
 
 export interface TraitementRow {
   id: string;
+  medicamentId?: string | null;
   medicamentNom: string;
   dateDebut: string;
   dureeJours: number;
@@ -112,7 +113,7 @@ function SoinCard({ id, title, date, dateLabel, dateEnAvant = false, detail, sta
   );
 }
 
-function getSuiviTraitement(t: TraitementRow, affichageDelaiAttente?: string) {
+export function getSuiviTraitement(t: TraitementRow, affichageDelaiAttente?: string) {
   const now = new Date();
   const dateDebut = new Date(t.dateDebut);
   const dateFin = addDays(dateDebut, t.dureeJours);
@@ -136,11 +137,12 @@ function AvertissementSoin({ warnings }: { warnings: readonly (string | null)[] 
   </p>;
 }
 
-function TraitementCard({ t, affichageDelaiAttente, onTerminer, evenement }: {
+function TraitementCard({ t, affichageDelaiAttente, onTerminer, evenement, carnetCompact }: {
   t: TraitementRow;
   affichageDelaiAttente?: string;
   onTerminer: (id: string) => void;
   evenement?: string;
+  carnetCompact?: boolean;
 }) {
   const router = useRouter();
   const { hrefWithOrigin } = useOriginNavigation();
@@ -152,7 +154,7 @@ function TraitementCard({ t, affichageDelaiAttente, onTerminer, evenement }: {
     router.refresh();
   }
 
-  const status = t.statut === "ANNULE" ? "Annulé" : enCours ? "En cours" : t.statut === "TERMINE" ? "Terminé" : undefined;
+  const status = t.statut === "ANNULE" ? "Annulé" : enCours ? "En cours" : t.statut === "TERMINE" && !carnetCompact ? "Terminé" : undefined;
   const statusClass = enCours ? "bg-blue-100 text-blue-900" : "bg-slate-100 text-slate-700";
   return (
     <SoinCard id={`traitement-${t.id}`} title={t.medicamentNom} date={dateDebut} dateEnAvant
@@ -221,11 +223,12 @@ function TraitementCard({ t, affichageDelaiAttente, onTerminer, evenement }: {
   );
 }
 
-function EvenementCard({ animalId, evt, affichageDelaiAttente, onTerminer }: {
+function EvenementCard({ animalId, evt, affichageDelaiAttente, onTerminer, carnetCompact }: {
   animalId: string;
   evt: EvenementRow;
   affichageDelaiAttente?: string;
   onTerminer: (id: string) => void;
+  carnetCompact?: boolean;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -277,7 +280,7 @@ function EvenementCard({ animalId, evt, affichageDelaiAttente, onTerminer }: {
   return (
     <SoinCard id={`evenement-${evt.id}`} title={evt.type} date={evt.date}
       dateLabel={evt.categorie === "ACTION_ECHO" ? "Échéance" : undefined} detail={preview}
-      status={evt.resolu ? "Résolu" : planned ? "À prévoir" : "Ouvert"}
+      status={carnetCompact ? (planned && !evt.resolu ? "À prévoir" : undefined) : evt.resolu ? "Résolu" : planned ? "À prévoir" : "Ouvert"}
       statusClass={evt.resolu ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}
       warning={<AvertissementSoin warnings={warnings} />}>
       <div className="flex items-start justify-between gap-2 text-sm">
@@ -371,7 +374,7 @@ function EvenementCard({ animalId, evt, affichageDelaiAttente, onTerminer }: {
           </div>
           <div className="space-y-1.5">
             {evt.traitements.map((t) => (
-              <TraitementCard key={t.id} t={t} affichageDelaiAttente={affichageDelaiAttente} onTerminer={onTerminer} />
+              <TraitementCard key={t.id} t={t} affichageDelaiAttente={affichageDelaiAttente} onTerminer={onTerminer} carnetCompact={carnetCompact} />
             ))}
           </div>
         </div>
@@ -415,9 +418,10 @@ interface Props {
   evenements: EvenementRow[];
   traitementsOrphelins: TraitementRow[];
   affichageDelaiAttente?: string;
+  carnetCompact?: boolean;
 }
 
-export default function EvenementsSection({ animalId, evenements, traitementsOrphelins, affichageDelaiAttente }: Props) {
+export default function EvenementsSection({ animalId, evenements, traitementsOrphelins, affichageDelaiAttente, carnetCompact }: Props) {
   const router = useRouter();
 
   const [view, setView] = useState<"all" | "traitements" | "evenements">("all");
@@ -487,9 +491,9 @@ export default function EvenementsSection({ animalId, evenements, traitementsOrp
       {items.length > 0 ? (
         <div className="space-y-2">
           {items.map((item) => item.kind === "evenement" ? (
-            <EvenementCard key={`e-${item.evt.id}`} animalId={animalId} evt={item.evt} affichageDelaiAttente={affichageDelaiAttente} onTerminer={terminer} />
+            <EvenementCard key={`e-${item.evt.id}`} animalId={animalId} evt={item.evt} affichageDelaiAttente={affichageDelaiAttente} onTerminer={terminer} carnetCompact={carnetCompact} />
           ) : (
-            <TraitementCard key={`t-${item.t.id}`} t={item.t} evenement={item.evenement} affichageDelaiAttente={affichageDelaiAttente} onTerminer={terminer} />
+            <TraitementCard key={`t-${item.t.id}`} t={item.t} evenement={item.evenement} affichageDelaiAttente={affichageDelaiAttente} onTerminer={terminer} carnetCompact={carnetCompact} />
           ))}
         </div>
       ) : <p role="status" className="rounded-2xl border border-emerald-100 bg-white p-4 text-sm text-slate-700">

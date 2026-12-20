@@ -27,7 +27,9 @@ export default async function NouvelEvenementPage({ searchParams }: PageProps) {
     if (!cible || cible.sexbov !== "F" || cible.statut !== "ACTIF") notFound();
 
     const retour = safeReturnTo(returnTo ?? null);
-    const retourFiche = retour?.startsWith("/troupeau/0555?onglet=identite") ? retour : "/troupeau/0555#actions-essentielles";
+    // Le même formulaire sert depuis Résumé et depuis le carnet Santé de la fiche test.
+    const retourFiche = retour && /^\/troupeau\/0555\?onglet=(identite|sante)(?=[&#]|$)/.test(retour)
+      ? retour : "/troupeau/0555#actions-essentielles";
     const vaccin = ficheSanitaire === "vaccin";
     function param(valeur: unknown): valeur is string { return typeof valeur === "string" && valeur.length > 0 && valeur.length <= 180; }
     const trouve = vaccin && param(protocole) && param(etape) && param(medicament) && param(debut) && param(fin)
