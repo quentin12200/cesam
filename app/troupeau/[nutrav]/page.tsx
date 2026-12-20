@@ -141,7 +141,7 @@ async function getAnimal(nutrav: string, onglet: string) {
       taureau: { select: { id: true, nupere: true, nopere: true, traper: true, present: true } },
       groupe: { select: { id: true, nom: true, couleur: true } },
       veaux: {
-        select: { id: true, nutrav: true, nobovi: true, danais: true, sexbov: true, statut: true },
+        select: { sevreFait: true, id: true, nutrav: true, nobovi: true, danais: true, sexbov: true, statut: true },
         orderBy: { danais: "desc" },
       },
       vaccinations: {
@@ -194,6 +194,21 @@ async function getAnimal(nutrav: string, onglet: string) {
       sortie: true,
     },
   });
+}
+function jourParis() {
+  return new Date().toLocaleDateString("sv-SE", {timeZone:"Europe/Paris"});
+}
+async function planifierPeseeAction(jour: string): Promise<string> {
+  "use server";
+  if (!["lab","local"].includes(deploymentEnvironment(process.env) ?? "")) return "Essai Labo uniquement.";
+  const date = new Date(jour+"T12:00:00Z");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(jour) || isNaN(date.getTime()) || date.toISOString().slice(0,10)!==jour || jour < jourParis()) return "Choisis aujourd’hui ou une date future.";
+  const actif = await prisma.animal.findFirst({where:{nutrav:"0555",statut:"ACTIF",sexbov:"F"}, select:{id:true}});
+  if (!actif) return "Animal inactif.";
+  const texte = "Pesée prévue · 0555 · " + jour.split("-").reverse().join("/");
+  const id = "pesee-0555-"+jour;
+  await prisma.noteTerrain.upsert({where:{id},create:{id,texte},update:{texte,traitee:false}});
+  return "";
 }
 
 export default async function FicheAnimal({ params, searchParams }: PageProps) {
@@ -559,7 +574,19 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
     }), retourSaisieTerrain);
   }
   // Le lien ouvre seulement le brouillon : la saisie n'est jamais validée au clic.
+  const jourFiche = jourParis();
+  const [rappelsPesee, parageEnCours] = ficheTerrainEssai ? await Promise.all([
+    prisma.noteTerrain.findMany({where:{traitee:false,id:{startsWith:"pesee-"+animal.nutrav+"-"}},select:{id:true,texte:true}}),
+    prisma.parage.findFirst({where:{animalId:animal.id,statut:"A_VOIR"},select:{id:true}})
+  ]) : [[],null] as const;
   const terrainActions = ficheTerrainEssai && onglet === "identite" && animal.statut === "ACTIF" ? [
+    ...rappelsPesee.map(note => {
+      const jour = note.id.slice(-10);
+      return {key:note.id, noteId:note.id,label:"Pesée",detail:(jour < jourFiche ? "En retard · " : "Prévue le ")+jour.split("-").reverse().join("/"),
+        date:new Date(jour+"T12:00:00Z"),priority:jour < jourFiche ? 0 : jour===jourFiche ? 1 : 2,
+        href:tabHref("identite"), saisieHref:withReturnTo("/troupeau/pesee?animal="+encodeURIComponent(animal.nutrav), tabHref("identite")),decisionKey:null};
+    }),
+    ...(parageEnCours ? [{key:"parage-"+parageEnCours.id,label:"Parage",detail:"Voir la liste",date:null,priority:1,href:"/parage",saisieHref:null,decisionKey:null}] : []),
     ...vaccineActions.map((action) => {
       const late = action.statut === "EN_RETARD";
       const due = late || action.statut === "A_FAIRE";
@@ -610,7 +637,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
       formatDate(veau.danais) === formatDate(dernierVelageFiche.date)
     )
   );
-  const produitsEssentiel = veauxEssentiel.length === 0 && animal.velagesVache.length === 1 ? produitsTerrain : veauxEssentiel;
+  const produitsEssentiel = animal.tarieFaite ? [] : veauxEssentiel.filter(veau=>veau.statut==="ACTIF" && !veau.sevreFait);
   const groupesProduitsTerrain = [
     { titre: "Présents", produits: produitsTerrain.filter((veau) => veau.statut === "ACTIF") },
     { titre: "Sortis", produits: produitsTerrain.filter((veau) => veau.statut !== "ACTIF") },
@@ -748,9 +775,9 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               saillieDate={currentBreeding?.date.toISOString() ?? null}
               testReproEnabled={testReproEnabled}
               inlineActions={ficheTerrainEssai}
-              className={ficheTerrainEssai
-                ? `mt-2 [&>div:first-child]:gap-1.5 [&>div:first-child>button]:min-h-11 ${prioriteVelage ? "sm:[&>div:first-child]:grid-cols-5 [&>div:first-child>button:nth-child(4)]:hidden" : "sm:[&>div:first-child]:grid-cols-6"}`
-                : "p-0"}
+              terrain={ficheTerrainEssai ? {velageVisible:prioriteVelage,jour:jourFiche,parageEnCours:Boolean(parageEnCours)} : undefined}
+              planifierAction={ficheTerrainEssai ? planifierPeseeAction : undefined}
+              className={ficheTerrainEssai ? "mt-2" : "p-0"}
             />
   );
   return (
@@ -909,12 +936,41 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                   </p>}
                 </Link>
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-emerald-900/10 pt-1 text-sm">
-                  <Link href={tabHref("reproduction")+"#historique-velages"} className="inline-flex min-h-10 items-center font-semibold hover:underline">
-                    {animal.velagesVache.length} {animal.velagesVache.length === 1 ? "vêlage" : "vêlages"}
-                  </Link>
+                  <details className="group/veaux min-w-0 open:w-full">
+                    <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1 font-semibold text-emerald-900 hover:underline [&::-webkit-details-marker]:hidden">
+                      {animal.velagesVache.length} {animal.velagesVache.length===1 ? "vêlage" : "vêlages"}
+                      <ChevronDown size={16} className="group-open/veaux:rotate-180"/>
+                    </summary>
+                    <div id="produits-0555" className="scroll-mt-24 border-t border-slate-200 pb-1 pt-2">
+                      {produitsTerrain.length > 0 ? (
+                        <div className="space-y-2">
+                          {groupesProduitsTerrain.filter(g=>g.produits.length).map(({ titre, produits }) => (
+                            <div key={titre}>
+                              <h5 className="text-xs font-semibold text-slate-600">{titre} ({produits.length})</h5>
+                              {produits.length ? <ul className="divide-y divide-slate-200">
+                                {produits.map((veau) => (
+                                  <li key={veau.nutrav}>
+                                    <Link
+                                      href={withReturnTo("/troupeau/" + encodeURIComponent(veau.nutrav), tabHref("identite") + "#produits-0555")}
+                                      className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-0.5 py-1 text-sm font-medium text-green-800 hover:underline focus-visible:underline"
+                                    >
+                                      <span className="font-mono font-semibold">{veau.nutrav}</span>
+                                      {veau.nobovi && <span className="min-w-0 break-words">{veau.nobovi}</span>}
+                                      <span className="ml-auto text-xs text-slate-600">{formatDate(veau.danais)}</span>
+                                    </Link>
+                                  </li>
+                                ))}
+                              </ul> : <p className="mt-1 text-sm text-slate-600">Aucun veau lié</p>}
+                            </div>
+                          ))}
+                        </div>
+                      ) : <p className="text-sm text-slate-600">-</p>}
+                    </div>
+                    <Link href={tabHref("reproduction")+"#historique-velages"} className="block py-2 text-xs font-semibold underline">Historique des vêlages</Link>
+                  </details>
                   {produitsEssentiel.map(veau => (
                     <Link key={veau.nutrav} href={withReturnTo("/troupeau/" + encodeURIComponent(veau.nutrav), tabHref("identite"))}
-                      className="inline-flex min-h-10 max-w-full items-center gap-1.5 rounded-xl bg-white px-2.5 text-emerald-950 hover:bg-lime-100">
+                      className="inline-flex group-open/veaux:hidden min-h-10 max-w-full items-center gap-1.5 rounded-xl bg-white px-2.5 text-emerald-950 hover:bg-lime-100">
                       <strong>{veau.nutrav}</strong>
                       {veau.nobovi && <span className="break-all font-semibold">{veau.nobovi}</span>}
                       <span className="text-xs text-slate-600">{veau.statut === "ACTIF" ? "Présent" : "Sorti"}</span>
@@ -1095,41 +1151,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
             </div>
 
             </Rubrique>
-            <Rubrique titre="Famille et produits" icone={<Dna size={18}/>}>
-              {ficheTerrainEssai && <>
-                  <details className="group border-t border-slate-200">
-                    <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-700 [&::-webkit-details-marker]:hidden">
-                      <span className="font-semibold tabular-nums text-slate-900">{animal.velagesVache.length} {animal.velagesVache.length === 1 ? "vêlage" : "vêlages"}</span>
-                      <span className="inline-flex items-center gap-1 font-semibold text-green-800">
-                        Produits <ChevronDown aria-hidden="true" size={15} className="group-open:rotate-180" />
-                      </span>
-                    </summary>
-                    <div id="produits-0555" className="scroll-mt-24 border-t border-slate-200 pb-1 pt-2">
-                      {produitsTerrain.length > 0 ? (
-                        <div className="space-y-2">
-                          {groupesProduitsTerrain.map(({ titre, produits }) => (
-                            <div key={titre}>
-                              <h5 className="text-xs font-semibold text-slate-600">{titre} ({produits.length})</h5>
-                              {produits.length ? <ul className="divide-y divide-slate-200">
-                                {produits.map((veau) => (
-                                  <li key={veau.nutrav}>
-                                    <Link
-                                      href={withReturnTo("/troupeau/" + encodeURIComponent(veau.nutrav), tabHref("identite") + "#produits-0555")}
-                                      className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-0.5 py-1 text-sm font-medium text-green-800 hover:underline focus-visible:underline"
-                                    >
-                                      <span className="font-mono font-semibold">{veau.nutrav}</span>
-                                      {veau.nobovi && <span className="min-w-0 break-words">{veau.nobovi}</span>}
-                                    </Link>
-                                  </li>
-                                ))}
-                              </ul> : <p className="mt-1 text-sm text-slate-600">-</p>}
-                            </div>
-                          ))}
-                        </div>
-                      ) : <p className="text-sm text-slate-600">-</p>}
-                    </div>
-                  </details>
-              </>}
+            <Rubrique titre="Filiation et croissance" icone={<Dna size={18}/>}>
             {/* Parenté : une seule présentation des parents et de la naissance. */}
             <div className="bg-white rounded-xl shadow p-3">
               <h3 className="font-semibold text-gray-800 mb-1">Filiation &amp; vêlages</h3>

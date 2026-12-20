@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { X, Check } from "lucide-react";
 import Link from "next/link";
 import { echeanceTerrainVisible, lireDecisionsVaccinalesTerrain, terrainVaccinDecisionsStorageKey } from "@/lib/terrain-vaccine-decisions";
 
-type ActionTerrain = { key: string; label: string; detail: string; priority: number; href: string; saisieHref: string | null; decisionKey: string | null };
+type ActionTerrain = { noteId?: string; key: string; label: string; detail: string; priority: number; href: string; saisieHref: string | null; decisionKey: string | null };
 
 export default function TerrainActions({ actions, vaccinsARevoir, vaccinsHref, echo, traitementHref }: {
   echo?: React.ReactNode; actions: ActionTerrain[]; vaccinsARevoir: boolean; vaccinsHref: string; reproHref: string; traitementHref: string | null;
@@ -15,7 +16,22 @@ export default function TerrainActions({ actions, vaccinsARevoir, vaccinsHref, e
   const [expanded, setExpanded] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const [pending, setPending] = useState<ActionTerrain | null>(null);
+  const router = useRouter();
+  const [saving,setSaving] = useState(false);
+  async function terminer(noteId:string, fait:boolean) {
+    setSaving(true);
+    try {
+      const response = await fetch("/api/notes-terrain/"+encodeURIComponent(noteId), {
+        method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify({traitee:true})
+      });
+      if (!response.ok) throw new Error();
+      setMessage(fait ? "Rappel de pesée traité." : "Rappel de pesée annulé.");
+      router.refresh();
+    } catch {setMessage("Impossible de retirer le rappel.");}
+    finally {setSaving(false);}
+  }
   function annuler(action: ActionTerrain) {
+    if (action.noteId) {dialog.current?.close(); void terminer(action.noteId,false);return;}
     const key = action.decisionKey;
     if (!key) return;
     dialog.current?.close();
@@ -57,7 +73,7 @@ export default function TerrainActions({ actions, vaccinsARevoir, vaccinsHref, e
           <ul className="divide-y divide-slate-200">
             {(expanded ? visibles : visibles.slice(0, 3)).map((action) => (
               <li key={action.key} className="flex items-center gap-1">
-                {!action.decisionKey && echo ? echo : (<>
+                {action.key.startsWith("echo-") && echo ? echo : (<>
                 <Link
                   href={action.saisieHref ?? action.href}
                   aria-label={action.saisieHref ? "Ouvrir la saisie · " + action.label : undefined}
@@ -70,7 +86,8 @@ export default function TerrainActions({ actions, vaccinsARevoir, vaccinsHref, e
                   </span>
                   {action.saisieHref && <span className="shrink-0 rounded bg-green-100 px-1.5 py-0.5 text-xs font-semibold text-green-900">Saisir</span>}
                 </Link>
-                {action.decisionKey && <button type="button" onClick={() => {setPending(action); dialog.current?.showModal();}}
+                {action.noteId && <button type="button" disabled={saving} className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-emerald-800 hover:bg-emerald-100" title="Marquer le rappel comme traité" aria-label="Marquer le rappel comme traité" onClick={()=>{if(action.noteId && window.confirm("Retirer ce rappel comme traité ? Aucun poids ne sera saisi.")) void terminer(action.noteId,true);}}><Check size={18}/></button>}
+                {(action.decisionKey || action.noteId) && <button disabled={saving} type="button" onClick={() => {setPending(action); dialog.current?.showModal();}}
                   aria-label={"Annuler l’échéance · " + action.label + " · " + action.detail}
                   title="Annuler cette échéance" className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-red-50 hover:text-red-800">
                   <X size={19} aria-hidden="true"/>
@@ -86,7 +103,7 @@ export default function TerrainActions({ actions, vaccinsARevoir, vaccinsHref, e
         <h3 id="titre-annulation" className="text-lg font-bold">Annuler cette échéance ?</h3>
         <p className="mt-3 font-semibold">{pending?.label}</p>
         <p className="text-sm">{pending?.detail}</p>
-        <p className="my-4 text-sm text-slate-600">Elle disparaîtra du résumé et du carnet sur ce navigateur. Les soins enregistrés seront conservés.</p>
+        <p className="my-4 text-sm text-slate-600">{pending?.noteId ? "Le rappel sera retiré de la fiche et du calendrier. Les poids enregistrés seront conservés." : "Elle disparaîtra du résumé et du carnet sur ce navigateur. Les soins enregistrés seront conservés."}</p>
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className="min-h-11 rounded-xl bg-slate-100 px-3 text-sm font-bold" onClick={()=>dialog.current?.close()}>Garder</button>
           <button type="button" className="min-h-11 rounded-xl bg-red-700 px-3 text-sm font-bold text-white" onClick={()=>pending && annuler(pending)}>Oui, annuler</button>

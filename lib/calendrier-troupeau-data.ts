@@ -234,6 +234,14 @@ export async function chargerEvenementsCalendrier(fin: Date, aujourdhui = new Da
         })),
       aujourdhui,
     ),
-    ...evenementsNotes(notes),
+    ...evenementsNotes(notes).map(event => {
+      const match = /^Pesée prévue · (\d+) · (\d{2})\/(\d{2})\/(\d{4})$/.exec(event.titre);
+      if (!match) return event;
+      const [, nutrav, jj, mm, an] = match;
+      const jour = [an,mm,jj].join("-");
+      const actuel = aujourdhui.toLocaleDateString("sv-SE", {timeZone:"Europe/Paris"});
+      return {...event, jour: jour < actuel ? actuel : jour, titre:"Pesée prévue", animal:{nutrav,nom:null},
+        detail:"Prévue le "+[jj,mm,an].join("/"), href:"/troupeau/"+nutrav+"?onglet=identite#actions-essentielles"};
+    }),
   ];
 }
