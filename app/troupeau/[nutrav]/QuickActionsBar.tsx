@@ -13,7 +13,15 @@ const pictos = {
   chaleur: <Flame />,
   saillie: <Dna />,
   echo: <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2.5"/><path d="M12 17v4m-4 0h8M6 10h3l2-4 2.5 8 2-4H18"/></svg>,
-  velage: <svg viewBox="0 0 24 24"><path d="M6 8C1 4 0 10 6 11m12-3c5-4 6 2 0 3M6 16V9c0-6 12-6 12 0v7M9 10v1m6-1v1"/><rect x="5" y="14" width="14" height="7" rx="3.5"/><path d="M9 17v1m6-1v1"/></svg>,
+  velage: (
+    <svg viewBox="0 0 112 88" aria-hidden="true">
+      <g strokeWidth="4.3">
+        <path d="M9 6Q29 4 34 5C42 5 44 14 50 8C56 0 63 4 65 11C67 17 75 18 72 33C70 41 77 47 75 52M46 19Q33 9 23 14C17 18 30 33 44 27M56 31Q57 33 60 33M67 52l.5 1M35 37C36 51 49 48 56 56Q61 62 69 59M3 82C3 68 16 45 39 46"/>
+        <path d="M80 84C79 77 81 70 73 65C66 61 67 52 75 52C81 52 81 48 87 49Q93 50 94 56Q102 53 108 60Q102 68 92 63M95 65C95 75 104 73 106 84"/>
+      </g>
+      <circle cx="82" cy="57" r="2.2" fill="currentColor" stroke="none"/>
+    </svg>
+  ),
   evenement: <ClipboardPlus />,
   parage: (
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -111,7 +119,7 @@ export default function QuickActionsBar({
   function tuile(label: string, icon: keyof typeof pictos, onClick: () => void, actif = false) {
     return <button type="button" disabled={busy} onClick={onClick}
       className={`group flex flex-auto items-center justify-center gap-2 rounded-xl px-3 py-2 transition-colors focus-visible:ring-2 focus-visible:ring-lime-200 ${icon === "velage" ? "basis-full min-h-14 bg-[#edfa83] text-base font-bold text-emerald-950 hover:bg-lime-100" : actif ? "min-h-11 text-sm font-medium bg-lime-200 text-emerald-950" : "min-h-11 text-sm font-medium bg-white/[0.065] text-white hover:bg-white/15"}`}>
-      <span aria-hidden="true" className={`shrink-0 ${icon === "velage" ? "[&>svg]:size-7" : "[&>svg]:size-5"} [&>svg]:fill-none [&>svg]:stroke-current [&>svg]:stroke-[1.7] [&>svg]:[stroke-linecap:round] [&>svg]:[stroke-linejoin:round] ${actif || icon === "velage" ? "text-emerald-950" : "text-lime-200"}`}>{pictos[icon]}</span>{label}
+      <span aria-hidden="true" className={`shrink-0 ${icon === "velage" ? "[&>svg]:w-11 [&>svg]:h-9" : "[&>svg]:size-5"} [&>svg]:fill-none [&>svg]:stroke-current [&>svg]:stroke-[1.7] [&>svg]:[stroke-linecap:round] [&>svg]:[stroke-linejoin:round] ${actif || icon === "velage" ? "text-emerald-950" : "text-lime-200"}`}>{pictos[icon]}</span>{label}
     </button>;
   }
   const dejaParage = parageAjoute || terrain?.parageEnCours;
