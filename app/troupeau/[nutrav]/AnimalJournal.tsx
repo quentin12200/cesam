@@ -39,12 +39,16 @@ export default function AnimalJournal({ entries, alerts, registryHref, frise, in
   const visible = filter === "all" ? entries : entries.filter((entry) => !entry.naissance && entry.category === filter);
 
   if (frise) {
-    const jours = new Map<string, JournalEntry[]>();
+    const jours = new Map<string, (JournalEntry & {nombre: number})[]>();
     for (const acte of visible) {
       const jour = dateFormat.format(new Date(acte.date));
       const groupe = jours.get(jour);
-      if (groupe) groupe.push(acte);
-      else jours.set(jour, [acte]);
+      const identique = acte.id.startsWith("echo-") && groupe?.find(a =>
+        a.id.startsWith("echo-") && a.title === acte.title && a.detail === acte.detail && a.link?.href === acte.link?.href
+      );
+      if (identique) identique.nombre++;
+      else if (groupe) groupe.push({...acte, nombre:1});
+      else jours.set(jour, [{...acte, nombre:1}]);
     }
     return <section aria-labelledby="titre-frise" className="rounded-2xl bg-white px-3 py-3 text-emerald-950 shadow-sm sm:px-5">
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -68,7 +72,8 @@ export default function AnimalJournal({ entries, alerts, registryHref, frise, in
                 const contenu = <>
                   <Icon aria-hidden="true" size={17} className={"shrink-0 "+couleur}/>
                   <span className="min-w-0 flex-1 break-words text-sm font-semibold text-slate-900">
-                    {acte.title}
+                    {acte.title}{" "}
+                    {acte.nombre > 1 && <span className="text-xs font-medium text-slate-600">· {acte.nombre} saisies</span>}
                     {acte.detail && <span className="block text-xs font-normal text-slate-600 sm:ml-2 sm:inline">{acte.detail}</span>}
                   </span>
                   {acte.link && <ChevronRight size={15} className="shrink-0 text-emerald-700" aria-hidden="true"/>}
