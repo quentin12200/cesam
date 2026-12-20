@@ -216,6 +216,30 @@ function anciennetePoids(debut: string, fin: string, categorie: string) {
   const seuil = ["VEAU_M","VELLE","PRESELECTION_GENISSE"].includes(categorie) ? 30 : categorie.endsWith("_GENISSE") ? 60 : 90;
   return {texte, couleur: jours <= seuil ? "bg-emerald-600" : jours <= seuil*2 ? "bg-orange-500" : "bg-red-600"};
 }
+async function enregistrerDateFicheAction(nutrav:string, type:"tarissement"|"engraissement", jour:string):Promise<string> {
+  "use server";
+  if (nutrav !== "0555" || !["lab","local"].includes(deploymentEnvironment(process.env) ?? "")) return "Essai Labo uniquement.";
+  if (type !== "tarissement" && type !== "engraissement") return "Événement invalide.";
+  const date = new Date(jour+"T12:00:00Z");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(jour) || isNaN(date.getTime()) || date.toISOString().slice(0,10)!==jour || jour>jourParis()) return "Choisis une date valide, au plus tard aujourd’hui.";
+  return prisma.$transaction(async tx => {
+    const vache = await tx.animal.findUnique({where:{nutrav},include:{velagesVache:{orderBy:{date:"desc"},take:1,select:{date:true}}}});
+    if (!vache || vache.statut!=="ACTIF" || vache.sexbov!=="F") return "Fiche indisponible.";
+    if (jour<vache.danais.toISOString().slice(0,10)) return "La date précède la naissance.";
+    const tarir = type==="tarissement";
+    if (tarir && (!vache.tarieFaite || vache.dateTarie)) return "Le statut ou la date a changé. Actualise la fiche.";
+    const dernier = vache.velagesVache[0]?.date;
+    if (tarir && dernier && jour<dernier.toISOString().slice(0,10)) return "La date doit suivre le dernier vêlage.";
+    const where = {id:vache.id};
+    const precedent = tarir ? {dateTarie:vache.dateTarie} : {categorie:vache.categorie};
+    const etape = {op:"update",model:"animal",where,data:precedent,
+      conduite:{type,jour}};
+    await tx.animal.update({where,data:tarir ? {dateTarie:date} : {categorie:"ENGRAISSEMENT"}});
+    await tx.actionLog.create({data:{type:"PATCH_ANIMAL",description:(tarir ? "Tarissement" : "Début d’engraissement")+" · "+nutrav+" · "+jour, revertData:JSON.stringify([etape])}});
+    return "";
+  });
+}
+
 async function planifierPeseeAction(jour: string): Promise<string> {
   "use server";
   if (!["lab","local"].includes(deploymentEnvironment(process.env) ?? "")) return "Essai Labo uniquement.";
@@ -495,13 +519,48 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
   const paragesRealises = ficheTerrainEssai && onglet==="identite"
     ? await prisma.parage.findMany({where:{animalId:animal.id,statut:"FAIT"},select:{id:true,dateFait:true,notes:true,evenementId:true}}) : [];
   const friseComplement: JournalEntry[] = [];
+  let debutConnu = false;
   if (ficheTerrainEssai && onglet==="identite") {
     const repro = {href:tabHref("reproduction"), label:"Voir la reproduction"};
     friseComplement.push({id:"naissance",date:animal.danais.toISOString(),category:"repro",naissance:true,title:"Naissance"});
     for (const chaleur of animal.chaleurs) {
       friseComplement.push({id:"chaleur-"+chaleur.id,date:chaleur.date.toISOString(),category:"repro",title:"Chaleur",detail:chaleur.notes ?? undefined,link:repro});
     }
-    if (animal.dateTarie) friseComplement.push({id:"tarissement",date:animal.dateTarie.toISOString(),category:"repro", title:"Tarissement",link:repro});
+    const periodes = new Map<string,Date>();
+    const noterTarissement = (date:Date) => {
+      if (!isNaN(date.getTime())) periodes.set(date.toLocaleDateString("sv-SE",{timeZone:"Europe/Paris"}),date);
+    };
+    if (animal.dateTarie) noterTarissement(animal.dateTarie);
+    // Lors du vêlage, la date de tarissement du cycle précédent est conservée dans la sauvegarde de la mère.
+    const traces = await prisma.actionLog.findMany({
+      where:{reverted:false, OR:[
+        {type:"CREATE_VELAGE",revertData:{contains:JSON.stringify(animal.nutrav)}},
+        {type:"PATCH_ANIMAL",OR:[{revertData:{contains:JSON.stringify(animal.id)}},{revertData:{contains:JSON.stringify(animal.nutrav)}}]}
+      ]},select:{id:true,type:true,revertData:true},orderBy:{createdAt:"desc"}
+    });
+    let cycleCourant = true;
+    const debuts = new Set<string>();
+    for (const trace of traces) {
+      let etapes;
+      try { etapes = JSON.parse(trace.revertData); } catch {continue;}
+      if (!Array.isArray(etapes)) continue;
+      if (trace.type==="CREATE_VELAGE" && !etapes.some(e=>e?.model==="velage" && e.op==="delete" && animal.velagesVache.some(v=>v.id===e.id))) continue;
+      for (const e of etapes) {
+        if (e?.model!=="animal" || e.op!=="update" || (e.where?.id!==animal.id && e.where?.nutrav!==animal.nutrav)) continue;
+        if (trace.type==="CREATE_VELAGE" && e.data?.tarieFaite && typeof e.data.dateTarie==="string") noterTarissement(new Date(e.data.dateTarie));
+        if (trace.type!=="PATCH_ANIMAL") continue;
+        const jour = e.conduite?.jour;
+        if (e.conduite?.type==="engraissement" && typeof jour==="string" && !debuts.has(jour)) {
+          const date = new Date(jour+"T12:00:00Z");
+          if (isNaN(date.getTime())) continue;
+          debuts.add(jour);
+          if (cycleCourant) debutConnu = true;
+          friseComplement.push({id:"engraissement-"+trace.id,date:date.toISOString(),category:"repro",conduite:true,title:"Début d’engraissement"});
+        }
+        if (e.data && typeof e.data==="object" && "categorie" in e.data) cycleCourant=false;
+      }
+    }
+    for (const [jour,date] of periodes) friseComplement.push({id:"tarissement-"+jour,date:date.toISOString(),category:"repro",title:"Tarissement",link:repro});
     for (const parage of paragesRealises) {
       if (parage.dateFait) friseComplement.push({id:"parage-"+parage.id,date:parage.dateFait.toISOString(),category:"sante",title:"Parage",detail:parage.notes ?? undefined,link:{href:"/parage",label:"Voir les parages"}});
     }
@@ -550,12 +609,13 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
         link: { href: "/reproduction", label: "Voir la reproduction" },
       }];
     }),
-    ...animal.velagesVache.map((velage): JournalEntry => {
+    ...animal.velagesVache.map((velage, index): JournalEntry => {
       const calves = velage.veauxDetails.length
         ? velage.veauxDetails.flatMap((veau) => veau.animal ? [veau.animal] : [])
         : velage.veau ? [velage.veau] : [];
       return {
         id: `velage-${velage.id}`,
+        ivv: ivvList[index]?.ivv,
         date: velage.date.toISOString(),
         category: "repro",
         title: ["Vêlage", ...calves.map((calf) => [calf.nutrav, calf.nobovi].filter(Boolean).join(" "))].join(" · "),
@@ -1112,6 +1172,8 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               {animal.statut === "ACTIF" && (
                 <div className="border-t border-gray-100 bg-gray-50 px-3 py-2 flex flex-wrap gap-2 [&_button]:min-h-11">
                   <CategorieButton
+                    dates={ficheTerrainEssai ? {jour:jourFiche,manqueTarissement:animal.tarieFaite && !animal.dateTarie,debutConnu} : undefined}
+                    enregistrerDateAction={ficheTerrainEssai ? enregistrerDateFicheAction.bind(null,animal.nutrav) : undefined}
                     nutrav={animal.nutrav}
                     sexbov={animal.sexbov}
                     danais={animal.danais.toISOString()}

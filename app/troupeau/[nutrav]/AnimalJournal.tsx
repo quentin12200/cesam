@@ -21,6 +21,8 @@ export type JournalEntry = {
   calves?: { href: string; label: string }[];
   breedingId?: string;
   naissance?: boolean;
+  ivv?: number;
+  conduite?: boolean;
 };
 
 const dateFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeZone: "Europe/Paris" });
@@ -36,11 +38,14 @@ export default function AnimalJournal({ entries, alerts, registryHref, frise, in
 }) {
   const [filter, setFilter] = useState<(typeof filters)[number]>("all");
   const [limit, setLimit] = useState(initialLimit);
-  const visible = filter === "all" ? entries : entries.filter((entry) => !entry.naissance && entry.category === filter);
+  const visible = filter === "all" ? entries : entries.filter((entry) => !entry.naissance && !entry.conduite && entry.category === filter);
+  const [special, setSpecial] = useState("");
 
   if (frise) {
     const jours = new Map<string, (JournalEntry & {nombre: number})[]>();
-    for (const acte of visible) {
+    const selection = special === "velages" ? entries.filter(e=>e.id.startsWith("velage-"))
+      : special === "conduite" ? entries.filter(e=>e.conduite || e.id.startsWith("tarissement")) : visible;
+    for (const acte of selection) {
       const jour = dateFormat.format(new Date(acte.date));
       const groupe = jours.get(jour);
       const identique = acte.id.startsWith("echo-") && groupe?.find(a =>
@@ -53,10 +58,18 @@ export default function AnimalJournal({ entries, alerts, registryHref, frise, in
     return <section aria-labelledby="titre-frise" className="rounded-2xl bg-white px-3 py-3 text-emerald-950 shadow-sm sm:px-5">
       <div className="mb-2 flex items-center justify-between gap-2">
         <h3 id="titre-frise" className="text-base font-bold tracking-tight">Frise de vie</h3>
-        <select aria-label="Filtrer la frise" value={filter}
-          onChange={e=>{setFilter(e.target.value as typeof filter); setLimit(initialLimit);}}
+        <select aria-label="Filtrer la frise" value={special || filter}
+          onChange={e=>{
+            const key = e.target.value;
+            const standard = filters.find(f=>f===key);
+            setSpecial(standard ? "" : key);
+            setFilter(standard ?? "all");
+            setLimit(initialLimit);
+          }}
           className="min-h-10 max-w-[57%] rounded-xl bg-[#edf4ee] px-2 text-sm font-semibold">
           {filters.map(key=><option key={key} value={key}>{key==="all" ? "Tout" : key==="repro" ? "Reproduction" : categories[key].label}</option>)}
+          {entries.some(e=>e.id.startsWith("velage-")) && <option value="velages">Vêlages</option>}
+          {entries.some(e=>e.conduite || e.id.startsWith("tarissement")) && <option value="conduite">Conduite</option>}
         </select>
       </div>
       {!jours.size && <p className="pb-2 text-sm text-slate-600">Aucun événement pour ce filtre.</p>}
@@ -67,12 +80,13 @@ export default function AnimalJournal({ entries, alerts, registryHref, frise, in
             <div className="relative min-w-0 border-l-2 border-emerald-100 pb-2 pl-3 sm:pl-5">
               <span aria-hidden="true" className="absolute -left-[6px] top-[17px] size-2.5 rounded-full bg-emerald-700 ring-4 ring-white"/>
               {actes.map(acte=>{
-                const Icon = acte.naissance ? Leaf : acte.category==="pesees" ? Scale : acte.id.startsWith("vaccin-") ? Syringe : acte.category==="sante" ? HeartPulse : acte.id.startsWith("velage-") ? Baby : Dna;
-                const couleur = acte.naissance ? "text-emerald-700" : acte.category==="pesees" ? "text-sky-700" : acte.category==="sante" ? "text-emerald-700" : "text-violet-700";
+                const Icon = acte.naissance || acte.conduite || acte.id.startsWith("tarissement") ? Leaf : acte.category==="pesees" ? Scale : acte.id.startsWith("vaccin-") ? Syringe : acte.category==="sante" ? HeartPulse : acte.id.startsWith("velage-") ? Baby : Dna;
+                const couleur = acte.naissance || acte.conduite || acte.id.startsWith("tarissement") ? "text-emerald-700" : acte.category==="pesees" ? "text-sky-700" : acte.category==="sante" ? "text-emerald-700" : "text-violet-700";
                 const contenu = <>
                   <Icon aria-hidden="true" size={17} className={"shrink-0 "+couleur}/>
                   <span className="min-w-0 flex-1 break-words text-sm font-semibold text-slate-900">
                     {acte.title}{" "}
+                    {acte.ivv != null && acte.ivv > 0 && <span title="Intervalle depuis le vêlage précédent" className="ml-1 inline-block whitespace-nowrap rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-900">IVV {acte.ivv} j</span>}
                     {acte.nombre > 1 && <span className="text-xs font-medium text-slate-600">· {acte.nombre} saisies</span>}
                     {acte.detail && <span className="block text-xs font-normal text-slate-600 sm:ml-2 sm:inline">{acte.detail}</span>}
                   </span>
@@ -81,7 +95,6 @@ export default function AnimalJournal({ entries, alerts, registryHref, frise, in
                 const style = "flex min-h-11 items-center gap-2 rounded-lg py-1.5 sm:px-2";
                 return <div key={acte.id} className="border-b border-slate-100 last:border-0">
                   {acte.link ? <a href={acte.link.href} title={acte.link.label} className={style+" hover:bg-emerald-50"}>{contenu}</a> : <div className={style}>{contenu}</div>}
-                  {acte.breedingId && <BreedingDateEditor id={acte.breedingId} date={acte.date}/>}
                   {acte.calves?.map(veau=><Link className="ml-6 inline-flex min-h-10 items-center text-xs font-semibold text-emerald-800 underline" key={veau.href} href={veau.href}>{veau.label}</Link>)}
                 </div>;
               })}

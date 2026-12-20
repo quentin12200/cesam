@@ -18,13 +18,33 @@ interface Props {
   danais: string;
   estGenisse: boolean;
   categorie: string | null;
+  dates?: {jour:string; manqueTarissement:boolean; debutConnu:boolean};
+  enregistrerDateAction?: (type:"tarissement"|"engraissement", jour:string)=>Promise<string>;
 }
 
-export default function CategorieButton({ nutrav, sexbov, danais, estGenisse, categorie }: Props) {
+export default function CategorieButton({ nutrav, sexbov, danais, estGenisse, categorie, dates, enregistrerDateAction }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  const [typeDate, setTypeDate] = useState<"tarissement"|"engraissement"|null>(null);
+  const [jour, setJour] = useState("");
+  const [erreur, setErreur] = useState("");
+  function ouvrirDate(type:"tarissement"|"engraissement") {
+    setJour(type==="engraissement" && categorie!=="ENGRAISSEMENT" ? dates?.jour ?? "" : "");
+    setErreur(""); setTypeDate(type); setOpen(false);
+  }
+  async function confirmer() {
+    if (!typeDate || !enregistrerDateAction || saving) return;
+    setSaving(true);
+    try {
+      const message = await enregistrerDateAction(typeDate, jour);
+      if (message) { setErreur(message); return; }
+      setTypeDate(null);
+      router.refresh();
+    } catch {setErreur("Enregistrement impossible. Vérifie la date et réessaie.");}
+    finally {setSaving(false);}
+  }
   const cats = getCategoriesDisponibles(sexbov);
   const currentLabel = getCategorieLabel(sexbov, new Date(danais), estGenisse, categorie);
   const currentCat = (categorie as CategorieAnimal | null) ?? null;
@@ -54,6 +74,19 @@ export default function CategorieButton({ nutrav, sexbov, danais, estGenisse, ca
         Changer catégorie
       </button>
 
+      {dates?.manqueTarissement && <button type="button" className="text-xs font-semibold text-emerald-800 underline" onClick={()=>ouvrirDate("tarissement")}>Dater le tarissement</button>}
+      {dates && categorie==="ENGRAISSEMENT" && !dates.debutConnu && <button type="button" className="text-xs font-semibold text-emerald-800 underline" onClick={()=>ouvrirDate("engraissement")}>Dater le début d’engraissement</button>}
+      {dates && typeDate && <SelectionModal title={typeDate==="tarissement" ? "Date de tarissement" : "Début d’engraissement"} onClose={()=>{if(!saving)setTypeDate(null);}} maxWidth="sm">
+        <div className="space-y-3 p-4 text-sm">
+          <label className="block">Date réelle pour le {nutrav}
+            <input type="date" value={jour} min={danais.slice(0,10)} max={dates.jour} onChange={e=>setJour(e.target.value)} className="mt-1 block w-full rounded-lg border p-2"/>
+          </label>
+          {erreur && <p role="alert" className="text-red-700">{erreur}</p>}
+          <button type="button" disabled={!jour || saving} className="min-h-11 w-full rounded-xl bg-emerald-900 text-white disabled:opacity-50" onClick={confirmer}>
+            {typeDate==="engraissement" && categorie!=="ENGRAISSEMENT" ? "Passer en engraissement" : "Enregistrer la date"}
+          </button>
+        </div>
+      </SelectionModal>}
       {open && (
         <SelectionModal title="Changer la catégorie" onClose={() => setOpen(false)} maxWidth="sm">
           <div className="p-4">
@@ -74,7 +107,7 @@ export default function CategorieButton({ nutrav, sexbov, danais, estGenisse, ca
               {cats.map((cat) => (
                 <button
                   key={cat}
-                  onClick={() => changeCategorie(cat)}
+                  onClick={() => dates && cat === "ENGRAISSEMENT" ? ouvrirDate("engraissement") : changeCategorie(cat)}
                   disabled={saving || cat === currentCat}
                   className={`w-full py-3 rounded-xl text-sm font-semibold border-2 transition-colors ${
                     cat === currentCat
