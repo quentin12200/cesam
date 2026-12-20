@@ -39,6 +39,7 @@ import {
   Printer,
   GitBranch,
   ChevronDown,
+  Activity, BookOpen, Dna, Syringe, Plus, ChevronRight,
 } from "lucide-react";
 import { differenceInDays, differenceInYears } from "date-fns";
 import EditAnimalDrawer from "./EditAnimalDrawer";
@@ -426,7 +427,6 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
     : null;
   const termeDepasseTerrain = joursAvantTermeTerrain !== null && joursAvantTermeTerrain < 0;
   const statutTerrain = termeDepasseTerrain ? "Terme dépassé" : etat ? getEtatLabel(etat) : "-";
-  const dernierePeseeTerrain = pesees.at(-1);
 
   const activeHeat = animal.statut === "ACTIF"
     ? getActiveHeat(animal.chaleurs, animal.saillies)
@@ -686,6 +686,20 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
       typeInjection: v.sourceType === "VACCINATION" && v.sourceId ? injectionById.get(v.sourceId) ?? null : null };
   }) : [];
 
+  function Liste({children}: {children:React.ReactNode}) {
+    return ficheTerrainEssai ? <div className="rounded-2xl bg-white shadow-sm">{children}</div> : <>{children}</>;
+  }
+  const prioriteVelage = termeDepasseTerrain && animal.statut === "ACTIF";
+  function Rubrique({titre, icone, children}: {titre:string; icone:React.ReactNode; children:React.ReactNode}) {
+    if (!ficheTerrainEssai) return <>{children}</>;
+    return <details open={titre === "Pesées et performances" && pesee === "1" ? true : undefined} className="group/ligne border-b border-emerald-950/10 last:border-0">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-3 py-2 text-sm font-semibold text-emerald-950 hover:bg-emerald-50 [&::-webkit-details-marker]:hidden">
+        <span className="text-emerald-700">{icone}</span>{titre}
+        <ChevronRight className="ml-auto text-emerald-700 transition-transform group-open/ligne:rotate-90" size={16}/>
+      </summary>
+      <div className="space-y-2 p-2">{children}</div>
+    </details>;
+  }
   const outilsFiche = (
             <div className="ml-auto inline-flex items-center rounded-xl border border-gray-200 bg-gray-50 p-1 [&>button]:!m-0 [&>button]:!bg-transparent [&>button]:!shadow-none">
               <EditAnimalDrawer
@@ -726,7 +740,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               testReproEnabled={testReproEnabled}
               inlineActions={ficheTerrainEssai}
               className={ficheTerrainEssai
-                ? "mx-3 mt-2 rounded-xl bg-[#edf4ee] p-1.5 [&>div:first-child]:gap-1.5 sm:[&>div:first-child]:grid-cols-6 [&>div:first-child>button]:min-h-11 [&>div:first-child>button]:bg-white [&>div:first-child>button]:text-emerald-950 [&>div:first-child>button:hover]:bg-lime-100 [&>div:first-child>button:nth-child(4)]:bg-[#123d32] [&>div:first-child>button:nth-child(4)]:text-white"
+                ? `mt-2 [&>div:first-child]:gap-1.5 [&>div:first-child>button]:min-h-11 ${prioriteVelage ? "sm:[&>div:first-child]:grid-cols-5 [&>div:first-child>button:nth-child(4)]:hidden" : "sm:[&>div:first-child]:grid-cols-6"}`
                 : "p-0"}
             />
   );
@@ -734,28 +748,30 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
     <div className={ficheTerrainEssai && onglet === "sante" ? "mx-auto min-h-screen max-w-6xl bg-gray-50" : "max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto min-h-screen bg-gray-50"}>
       {/* Header */}
       {ficheTerrainEssai ? (
-        <header className="relative mx-3 mt-2 rounded-2xl sm:grid sm:grid-cols-[1fr_auto] sm:items-center bg-[#edf4ee] px-3 py-2 text-emerald-950">
-          <div className="flex items-center gap-2 pr-20 sm:pr-2">
-            <BackButton />
-            <div className="min-w-0 flex-1">
-              <h2 className="flex flex-wrap items-baseline gap-x-2">
-                <span className="text-2xl font-extrabold tabular-nums">{animal.nutrav}</span>
-                {animal.nobovi?.trim() && <span className="break-all text-lg font-bold">{animal.nobovi}</span>}
-                <span className="text-sm">{getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie)} · {formatAge(animal.danais)}</span>
-              </h2>
-            </div>
+        <header className="relative isolate mx-3 mt-3 rounded-[22px] bg-[#103d34] p-4 text-white">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[22px]">
+            {[0,1,2,3,4,5].map(i=><div key={i} style={{right:-90+i*13,top:-170+i*9}} className="absolute h-80 w-72 rotate-45 rounded-[42%] border border-lime-100/15"/>)}
+          </div>
+          <div className="flex items-center gap-3 pr-16">
+            <BackButton className="rounded-full bg-white/10 p-2 text-white hover:bg-white/20" />
+            <h2 className="flex flex-wrap items-baseline gap-x-3">
+              <span className="text-3xl font-extrabold tracking-tight">{animal.nutrav}</span>
+              {animal.nobovi?.trim() && <span className="break-all text-xl font-bold">{animal.nobovi}</span>}
+              <span className="text-sm text-emerald-100">{getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie)} · {formatAge(animal.danais)}</span>
+            </h2>
           </div>
           <details className="group sm:col-span-2 sm:row-start-2">
-              <summary className="absolute right-3 top-1 flex min-h-11 cursor-pointer list-none items-center gap-1 px-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+              <summary className="absolute right-3 top-3 flex min-h-11 cursor-pointer list-none items-center gap-1 px-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
                 Fiche <ChevronDown size={16} className="group-open:rotate-180" />
               </summary>
-            <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 py-2 text-emerald-950 bg-white rounded-xl px-2 mt-3">
             <span className="text-sm">N° national · {animal.numeroNational ?? "à compléter"}</span>
             {outilsFiche}
             </div>
           </details>
-          <div className="flex flex-wrap items-center gap-2 sm:col-start-2 sm:row-start-1 sm:pr-20">
-            {etat && <Link href={tabHref("reproduction")} className={`rounded-lg px-2 py-1 text-sm font-bold hover:underline ${termeDepasseTerrain ? "bg-red-100 text-red-900" : getBadgeClass(etat)}`}>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {etat && <Link href={tabHref("reproduction")} className="inline-flex items-center gap-2 text-sm font-semibold hover:underline">
+              <span className={`h-2 w-2 rounded-full ${termeDepasseTerrain ? "bg-orange-300" : "bg-lime-200"}`}/>
               {statutTerrain}{termeDepasseTerrain && joursAvantTermeTerrain !== null ? ` de ${Math.abs(joursAvantTermeTerrain)} j` : ""}
             </Link>}
               {animal.demandesEchographie.length > 0 && (
@@ -769,7 +785,15 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               {animal.statut !== "ACTIF" && (
                 <span className="rounded-full bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-600">{animal.statut}</span>
               )}
+            {animal.statut === "ACTIF" && <div className="flex w-full gap-2 sm:ml-auto sm:w-auto">
+              {prioriteVelage && <Link href={withReturnTo("/velage?nouveau=1&mere="+encodeURIComponent(animal.nutrav),tabHref(onglet))} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-lime-200 px-4 text-sm font-bold text-emerald-950 hover:bg-lime-100"><Plus size={16}/>Vêlage</Link>}
+              {onglet === "identite" && traitementTerrainHref && <Link href={traitementTerrainHref} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-white/15 px-4 text-sm font-bold hover:bg-white/25"><Syringe size={16}/>Traitement</Link>}
+            </div>}
           </div>
+          {animal.statut === "ACTIF" && <details className="group/saisie mt-1">
+            <summary className="flex min-h-9 w-fit cursor-pointer list-none items-center gap-1 text-sm text-emerald-100 hover:underline [&::-webkit-details-marker]:hidden">Autres saisies <ChevronDown size={14} className="group-open/saisie:rotate-180"/></summary>
+            {saisiesAnimal}
+          </details>}
         </header>
       ) : (
       <div className="px-3 pt-3">
@@ -831,7 +855,6 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
           ))}
         </div>
       </nav>
-      {ficheTerrainEssai && saisiesAnimal}
 
       {animal.sexbov === "F" && (
         <>
@@ -862,18 +885,21 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
         {/* ─── ONGLET IDENTITÉ ─── */}
         {onglet === "identite" && (
           <>
-            {ficheTerrainEssai && <section aria-labelledby="fiche-terrain-title" className="rounded-2xl bg-[#edf4ee] p-2 [&>div>div]:bg-white">
-              <h3 id="fiche-terrain-title" className="sr-only">L’essentiel</h3>
-              <div className="grid items-start gap-2 sm:grid-cols-3">
+            {ficheTerrainEssai && <section aria-label="Échéances" className="rounded-2xl bg-white shadow-sm [&>div]:bg-white [&_li_a]:rounded-xl [&_li_a]:bg-[#edf4ee] [&_li_a]:px-3 [&_li_a_span]:no-underline [&_h4]:mb-2">
                 <TerrainActions
                   actions={terrainActions}
                   vaccinsARevoir={vaccinesUncertain}
                   vaccinsHref={tabHref("sante") + "#vaccins-a-faire"}
                   reproHref={tabHref("reproduction")}
-                  traitementHref={traitementTerrainHref}
+                  traitementHref={null}
                 />
-                <div className="min-w-0 rounded-xl bg-slate-50 px-3 py-2.5">
-                  <h4 className="text-sm font-bold text-slate-900">Reproduction et lieu de vie</h4>
+            </section>}
+            <Liste>
+            <Rubrique titre="Journal de vie" icone={<BookOpen size={18}/>}>
+            <AnimalJournal entries={journalEntries} alerts={journalAlerts} registryHref={isFemelle ? registryHref : undefined} initialLimit={ficheTerrainEssai ? 3 : undefined} />
+            </Rubrique>
+            <Rubrique titre="Identité et lieu de vie" icone={<Activity size={18}/>}>
+              {ficheTerrainEssai && <>
                   {termeTerrain && joursAvantTermeTerrain !== null && <p className="text-sm text-slate-700">Terme · {formatDate(termeTerrain)}</p>}
                   {lastCalving && joursAvantTermeTerrain === null && <p className="text-sm text-slate-700">
                     Dernier vêlage le {formatDate(lastCalving)}{reproductiveCycleProps.calfNumber && " · Veau " + reproductiveCycleProps.calfNumber}
@@ -883,61 +909,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                     {reproductiveCycleProps.breedingReference && ` · ${reproductiveCycleProps.breedingReference}`}
                   </p>}
                   <p className="mt-1 break-words text-sm text-slate-700">Lieu de vie · <TerrainLieuVie key={animal.id} nutrav={animal.nutrav} animalId={animal.id} />{animal.tarieFaite && " · Tarie"}{animal.tarieFaite && animal.dateTarie && " le " + formatDate(animal.dateTarie)}</p>
-                </div>
-                <div className="min-w-0 rounded-xl bg-slate-50 px-3 py-2.5">
-                  <h4 className="text-sm font-bold text-slate-900">Performances et produits</h4>
-                  <dl className="mt-1 divide-y divide-slate-200 text-sm">
-                    {dernierePeseeTerrain && (
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5">
-                      <dt className="text-slate-600">Dernière pesée</dt>
-                      <dd className="text-right font-semibold text-slate-900">
-                        {dernierePeseeTerrain ? <><Link href="#pesees" className="text-green-800 underline underline-offset-2">{dernierePeseeTerrain.poids} kg</Link><span className="ml-1 text-xs font-normal text-slate-600">· {formatDate(dernierePeseeTerrain.date)}</span></> : "-"}
-                      </dd>
-                    </div>
-                    )}
-                    {dernierIvvTerrain !== null && dernierIvvTerrain > 0 && (
-                    <div className="flex items-baseline justify-between gap-2 py-1.5">
-                      <dt className="text-slate-600"><abbr title="Intervalle entre les deux derniers vêlages" className="no-underline">Dernier IVV</abbr></dt>
-                      <dd className="shrink-0 font-semibold text-slate-900">{dernierIvvTerrain !== null && dernierIvvTerrain > 0 ? dernierIvvTerrain + " j" : "-"}</dd>
-                    </div>
-                    )}
-                  </dl>
-                  <details className="group border-t border-slate-200">
-                    <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-700 [&::-webkit-details-marker]:hidden">
-                      <span className="font-semibold tabular-nums text-slate-900">{animal.velagesVache.length} {animal.velagesVache.length === 1 ? "vêlage" : "vêlages"}</span>
-                      <span className="inline-flex items-center gap-1 font-semibold text-green-800">
-                        Produits <ChevronDown aria-hidden="true" size={15} className="group-open:rotate-180" />
-                      </span>
-                    </summary>
-                    <div id="produits-0555" className="scroll-mt-24 border-t border-slate-200 pb-1 pt-2">
-                      {produitsTerrain.length > 0 ? (
-                        <div className="space-y-2">
-                          {groupesProduitsTerrain.map(({ titre, produits }) => (
-                            <div key={titre}>
-                              <h5 className="text-xs font-semibold text-slate-600">{titre} ({produits.length})</h5>
-                              {produits.length ? <ul className="divide-y divide-slate-200">
-                                {produits.map((veau) => (
-                                  <li key={veau.nutrav}>
-                                    <Link
-                                      href={withReturnTo("/troupeau/" + encodeURIComponent(veau.nutrav), tabHref("identite") + "#produits-0555")}
-                                      className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-0.5 py-1 text-sm font-medium text-green-800 hover:underline focus-visible:underline"
-                                    >
-                                      <span className="font-mono font-semibold">{veau.nutrav}</span>
-                                      {veau.nobovi && <span className="min-w-0 break-words">{veau.nobovi}</span>}
-                                    </Link>
-                                  </li>
-                                ))}
-                              </ul> : <p className="mt-1 text-sm text-slate-600">-</p>}
-                            </div>
-                          ))}
-                        </div>
-                      ) : <p className="text-sm text-slate-600">-</p>}
-                    </div>
-                  </details>
-                </div>
-              </div>
-            </section>}
-            <AnimalJournal entries={journalEntries} alerts={journalAlerts} registryHref={isFemelle ? registryHref : undefined} initialLimit={ficheTerrainEssai ? 3 : undefined} />
+              </>}
             {/* Identité */}
             <div className="bg-white rounded-xl shadow overflow-hidden">
               <dl className="grid grid-cols-2">
@@ -1018,6 +990,18 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
             </details>
             )}
 
+            </Rubrique>
+            <Rubrique titre="Pesées et performances" icone={<Scale size={18}/>}>
+              {ficheTerrainEssai && <>
+                  <dl className="mt-1 divide-y divide-slate-200 text-sm">
+                    {dernierIvvTerrain !== null && dernierIvvTerrain > 0 && (
+                    <div className="flex items-baseline justify-between gap-2 py-1.5">
+                      <dt className="text-slate-600"><abbr title="Intervalle entre les deux derniers vêlages" className="no-underline">Dernier IVV</abbr></dt>
+                      <dd className="shrink-0 font-semibold text-slate-900">{dernierIvvTerrain !== null && dernierIvvTerrain > 0 ? dernierIvvTerrain + " j" : "-"}</dd>
+                    </div>
+                    )}
+                  </dl>
+              </>}
             {/* Pesées — tous animaux, tous âges */}
             <div id="pesees" className="scroll-mt-24 bg-white rounded-xl shadow p-3">
               <h3 className="font-semibold text-gray-800 mb-2 flex items-center gap-2">
@@ -1068,6 +1052,42 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               )}
             </div>
 
+            </Rubrique>
+            <Rubrique titre="Famille et produits" icone={<Dna size={18}/>}>
+              {ficheTerrainEssai && <>
+                  <details className="group border-t border-slate-200">
+                    <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-700 [&::-webkit-details-marker]:hidden">
+                      <span className="font-semibold tabular-nums text-slate-900">{animal.velagesVache.length} {animal.velagesVache.length === 1 ? "vêlage" : "vêlages"}</span>
+                      <span className="inline-flex items-center gap-1 font-semibold text-green-800">
+                        Produits <ChevronDown aria-hidden="true" size={15} className="group-open:rotate-180" />
+                      </span>
+                    </summary>
+                    <div id="produits-0555" className="scroll-mt-24 border-t border-slate-200 pb-1 pt-2">
+                      {produitsTerrain.length > 0 ? (
+                        <div className="space-y-2">
+                          {groupesProduitsTerrain.map(({ titre, produits }) => (
+                            <div key={titre}>
+                              <h5 className="text-xs font-semibold text-slate-600">{titre} ({produits.length})</h5>
+                              {produits.length ? <ul className="divide-y divide-slate-200">
+                                {produits.map((veau) => (
+                                  <li key={veau.nutrav}>
+                                    <Link
+                                      href={withReturnTo("/troupeau/" + encodeURIComponent(veau.nutrav), tabHref("identite") + "#produits-0555")}
+                                      className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-0.5 py-1 text-sm font-medium text-green-800 hover:underline focus-visible:underline"
+                                    >
+                                      <span className="font-mono font-semibold">{veau.nutrav}</span>
+                                      {veau.nobovi && <span className="min-w-0 break-words">{veau.nobovi}</span>}
+                                    </Link>
+                                  </li>
+                                ))}
+                              </ul> : <p className="mt-1 text-sm text-slate-600">-</p>}
+                            </div>
+                          ))}
+                        </div>
+                      ) : <p className="text-sm text-slate-600">-</p>}
+                    </div>
+                  </details>
+              </>}
             {/* Parenté : une seule présentation des parents et de la naissance. */}
             <div className="bg-white rounded-xl shadow p-3">
               <h3 className="font-semibold text-gray-800 mb-1">Filiation &amp; vêlages</h3>
@@ -1150,6 +1170,8 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                   </div>
                 </details>
               )}
+            </Rubrique>
+            </Liste>
           </>
         )}
 
