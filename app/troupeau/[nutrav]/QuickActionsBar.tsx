@@ -138,41 +138,6 @@ export default function QuickActionsBar({
                 <input aria-label="Note pour le pareur" placeholder="Note pour le pareur (facultatif)" className="mt-2 w-full rounded-xl border p-2" value={note} onChange={e=>setNote(e.target.value)}/>
               <button type="button" disabled={busy || !pattes.length} onClick={enregistrer} className="mt-3 min-h-11 w-full rounded-xl bg-emerald-900 px-3 font-semibold text-white disabled:opacity-40">{busy ? "Enregistrement…" : "Ajouter à la liste de parage"}</button>
             </div>}
-            {retour && <p role="status" className="rounded-xl bg-white px-3 py-2 text-sm text-emerald-950">{retour}{!mode && <a className="ml-2 underline" href={parageAjoute && retour.includes("parage") ? "/parage" : "/calendrier?mois="+jour.slice(0,7)}>Ouvrir</a>}</p>}
-          </div> : inlineActions ? actions : (
-            <>
-              <button type="button" onClick={() => setMenuOpen((open) => !open)}
-                aria-expanded={menuOpen} aria-controls={`animal-actions-${nutrav}`}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-green-700 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-800">
-                <Plus size={19} /> Actions
-              </button>
-              {menuOpen && (
-                <div id={`animal-actions-${nutrav}`} role="group" aria-label="Actions rapides" className="absolute left-0 top-full z-30 mt-1 w-[min(19rem,calc(100vw-3rem))] rounded-xl border border-gray-200 bg-white p-2 shadow-xl">
-                  {actions}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      )}
-
-      {echoOpen && (
-        <EchoModal
-          nutrav={nutrav}
-          saillieId={saillieId}
-          saillieDate={saillieDate}
-          onClose={() => setEchoOpen(false)}
-          onDone={() => {
-            setEchoOpen(false);
-            router.refresh();
-          }}
-        />
-      )}
-    </>
-  );
-}
-
-            </div>}
             {retour && <p role="status" className="rounded-xl bg-white px-3 py-2 text-sm text-emerald-950">{retour}{!parageOuvert && <a className="ml-2 underline" href="/parage">Ouvrir</a>}</p>}
           </div> : inlineActions ? actions : (
             <>
