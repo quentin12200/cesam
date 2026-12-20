@@ -24,6 +24,7 @@ import Link from "next/link";
 import BackButton from "./BackButton";
 import AnimalJournal, { type JournalEntry } from "./AnimalJournal";
 import AnimalHealthOverview from "./AnimalHealthOverview";
+import TerrainLieuVie from "./TerrainLieuVie";
 import { animalTabHref, withReturnTo } from "@/lib/origin-navigation";
 import { notFound } from "next/navigation";
 import {
@@ -33,6 +34,7 @@ import {
   LogOut,
   Printer,
   GitBranch,
+  ChevronDown,
 } from "lucide-react";
 import { differenceInDays, differenceInYears } from "date-fns";
 import EditAnimalDrawer from "./EditAnimalDrawer";
@@ -415,7 +417,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
     ? getGestationProgress(reproductiveCycleProps.breedingDate, termeTerrain)?.remainingDays ?? null
     : null;
   const termeDepasseTerrain = joursAvantTermeTerrain !== null && joursAvantTermeTerrain < 0;
-  const statutTerrain = termeDepasseTerrain ? "Terme dépassé" : etat ? getEtatLabel(etat) : "Suivi repro non renseigné";
+  const statutTerrain = termeDepasseTerrain ? "Terme dépassé" : etat ? getEtatLabel(etat) : "-";
   const dernierePeseeTerrain = pesees.at(-1);
 
   const activeHeat = animal.statut === "ACTIF"
@@ -564,6 +566,23 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
   ].sort((a, b) => a.priority - b.priority ||
     (a.date?.getTime() ?? Number.MAX_SAFE_INTEGER) - (b.date?.getTime() ?? Number.MAX_SAFE_INTEGER)) : [];
   const dernierIvvTerrain = ivvList[0]?.ivv ?? null;
+  const produitsTerrain = (() => {
+    if (!ficheTerrainEssai || onglet !== "identite") return [];
+    // Réunit les fiches liées à la mère et celles liées par un vêlage (y compris jumeaux).
+    const fiches = new Map<string, Omit<(typeof animal.veaux)[number], "id">>(animal.veaux.map((veau) => [veau.nutrav, veau]));
+    for (const velage of animal.velagesVache) {
+      for (const veau of [velage.veau, ...velage.veauxDetails.map((detail) => detail.animal)]) {
+        if (veau && !fiches.has(veau.nutrav)) {
+          fiches.set(veau.nutrav, veau);
+        }
+      }
+    }
+    return [...fiches.values()].sort((a, b) => b.danais.getTime() - a.danais.getTime() || a.nutrav.localeCompare(b.nutrav));
+  })();
+  const groupesProduitsTerrain = [
+    { titre: "Présents", produits: produitsTerrain.filter((veau) => veau.statut === "ACTIF") },
+    { titre: "Sortis", produits: produitsTerrain.filter((veau) => veau.statut !== "ACTIF") },
+  ];
 
   return (
     <div className="max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto min-h-screen bg-gray-50">
@@ -692,13 +711,10 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
         {/* ─── ONGLET IDENTITÉ ─── */}
         {onglet === "identite" && (
           <>
-            {ficheTerrainEssai && <section aria-labelledby="fiche-terrain-title" className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 id="fiche-terrain-title" className="text-lg font-bold text-green-950">L’essentiel</h3>
-                <span className="text-xs font-medium text-slate-500">Fiche test · 0555</span>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-3">
-                <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            {ficheTerrainEssai && <section aria-labelledby="fiche-terrain-title" className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4">
+              <h3 id="fiche-terrain-title" className="text-lg font-bold text-green-950">L’essentiel</h3>
+              <div className="grid items-start gap-2 sm:grid-cols-3">
+                <div className="min-w-0 rounded-xl bg-slate-50 px-3 py-2.5">
                   <h4 className="text-sm font-bold text-slate-900">À faire</h4>
                   {terrainActions.length > 0 ? (
                     <>
@@ -715,39 +731,70 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                       {terrainActions.slice(3).some((action) => !action.key.startsWith("echo-")) && <Link href={tabHref("sante") + "#vaccins-a-faire"} className="inline-flex min-h-11 items-center text-sm font-semibold text-green-800 underline underline-offset-2">Voir le planning vaccinal</Link>}
                       {terrainActions.slice(3).some((action) => action.key.startsWith("echo-")) && <Link href={tabHref("reproduction")} className="inline-flex min-h-11 items-center text-sm font-semibold text-green-800 underline underline-offset-2">Voir l’écho à faire</Link>}
                     </>
-                  ) : <p className="mt-1 text-sm text-slate-700">{vaccinesUncertain ? "Planning vaccinal à vérifier" : "Aucune échéance enregistrée"}</p>}
+                  ) : <p className="mt-1 text-sm text-slate-700">{vaccinesUncertain ? "Planning vaccinal à vérifier" : "-"}</p>}
                 </div>
-                <div className={"min-w-0 rounded-xl border p-3 " + (termeDepasseTerrain ? "border-red-200 bg-red-50" : "border-slate-200 bg-slate-50")}>
+                <div className="min-w-0 rounded-xl bg-slate-50 px-3 py-2.5">
                   <h4 className="text-sm font-bold text-slate-900">Situation</h4>
-                  <p className="mt-1 text-xs font-semibold text-slate-600">Reproduction</p>
                   <p className={`mt-1 text-base font-bold ${termeDepasseTerrain ? "text-red-800" : "text-slate-900"}`}>
                     {statutTerrain}{termeDepasseTerrain && joursAvantTermeTerrain !== null ? ` de ${Math.abs(joursAvantTermeTerrain)} j` : ""}
                   </p>
-                  {termeTerrain && joursAvantTermeTerrain !== null && <p className="text-sm text-slate-700">Vêlage prévu le {formatDate(termeTerrain)}</p>}
+                  {termeTerrain && joursAvantTermeTerrain !== null && <p className="text-sm text-slate-700">Terme · {formatDate(termeTerrain)}</p>}
                   {lastCalving && joursAvantTermeTerrain === null && <p className="text-sm text-slate-700">
                     Dernier vêlage le {formatDate(lastCalving)}{reproductiveCycleProps.calfNumber && " · Veau " + reproductiveCycleProps.calfNumber}
                   </p>}
                   {currentBreeding?.date && joursAvantTermeTerrain !== null && <p className="mt-1 text-xs text-slate-600">
-                    D’après {currentBreeding.type === "IA" ? "l’IA" : "la saillie"} du {formatDate(currentBreeding.date)}
+                    {currentBreeding.type === "IA" ? "IA" : "Saillie"} · {formatDate(currentBreeding.date)}
                     {reproductiveCycleProps.breedingReference && ` · ${reproductiveCycleProps.breedingReference}`}
                   </p>}
-                  <p className="mt-1 break-words text-sm text-slate-700">Groupe : {animal.groupe?.nom ?? "non renseigné"}</p>
-                  {animal.tarieFaite && <p className="text-sm text-slate-700">Tarie{animal.dateTarie ? " le " + formatDate(animal.dateTarie) : ""}</p>}
+                  <p className="mt-1 break-words text-sm text-slate-700">Lieu de vie · <TerrainLieuVie key={animal.id} nutrav={animal.nutrav} animalId={animal.id} />{animal.tarieFaite && " · Tarie"}{animal.tarieFaite && animal.dateTarie && " le " + formatDate(animal.dateTarie)}</p>
                   <Link href={tabHref("reproduction")} className="inline-flex min-h-11 items-center text-sm font-semibold text-green-800 underline underline-offset-2">Voir la repro</Link>
                 </div>
-                <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div className="min-w-0 rounded-xl bg-slate-50 px-3 py-2.5">
                   <h4 className="text-sm font-bold text-slate-900">Performances</h4>
-                  <dl className="mt-1 space-y-2 text-sm text-slate-700">
-                    <div>
-                      <dt className="text-xs font-semibold text-slate-600">Dernière pesée</dt>
-                      <dd>{dernierePeseeTerrain ? <><strong>{dernierePeseeTerrain.poids} kg</strong> · {formatDate(dernierePeseeTerrain.date)}</> : "Pas encore de pesée"}</dd>
+                  <dl className="mt-1 divide-y divide-slate-200 text-sm">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5">
+                      <dt className="text-slate-600">Dernière pesée</dt>
+                      <dd className="text-right font-semibold text-slate-900">
+                        {dernierePeseeTerrain ? <><Link href="#pesees" className="text-green-800 underline underline-offset-2">{dernierePeseeTerrain.poids} kg</Link><span className="ml-1 text-xs font-normal text-slate-600">· {formatDate(dernierePeseeTerrain.date)}</span></> : "-"}
+                      </dd>
                     </div>
-                    <div>
-                      <dt className="text-xs font-semibold text-slate-600">Dernier intervalle entre vêlages (IVV)</dt>
-                      <dd>{dernierIvvTerrain !== null && dernierIvvTerrain > 0 ? <strong>{dernierIvvTerrain} jours</strong> : "Intervalle non calculable"}</dd>
+                    <div className="flex items-baseline justify-between gap-2 py-1.5">
+                      <dt className="text-slate-600"><abbr title="Intervalle entre les deux derniers vêlages" className="no-underline">Dernier IVV</abbr></dt>
+                      <dd className="shrink-0 font-semibold text-slate-900">{dernierIvvTerrain !== null && dernierIvvTerrain > 0 ? dernierIvvTerrain + " j" : "-"}</dd>
                     </div>
                   </dl>
-                  <Link href="#pesees" className="inline-flex min-h-11 items-center text-sm font-semibold text-green-800 underline underline-offset-2">Voir les pesées</Link>
+                  <details className="group border-t border-slate-200">
+                    <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-700 [&::-webkit-details-marker]:hidden">
+                      <span className="font-semibold tabular-nums text-slate-900">{animal.velagesVache.length} {animal.velagesVache.length === 1 ? "vêlage" : "vêlages"}</span>
+                      <span className="inline-flex items-center gap-1 font-semibold text-green-800">
+                        Produits <ChevronDown aria-hidden="true" size={15} className="group-open:rotate-180" />
+                      </span>
+                    </summary>
+                    <div id="produits-0555" className="scroll-mt-24 border-t border-slate-200 pb-1 pt-2">
+                      {produitsTerrain.length > 0 ? (
+                        <div className="space-y-2">
+                          {groupesProduitsTerrain.map(({ titre, produits }) => (
+                            <div key={titre}>
+                              <h5 className="text-xs font-semibold text-slate-600">{titre} ({produits.length})</h5>
+                              {produits.length ? <ul className="divide-y divide-slate-200">
+                                {produits.map((veau) => (
+                                  <li key={veau.nutrav}>
+                                    <Link
+                                      href={withReturnTo("/troupeau/" + encodeURIComponent(veau.nutrav), tabHref("identite") + "#produits-0555")}
+                                      className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-0.5 py-1 text-sm font-medium text-green-800 hover:underline focus-visible:underline"
+                                    >
+                                      <span className="font-mono font-semibold">{veau.nutrav}</span>
+                                      {veau.nobovi && <span className="min-w-0 break-words">{veau.nobovi}</span>}
+                                    </Link>
+                                  </li>
+                                ))}
+                              </ul> : <p className="mt-1 text-sm text-slate-600">-</p>}
+                            </div>
+                          ))}
+                        </div>
+                      ) : <p className="text-sm text-slate-600">-</p>}
+                    </div>
+                  </details>
                 </div>
               </div>
             </section>}
@@ -925,8 +972,8 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
 
               {(growthPoints.length > 0 || deathMarkers.length > 0) && <DescendantGrowthChart points={growthPoints} reference={growthReference} deaths={deathMarkers} />}
 
-              {/* Veaux */}
-              {animal.veaux.length > 0 && (
+              {/* Veaux : sur la fiche test, voir Produits dans L’essentiel. */}
+              {!ficheTerrainEssai && animal.veaux.length > 0 && (
                 <details className="rounded-xl bg-white px-3 shadow">
                   <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-gray-700">
                     Descendance · {animal.veaux.length} {animal.veaux.length > 1 ? "veaux" : "veau"}
