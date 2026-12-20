@@ -80,6 +80,8 @@ interface LinkedMedication {
   nomExtrait: string;
   nomPharmacie: string;
   fichePharmacieId: string | null;
+  quantiteEtPresentationCollees?: string | null;
+  ageLu?: string | null;
   categorie: string;
   substanceActive: string | null;
   concentration: string | null;
@@ -308,7 +310,7 @@ export default function OrdonnanceDetailClient({
   return (
     <div className="space-y-4">
       <section className="rounded-xl bg-white p-4 shadow">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-col items-start gap-2 sm:flex-row sm:justify-between sm:gap-3">
           <div>
             <p className="text-lg font-bold text-gray-900">Ordonnance du {formatDate(new Date(ordonnance.date))}</p>
             {ordonnance.numero && <p className="mt-0.5 text-sm text-gray-600">n°{ordonnance.numero}</p>}
@@ -322,7 +324,7 @@ export default function OrdonnanceDetailClient({
             onClick={() => setEditing((value) => !value)}
             className="flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
           >
-            <Pencil size={14} /> {editing ? "Fermer" : "Modifier l’ordonnance"}
+            <Pencil size={14} /> {editing ? "Fermer" : "Modifier"}
           </button>
         </div>
 
@@ -338,7 +340,7 @@ export default function OrdonnanceDetailClient({
               <FileText size={15} /> Document original{documentUrlsAffiches.length > 1 ? ` · page ${index + 1}` : ""}
               <ExternalLink size={13} />
             </a>
-          )) : <p className="text-sm text-gray-400">Aucun document conservé</p>}
+          )) : <p className="text-sm text-gray-400">Photo ou PDF non joint</p>}
         </div>
 
         {editing && (
@@ -408,21 +410,22 @@ export default function OrdonnanceDetailClient({
                     )}
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-                    {conditionnementVisuel.ligne && (
+                    {(medicament.quantiteEtPresentationCollees || conditionnementVisuel.ligne) && (
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2 py-1 font-medium text-gray-700">
-                        <Package size={13} className="shrink-0 text-gray-500" />{conditionnementVisuel.ligne}
+                        <Package size={13} className="shrink-0 text-gray-500" />{medicament.quantiteEtPresentationCollees ?? conditionnementVisuel.ligne}
                       </span>
                     )}
                     {medicament.numeroLot && <span className="rounded-full bg-gray-100 px-2 py-1 font-medium text-gray-700">Lot {medicament.numeroLot}</span>}
                     {conditionnementVisuel.totalDoses && (
                       <span className="rounded-full bg-gray-100 px-2 py-1 font-medium text-gray-600">{conditionnementVisuel.totalDoses}</span>
                     )}
-                    {voie && <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2 py-1 font-semibold text-blue-800"><Syringe size={13} /> {voie}</span>}
+                    {voie && <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2 py-1 font-semibold text-blue-800"><Syringe size={13} /> {voie === "NASALE" ? "Nasale" : voie}</span>}
                   </div>
 
                   {medicament.consignesCollees && medicament.posologieExtraite && (
                     <p className="mt-2 text-sm"><strong>Dose prescrite :</strong> {medicament.posologieExtraite}</p>
                   )}
+                  {medicament.ageLu && <p className="mt-1 text-sm"><strong>Âge indiqué :</strong> {medicament.ageLu}</p>}
                   {dosesPratiques.length > 0 && (
                     <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-sm font-semibold text-gray-900">
                       {dosesPratiques.map((dose) => <p key={dose}>{dose}</p>)}

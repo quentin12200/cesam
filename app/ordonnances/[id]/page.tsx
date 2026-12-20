@@ -1,3 +1,4 @@
+import { ageMinimalColle, lireCollagePharmacie } from "@/lib/ordonnance-collage-pharmacie";
 export const dynamic = "force-dynamic";
 
 import { notFound } from "next/navigation";
@@ -8,7 +9,7 @@ import { ordonnanceMedicationSources } from "@/lib/ordonnance-detail";
 import { normaliserConditionnementEnregistre } from "@/lib/ordonnance-display";
 import OrdonnanceDetailClient from "./OrdonnanceDetailClient";
 
-import { SOURCE_CONSIGNES_COLLEES, lireContactOrdonnance } from "@/lib/ordonnance-collage";
+import { SOURCE_CONSIGNES_COLLEES, conditionnementColle, lireContactOrdonnance } from "@/lib/ordonnance-collage";
 import BackButton from "@/app/components/BackButton";
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -130,6 +131,10 @@ export default async function OrdonnanceDetailPage({ params, searchParams }: Pag
         medicaments={medicaments.map((source) => {
           if (source.kind === "relation") {
             const item = source.medication;
+            const sourceCollee = lireCollagePharmacie(item.evidenceJson)?.transcription;
+            const quantiteEtPresentationCollees = sourceCollee?.quantite && sourceCollee.presentation
+              && conditionnementColle(sourceCollee.presentation, sourceCollee.quantite) === item.conditionnement
+              ? `${sourceCollee.quantite} × (${sourceCollee.presentation})` : null;
             return {
               id: item.id,
               pharmacieId: item.medicamentId,
@@ -141,6 +146,8 @@ export default async function OrdonnanceDetailPage({ params, searchParams }: Pag
               nomExtrait: item.nomExtrait,
               nomPharmacie: item.medicament.nom,
               fichePharmacieId: item.medicamentId,
+              quantiteEtPresentationCollees,
+              ageLu: item.texteSource === SOURCE_CONSIGNES_COLLEES ? ageMinimalColle(item.precautions ?? undefined) : null,
               categorie: item.medicament.categorie,
               substanceActive: item.substanceActive,
               concentration: item.concentration,

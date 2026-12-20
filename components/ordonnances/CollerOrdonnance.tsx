@@ -45,8 +45,6 @@ export default function CollerOrdonnance({ onClose }: { onClose: () => void }) {
   const quantitesValides = lignes.every((l) => !l.quantite || (/^[1-9]\d{0,3}$/.test(l.quantite) && l.presentation.trim()));
   const voiesValides = lignes.every((l) => !l.voie || Boolean(normaliserVoiesCollage(l.voie)));
   const delaisValides = lignes.every((l) => [l.viande, l.abats, l.lait].every(delaiColleValide));
-  const manqueConsignes = lignes.some((l) => !l.voie || !l.dosePrescrite?.trim()
-    || !l.rythme?.trim() || [l.viande, l.abats, l.lait].some((d) => !d));
   const complet = delaisValides && voiesValides && lignes.length > 0 && !doublon && ids.every(Boolean) && quantitesValides && (!manqueQuantite || confirmeIncomplet);
 
   async function copierConsigne() {
@@ -141,9 +139,11 @@ export default function CollerOrdonnance({ onClose }: { onClose: () => void }) {
         {busy ? "Vérification…" : "Voir l’aperçu"}
       </button>
     </> : <>
-      <p className="text-sm font-bold">N° {aperçu.numero} · {aperçu.date.split("-").reverse().join("/")}{aperçu.veterinaireNom ? ` · ${aperçu.veterinaireNom}` : ""}</p>
+      <div>
+        <p className="text-sm font-bold">N° {aperçu.numero} · {aperçu.date.split("-").reverse().join("/")}</p>
+        <p className="text-sm text-gray-700">{[aperçu.veterinaireNom, aperçu.veterinaireContact].filter(Boolean).join(" · ")}</p>
+      </div>
       {existante && <p className="text-sm text-green-950">Cette ordonnance existe. Les champs renseignés sont conservés ; seules les données manquantes sont complétées.</p>}
-      {aperçu.veterinaireContact && <p className="text-sm">{aperçu.veterinaireContact}</p>}
       {existante?.veterinaireNom && cleProduitColle(existante.veterinaireNom) !== cleProduitColle(aperçu.veterinaireNom)
         && <p className="text-sm text-amber-900">Prescripteur déjà enregistré : {existante.veterinaireNom}. Il sera conservé.</p>}
       <ol className="space-y-2">
@@ -159,27 +159,28 @@ export default function CollerOrdonnance({ onClose }: { onClose: () => void }) {
           return <li key={i} className="space-y-2 rounded-lg border border-gray-200 bg-white p-3">
             <p className="text-sm font-bold">{l.nom}</p>
             {présent && <p className="text-sm text-green-800">Déjà présent · on conserve les champs renseignés</p>}
-            {l.medicamentId === "__CREER__"
-              ? <div className="flex items-center justify-between gap-2 rounded border border-amber-300 p-2 text-sm">
-                  <span>Créer une fiche provisoire : {l.nom}</span>
-                  <button type="button" className="min-h-11 underline" onClick={() => modifier(i, { medicamentId: null })}>Changer</button>
-                </div>
-              : <MedicamentPicker medicaments={produits ?? []}
-                value={produits?.find((p) => p.id === l.medicamentId) ?? null}
-                onChange={(p) => modifier(i, { medicamentId: p?.id ?? null, aliasConfirme: false, retenirAge: false })} />}
-              {suggestion && !l.medicamentId && <div className="rounded border border-green-200 p-2 text-sm">
-                <p>Fiche existante possible : {suggestion.nom}. Confirme que c’est le même produit.</p>
-                <button type="button" className="min-h-11 underline" onClick={() => modifier(i, { medicamentId: suggestion.id, aliasConfirme: true, retenirAge: false })}>
-                  Relier à {suggestion.nom}
-                </button>
-              </div>}
+            {suggestion && !l.medicamentId && <button type="button" className={`${bouton} w-full sm:w-auto`}
+              onClick={() => modifier(i, { medicamentId: suggestion.id, aliasConfirme: true, retenirAge: false })}>
+              Relier à {suggestion.nom}
+            </button>}
+            {fiche && <p className="text-sm font-semibold text-green-900">Fiche sélectionnée : {fiche.nom}</p>}
+            {l.medicamentId === "__CREER__" && <div className="flex items-center justify-between gap-2 rounded border border-amber-300 p-2 text-sm">
+              <span>Créer une fiche provisoire : {l.nom}</span>
+              <button type="button" className="min-h-11 underline" onClick={() => modifier(i, { medicamentId: null })}>Changer</button>
+            </div>}
+            {l.medicamentId !== "__CREER__" && <details open={!suggestion && !fiche || undefined}>
+              <summary className="cursor-pointer py-2 text-sm text-green-900 underline">{fiche ? "Changer la fiche" : "Chercher dans Pharmacie"}</summary>
+              <MedicamentPicker medicaments={produits ?? []}
+                value={fiche ?? null}
+                onChange={(p) => modifier(i, { medicamentId: p?.id ?? null, aliasConfirme: false, retenirAge: false })} />
+            </details>}
               {l.aliasConfirme && <p className="text-sm text-green-900">Ce rapprochement de nom sera mémorisé pour les prochains collages.</p>}
               {age && fiche && !fiche.temporaire && <label className="flex min-h-11 items-center gap-2 rounded border border-green-200 p-2 text-sm">
                 <input type="checkbox" className="h-5 w-5 shrink-0" checked={Boolean(l.retenirAge)}
                   onChange={(e) => modifier(i, { retenirAge: e.target.checked })} />
                 Retenir dans la fiche Pharmacie : âge minimal · {age}. Le lien vers l’ordonnance sera conservé.
               </label>}
-              {!l.medicamentId && <>
+              {!l.medicamentId && !suggestion && <>
                 <p className="text-xs text-amber-900">Choisis le produit dans la Pharmacie ou crée une fiche à vérifier.</p>
                 {choixPharmacie.length ? <div className="flex flex-wrap gap-2">
                   {choixPharmacie.map((p) => <button key={p.id} type="button"
@@ -188,6 +189,18 @@ export default function CollerOrdonnance({ onClose }: { onClose: () => void }) {
                 </div> : !suggestion && <button type="button" className="min-h-11 rounded-lg border px-3 text-sm font-semibold text-green-900"
                   onClick={() => modifier(i, { medicamentId: "__CREER__" })}>Créer la fiche provisoire</button>}
               </>}
+              <dl className="grid gap-x-3 gap-y-1 rounded-lg bg-stone-50 p-2 text-sm sm:grid-cols-2">
+                <div><dt className="inline font-semibold">Quantité délivrée : </dt><dd className="inline">{l.quantite && l.presentation ? `${l.quantite} × ${l.presentation}` : "Non indiquée"}</dd></div>
+                <div><dt className="inline font-semibold">Dose : </dt><dd className="inline">{l.dosePrescrite || "Non indiquée"}{codesVoie ? ` · ${codesVoie === "NASALE" ? "Nasale" : codesVoie}` : ""}</dd></div>
+                {age && <div><dt className="inline font-semibold">Âge indiqué : </dt><dd className="inline">{age}</dd></div>}
+                {l.rythme && <div><dt className="inline font-semibold">Rythme : </dt><dd className="inline">{l.rythme}</dd></div>}
+                <div><dt className="inline font-semibold">Attente : </dt><dd className="inline">
+                  {l.viande && l.viande === l.abats ? `Viande/abats ${l.viande} j` : `Viande ${l.viande ? l.viande + " j" : "?"} · Abats ${l.abats ? l.abats + " j" : "?"}`}
+                  {" · "}Lait {l.lait ? l.lait + " j" : "?"}
+                </dd></div>
+              </dl>
+              <details className="rounded border border-gray-200 px-2 py-1" open={voieNonIdentifiee || undefined}>
+                <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">Voir ou corriger les champs</summary>
               <div className="grid gap-2 sm:grid-cols-3">
                 <label className="text-sm">Présentation
                   <input value={l.presentation} maxLength={160} className={champ} onChange={(e) => modifier(i, { presentation: e.target.value })} />
@@ -210,13 +223,12 @@ export default function CollerOrdonnance({ onClose }: { onClose: () => void }) {
                 </select>
               </label>
               {l.voieSource && (voieNonIdentifiee || plusieursVoies || siteVoieCollee(l.voieSource)) && <p className="text-xs text-gray-600">Lu : {l.voieSource}</p>}
-              <details className="rounded border border-gray-200 px-2 py-1" open={Boolean(l.dosePrescrite || l.rythme || l.viande || l.abats || l.lait || l.precautions) || undefined}>
-                <summary className="min-h-10 cursor-pointer py-2 text-sm font-semibold">Consignes du vétérinaire</summary>
+
                 <label className="block text-sm">Dose prescrite
                   <input value={l.dosePrescrite ?? ""} maxLength={900} className={champ} onChange={(e) => modifier(i, { dosePrescrite: e.target.value })} />
                 </label>
                 <label className="mt-2 block text-sm">Fréquence, durée ou rappel
-                  <input value={l.rythme ?? ""} maxLength={900} className={champ} onChange={(e) => modifier(i, { rythme: e.target.value })} />
+                  <input placeholder="Non indiqué" value={l.rythme ?? ""} maxLength={900} className={champ} onChange={(e) => modifier(i, { rythme: e.target.value })} />
                 </label>
                 <div className="mt-2 grid grid-cols-3 gap-2">
                   {([["viande", "Viande"], ["abats", "Abats"], ["lait", "Lait"]] as const).map(([k, label]) => <label key={k} className="text-xs">
@@ -226,13 +238,13 @@ export default function CollerOrdonnance({ onClose }: { onClose: () => void }) {
                   </label>)}
                 </div>
                 <label className="mt-2 block text-sm">Précautions
-                  <input value={l.precautions ?? ""} maxLength={900} className={champ} onChange={(e) => modifier(i, { precautions: e.target.value, retenirAge: false })} />
+                  <textarea rows={3} value={l.precautions ?? ""} maxLength={900} className={`${champ} py-2`} onChange={(e) => modifier(i, { precautions: e.target.value, retenirAge: false })} />
                 </label>
               </details>
           </li>;
         })}
       </ol>
-      {manqueConsignes && <p className="text-sm text-amber-900">Certaines consignes ne sont pas renseignées. Vérifie le document d’origine. Un délai vide ne signifie pas zéro jour.</p>}
+      {lignes.some(l => [l.viande, l.abats, l.lait].some(d => !d)) && <p className="text-sm text-amber-900">Délai « ? » : non renseigné, pas zéro jour.</p>}
       {!delaisValides && <p role="alert" className="text-sm text-red-800">Saisis les délais en jours entiers. Pour une autre unité, copie le délai exact dans Précautions et laisse la case en jours vide.</p>}
       {doublon && <p role="alert" className="text-sm text-red-800">Un produit apparaît plusieurs fois. Vérifie les correspondances ou les lots : le collage ne fusionne pas ces lignes.</p>}
       {!voiesValides && <p role="alert" className="text-sm text-red-800">Vérifie les voies non reconnues ou laisse-les non renseignées.</p>}
