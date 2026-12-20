@@ -54,6 +54,28 @@ export function doseFixeSoin(regles: readonly ReglePosologie[], voie: string, pr
   return { dose: String(r.dose), unite: normaliserUniteDose(r.unite) };
 }
 
+/**
+ * Raccourci vaccinal : une mention telle que « IM » dans une note héritée peut répéter
+ * la voie, sans être une condition clinique. Les autres garde-fous du formulaire restent inchangés.
+ */
+export function doseFixeVaccinFiche(regles: readonly ReglePosologie[], voie: string, provisoire = false) {
+  if (provisoire || regles.length !== 1 || regles[0].precautions?.trim()) return null;
+  const r = regles[0];
+  const voieChoisie = normaliserVoiesCollage(voie);
+  const retirerRepetitionVoie = (texte?: string | null) => {
+    const code = texte?.trim().toUpperCase();
+    // Liste fermée : ne jamais enlever une phrase, un site d’injection ou une condition.
+    return code && /^(IM|SC|IV|PO|IN|NASALE|POUR_ON)$/.test(code)
+      && normaliserVoiesCollage(code) === voieChoisie ? null : texte;
+  };
+  return doseFixeSoin([{
+    ...r,
+    indicationMotif: retirerRepetitionVoie(r.indicationMotif) ?? null,
+    categorieAnimaux: retirerRepetitionVoie(r.categorieAnimaux),
+    agePoidsConcerne: retirerRepetitionVoie(r.agePoidsConcerne),
+  }], voie);
+}
+
 export function voieProposeeSoin(regles: readonly ReglePosologie[], voieCatalogue: string | null) {
   const valides = regles.filter(r => r.statut === "VALIDE");
   const voies = valides.length ? valides.map(r => normaliserVoiesCollage(r.voie)) : [normaliserVoiesCollage(voieCatalogue)];

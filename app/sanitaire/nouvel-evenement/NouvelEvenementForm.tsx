@@ -1,6 +1,6 @@
 "use client";
 import { normaliserUniteDose, lireDose, doseValide } from "@/lib/dose-units";
-import { doseFixeSoin, fichePosologieIncoherente, voieProposeeSoin } from "@/lib/posologie-soin";
+import { doseFixeSoin, doseFixeVaccinFiche, fichePosologieIncoherente, voieProposeeSoin } from "@/lib/posologie-soin";
 
 import BackButton from "@/app/components/BackButton";
 
@@ -152,8 +152,14 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
     setTraitementsDrafts((prev) => {
       if (prev.some((d) => d.medicament?.id === m.id)) return prev;
       const [first, ...rest] = prev;
-      const voie = voiceDraft?.voieAdministration ?? presetVaccination?.voie ?? voieProposeeSoin(m.preconisations, m.voie);
-      const fixe = presetVaccination || voiceDraft ? null : doseFixeSoin(m.preconisations, voie, m.temporaire || fichePosologieIncoherente(m));
+      const vaccinDepuisFiche = Boolean(raccourciFiche && presetVaccination);
+      const voie = voiceDraft?.voieAdministration ?? (vaccinDepuisFiche
+        ? (presetVaccination?.voie || voieProposeeSoin(m.preconisations, m.voie))
+        : (presetVaccination?.voie ?? voieProposeeSoin(m.preconisations, m.voie)));
+      const ficheProvisoire = m.temporaire || fichePosologieIncoherente(m);
+      const fixe = vaccinDepuisFiche
+        ? doseFixeVaccinFiche(m.preconisations, voie, ficheProvisoire)
+        : presetVaccination || voiceDraft ? null : doseFixeSoin(m.preconisations, voie, ficheProvisoire);
       return [{
         ...first,
         medicament: m,
@@ -163,7 +169,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
         doseUnique: presetVaccination ? true : first.doseUnique,
       }, ...rest];
     });
-  }, [presetMedicamentId, presetVaccination, medicaments, voiceDraft]);
+  }, [presetMedicamentId, presetVaccination, medicaments, voiceDraft, raccourciFiche]);
 
   useEffect(() => {
     if (!voiceDraft?.event || catalogue.length === 0) return;
