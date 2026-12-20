@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { conditionnementColle, lireOrdonnanceCollee, produitUniqueParNom, variantesNumeroOrdonnance } from "./ordonnance-collage.ts";
+import { conditionnementColle, delaiColleValide, ecrireOrdonnanceCollee, lireOrdonnanceCollee, produitUniqueParNom, variantesNumeroOrdonnance } from "./ordonnance-collage.ts";
 
 test("lit une ordonnance sur plusieurs lignes, sans compléter les quantités inconnues", () => {
   const lu = lireOrdonnanceCollee("ORDO | FICTIF-1[V] | 10/10/2026 | Dr Exemple\r\nProduit fictif | flacon de 50 ml | 4 | LOT1 | SC\r\nProduit B | flacon de 10 ml | ? | ?\r\n");
@@ -32,4 +32,14 @@ test("relit les coordonnées, les consignes et le délai zéro sans transformer 
   assert.equal(lu.produits[0].dosePrescrite, "Texte prescription");
   assert.equal(lu.produits[0].rythme, "Rythme inscrit");
   assert.equal(lu.produits[0].precautions, "Précaution");
+});
+
+test("aller-retour du texte préparé : identité, posologie, quantité et délais distincts", () => {
+  const lu = lireOrdonnanceCollee("ORDO | ESSAI-PHOTO | 19/12/2026 | Dr Fictif | Cabinet fictif\nProduit fictif | flacon fictif X | 3 | B1 | SC | Texte de dose signé | Texte de fréquence signé | 0 | ? | 4 | Abats : mention conditionnelle à vérifier");
+  assert.deepEqual(lireOrdonnanceCollee(ecrireOrdonnanceCollee(lu)), lu);
+  assert.equal(lu.produits[0].quantite, "3");
+  assert.equal(lu.produits[0].viande, "0");
+  assert.equal(lu.produits[0].abats, "");
+  assert.equal(delaiColleValide("48 h"), false);
+  assert.equal(delaiColleValide(""), true);
 });

@@ -1,5 +1,20 @@
 export const SOURCE_CONSIGNES_COLLEES = "Consignes de l’ordonnance collée";
 
+export const FORMAT_ORDONNANCE_COLLEE = [
+  "ORDO | NUMÉRO | JJ/MM/AAAA | Vétérinaire | Coordonnées",
+  "Produit | présentation | quantité délivrée | lot | voie | dose | fréquence / durée | viande j | abats j | lait j | précautions",
+].join("\n");
+
+export const CONSIGNE_PHOTO_ORDONNANCE = [
+  "Transcris les photos de cette ordonnance vétérinaire dans le format Césame ci-dessous. Regroupe les pages d’une même ordonnance dans un seul bloc. Respecte l’ordre et le nombre des champs, séparés par des barres verticales. Donne le bloc seul, sans transformer les libellés de l’exemple en lignes supplémentaires.",
+  FORMAT_ORDONNANCE_COLLEE,
+  "Reprends le nom exact du produit, sa présentation et le nombre de conditionnements explicitement délivrés. Ne confonds pas le volume du flacon, la quantité délivrée et la dose par administration. Recopie la dose avec son unité et sa base (par animal, par kg ou par 100 kg), la voie et le rythme tels qu’ils figurent sur l’ordonnance, sans les déduire.",
+  "Inscris uniquement des jours entiers dans les champs de délais d’attente. Mets 0 seulement si zéro ou l’absence de délai est explicitement indiqué. Pour un délai en heures, conditionnel, ou une mention « non applicable » ou « ne pas utiliser », garde le texte exact dans Précautions et mets ? dans le délai concerné. N’utilise pas ? et 0 comme synonymes.",
+  "Mets ? dans toute case absente, coupée, ambiguë ou illisible. Ne complète rien à partir d’une autre ordonnance, d’une fiche produit ou de connaissances générales. Si le numéro, la date ou l’identité d’un médicament manque, signale le blocage et demande une photo lisible avant de donner un bloc à importer.",
+].join("\n\n");
+
+export const delaiColleValide = (v?: string) => !v || /^(?:0|[1-9]\d{0,3})$/.test(v);
+
 export interface ProduitColle {
   nom: string;
   presentation: string;
@@ -62,7 +77,7 @@ export function lireOrdonnanceCollee(raw: string): OrdonnanceCollee {
     if (![4, 5, 11].includes(champs.length) || !nom || nom.length > 160 || presentation.length > 160
       || lot.length > 80 || voie.length > 120
       || [dosePrescrite, rythme, precautions].some((x) => x.length > 900)
-      || [viande, abats, lait].some((x) => x && !/^(?:0|[1-9]\d{0,3})$/.test(x)) || (quantite && !/^[1-9]\d{0,3}$/.test(quantite))) {
+      || [viande, abats, lait].some((x) => !delaiColleValide(x)) || (quantite && !/^[1-9]\d{0,3}$/.test(quantite))) {
       throw new Error(`Produit ${i + 1} : nom | présentation | quantité délivrée | lot. Mets ? si une valeur est inconnue.`);
     }
     return {

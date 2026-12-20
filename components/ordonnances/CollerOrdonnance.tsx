@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import MedicamentPicker from "@/app/sanitaire/nouvel-evenement/MedicamentPicker";
-import { cleProduitColle, ecrireOrdonnanceCollee, lireOrdonnanceCollee, type OrdonnanceCollee, type ProduitColle } from "@/lib/ordonnance-collage";
+import { CONSIGNE_PHOTO_ORDONNANCE, FORMAT_ORDONNANCE_COLLEE, cleProduitColle, delaiColleValide, ecrireOrdonnanceCollee, lireOrdonnanceCollee, type OrdonnanceCollee, type ProduitColle } from "@/lib/ordonnance-collage";
 import { correspondancesPharmacieCollage, normaliserVoiesCollage, siteVoieCollee } from "@/lib/ordonnance-collage-reperes";
 import { VOIES_ADMINISTRATION } from "@/lib/medicament-categories";
 import { useCatalogueOrdonnance } from "./CatalogueOrdonnance";
@@ -22,11 +22,11 @@ type Ligne = ProduitColle & { medicamentId: string | null; voieSource: string; }
 
 const champ = "mt-1 min-h-11 w-full rounded-lg border border-gray-300 bg-white px-2 text-base";
 const bouton = "min-h-11 rounded-lg bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50";
-const exemple = "ORDO | NUMÉRO | JJ/MM/AAAA | Vétérinaire | Coordonnées\nProduit | présentation | quantité | lot | voie | dose | fréquence / durée | viande j | abats j | lait j | précautions";
 
 export default function CollerOrdonnance({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const { produits, erreur: erreurCatalogue } = useCatalogueOrdonnance();
+  const [copieFormat, setCopieFormat] = useState<"ok" | "manuel" | null>(null);
   const [texte, setTexte] = useState("");
   const [aperçu, setAperçu] = useState<OrdonnanceCollee | null>(null);
   const [lignes, setLignes] = useState<Ligne[]>([]);
@@ -43,7 +43,17 @@ export default function CollerOrdonnance({ onClose }: { onClose: () => void }) {
   const manqueQuantite = lignes.some((l) => !l.quantite);
   const quantitesValides = lignes.every((l) => !l.quantite || (/^[1-9]\d{0,3}$/.test(l.quantite) && l.presentation.trim()));
   const voiesValides = lignes.every((l) => !l.voie || Boolean(normaliserVoiesCollage(l.voie)));
-  const complet = voiesValides && lignes.length > 0 && !doublon && ids.every(Boolean) && quantitesValides && (!manqueQuantite || confirmeIncomplet);
+  const delaisValides = lignes.every((l) => [l.viande, l.abats, l.lait].every(delaiColleValide));
+  const manqueConsignes = lignes.some((l) => !l.voie || !l.dosePrescrite?.trim()
+    || !l.rythme?.trim() || [l.viande, l.abats, l.lait].some((d) => !d));
+  const complet = delaisValides && voiesValides && lignes.length > 0 && !doublon && ids.every(Boolean) && quantitesValides && (!manqueQuantite || confirmeIncomplet);
+
+  async function copierConsigne() {
+    try {
+      await navigator.clipboard.writeText(CONSIGNE_PHOTO_ORDONNANCE);
+      setCopieFormat("ok");
+    } catch { setCopieFormat("manuel"); }
+  }
 
   function modifier(i: number, patch: Partial<Ligne>) {
     setConfirmeIncomplet(false);
@@ -115,9 +125,15 @@ export default function CollerOrdonnance({ onClose }: { onClose: () => void }) {
     {!aperçu ? <>
       <label className="block text-sm font-medium">Texte de l’ordonnance
         <textarea rows={7} maxLength={20000} value={texte} onChange={(e) => setTexte(e.target.value)}
-          placeholder={exemple} className={`${champ} p-2`} autoComplete="off" spellCheck={false} />
+          placeholder={FORMAT_ORDONNANCE_COLLEE} className={`${champ} p-2`} autoComplete="off" spellCheck={false} />
       </label>
       <p className="text-xs text-green-950">Colle le bloc préparé à partir de tes photos. Rien n’est enregistré à cette étape.</p>
+      <button type="button" className="min-h-11 rounded-lg border border-green-800 px-3 text-sm font-bold text-green-950"
+        onClick={() => void copierConsigne()}>Copier la consigne pour la photo</button>
+      {copieFormat === "ok" && <p role="status" className="text-sm">Consigne copiée. Colle-la dans le chat avec les photos.</p>}
+      {copieFormat === "manuel" && <label className="block text-sm">Sélectionne et copie la consigne
+        <textarea readOnly value={CONSIGNE_PHOTO_ORDONNANCE} rows={7} className={`${champ} p-2`} onFocus={(e) => e.currentTarget.select()} />
+      </label>}
       <button type="button" disabled={busy || !produits || !texte.trim()} onClick={() => void analyser()} className={bouton}>
         {busy ? "Vérification…" : "Voir l’aperçu"}
       </button>
@@ -198,6 +214,8 @@ export default function CollerOrdonnance({ onClose }: { onClose: () => void }) {
           </li>;
         })}
       </ol>
+      {manqueConsignes && <p className="text-sm text-amber-900">Certaines consignes ne sont pas renseignées. Vérifie le document d’origine. Un délai vide ne signifie pas zéro jour.</p>}
+      {!delaisValides && <p role="alert" className="text-sm text-red-800">Saisis les délais en jours entiers. Pour une autre unité, copie le délai exact dans Précautions et laisse la case en jours vide.</p>}
       {doublon && <p role="alert" className="text-sm text-red-800">Un produit apparaît plusieurs fois. Vérifie les correspondances ou les lots : le collage ne fusionne pas ces lignes.</p>}
       {!voiesValides && <p role="alert" className="text-sm text-red-800">Vérifie les voies non reconnues ou laisse-les non renseignées.</p>}
       {!quantitesValides && <p role="alert" className="text-sm text-red-800">Indique une présentation pour chaque quantité renseignée et utilise une quantité entière positive.</p>}
