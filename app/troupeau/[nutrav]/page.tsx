@@ -1,3 +1,4 @@
+import MaternalPerformance from "./MaternalPerformance";
 import { deploymentEnvironment } from "@/lib/database-guard";
 import { getGestationProgress } from "@/lib/gestation-progress";
 import { delaisInconnus } from "@/lib/withdrawal";
@@ -263,7 +264,10 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
 
   if (!animal) notFound();
   // Read-only, using existing animal, weighing and exit records.
-  const growthAnimals = onglet === "identite" && animal.veaux.length > 0
+  const environnement = deploymentEnvironment(process.env);
+  const ficheTerrainEssai = animal.nutrav === "0555" && animal.sexbov === "F" && (environnement === "lab" || environnement === "local");
+
+  const growthAnimals = !ficheTerrainEssai && onglet === "identite" && animal.veaux.length > 0
     ? await prisma.animal.findMany({
         where: { mereId: { not: null }, OR: [{ sortie: { is: { type: { in: ["ELEVAGE", "BOUCHERIE", "ENGRAISSEMENT", "MORT"] } } } }, { estGenisse: true }, { categorie: { in: ["PRESELECTION_GENISSE", "GENISSE_VALIDEE", "PETITE_GENISSE", "MOYENNE_GENISSE", "GRANDE_GENISSE"] } }] },
         select: {
@@ -310,9 +314,6 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
     const weights = [...animalsInBucket.values()].map((measure) => measure.sum / measure.count);
     return { group, sex, month: Number(month), kg: weights.reduce((total, kg) => total + kg, 0) / weights.length, count: weights.length };
   }).sort((a, b) => a.month - b.month);
-
-  const environnement = deploymentEnvironment(process.env);
-  const ficheTerrainEssai = animal.nutrav === "0555" && animal.sexbov === "F" && (environnement === "lab" || environnement === "local");
 
   // Même vérité historique que /sanitaire/vaccins : un vaccin saisi comme simple Traitement
   // (médicament catégorie VACCIN) compte comme fait ici aussi. Voir lib/vaccine-acts.ts.
@@ -501,8 +502,9 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
     : null;
   const tabs = [
     { id: "identite", label: "Résumé" },
-    { id: "sante", label: "Santé" },
+    ...(!ficheTerrainEssai || onglet === "sante" ? [{ id: "sante", label: "Santé" }] : []),
     ...(isFemelle ? [{ id: "reproduction", label: "Repro" }] : []),
+    ...(ficheTerrainEssai ? [{id:"performances", label:"Performances"}] : []),
   ];
 
   function tabHref(id: string) {
@@ -1021,6 +1023,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
       )}
 
       <div className="p-3 space-y-3">
+        {ficheTerrainEssai && onglet === "performances" && <MaternalPerformance id={animal.id} />}
         {/* ─── ONGLET IDENTITÉ ─── */}
         {onglet === "identite" && (
           <>
@@ -1240,7 +1243,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                     })}
                   </ol>
                 </section>}
-                {(growthPoints.length>0 || deathMarkers.length>0) && <DescendantGrowthChart compact noms={Object.fromEntries(produitsTerrain.map(v=>[v.nutrav,v.nobovi]))} points={growthPoints} reference={growthReference} deaths={deathMarkers} title="Croissance des veaux"/>}
+                <Link className="block py-3 font-semibold text-emerald-800" href={tabHref("sante")}>Carnet de soins →</Link>
               </div>
             ) : <>
             {/* Pesées — tous animaux, tous âges */}
