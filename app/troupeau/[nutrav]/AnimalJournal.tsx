@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { pictos } from "./AnimalPictos";
-import { Droplet, Activity, Baby, ChevronDown, HeartPulse, Scale, ChevronRight, Dna, Syringe, CalendarDays, Leaf } from "lucide-react";
+import { Activity, Baby, ChevronDown, HeartPulse, Scale, ChevronRight, Dna, Syringe, CalendarDays, Leaf } from "lucide-react";
 import BreedingDateEditor from "@/components/BreedingDateEditor";
 
 const categories = {
@@ -56,47 +55,35 @@ export default function AnimalJournal({ entries, alerts, registryHref, frise, in
       else if (groupe) groupe.push({...acte, nombre:1});
       else jours.set(jour, [{...acte, nombre:1}]);
     }
-    const choix: [string,string][] = filters.map(key=>[key,key==="all" ? "Tout" : key==="repro" ? "Reproduction" : categories[key].label]);
-    if (entries.some(e=>e.id.startsWith("velage-"))) choix.push(["velages","Vêlages"]);
-    if (entries.some(e=>e.conduite || e.id.startsWith("tarissement"))) choix.push(["conduite","Conduite"]);
-    function choisir(key: string) {
-      const standard = filters.find(f=>f===key);
-      setSpecial(standard ? "" : key);
-      setFilter(standard ?? "all");
-      setLimit(initialLimit);
-    }
     return <section aria-labelledby="titre-frise" className="rounded-2xl bg-white px-3 py-3 text-emerald-950 shadow-sm sm:px-5">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h3 id="titre-frise" className="text-xl font-bold tracking-tight">Frise de vie</h3>
-        <select aria-label="Filtrer la frise" value={special || filter} onChange={e=>choisir(e.target.value)}
-          className="min-h-10 max-w-[57%] rounded-xl bg-[#edf4ee] px-2 text-sm font-semibold md:hidden">
-          {choix.map(([key,label])=><option key={key} value={key}>{label}</option>)}
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h3 id="titre-frise" className="text-base font-bold tracking-tight">Frise de vie</h3>
+        <select aria-label="Filtrer la frise" value={special || filter}
+          onChange={e=>{
+            const key = e.target.value;
+            const standard = filters.find(f=>f===key);
+            setSpecial(standard ? "" : key);
+            setFilter(standard ?? "all");
+            setLimit(initialLimit);
+          }}
+          className="min-h-10 max-w-[57%] rounded-xl bg-[#edf4ee] px-2 text-sm font-semibold">
+          {filters.map(key=><option key={key} value={key}>{key==="all" ? "Tout" : key==="repro" ? "Reproduction" : categories[key].label}</option>)}
+          {entries.some(e=>e.id.startsWith("velage-")) && <option value="velages">Vêlages</option>}
+          {entries.some(e=>e.conduite || e.id.startsWith("tarissement")) && <option value="conduite">Conduite</option>}
         </select>
-        <div className="hidden flex-wrap gap-3 md:flex">
-          {choix.map(([key,label])=><button type="button" key={key} aria-pressed={(special||filter)===key} onClick={()=>choisir(key)}
-            className="min-h-10 border-b-2 border-transparent text-sm text-slate-600 aria-pressed:border-emerald-800 aria-pressed:font-bold aria-pressed:text-emerald-950">{label}</button>)}
-        </div>
-
       </div>
       {!jours.size && <p className="pb-2 text-sm text-slate-600">Aucun événement pour ce filtre.</p>}
-      <ol aria-label="Événements par date">
+      <ol>
         {Array.from(jours).slice(0,limit).map(([jour,actes])=>(
-          <li key={jour} className="relative grid grid-cols-[4.3rem_1fr] gap-x-3 sm:grid-cols-[7rem_1fr] sm:gap-x-5 ">
-            <time dateTime={actes[0].date} className="pt-3.5 text-right text-xs font-semibold tabular-nums text-slate-600 sm:text-sm">{jour}</time>
+          <li key={jour} className="relative grid grid-cols-[4.3rem_1fr] gap-x-3 sm:grid-cols-[7rem_1fr] sm:gap-x-5">
+            <time dateTime={actes[0].date} className="pt-3 text-right text-xs font-semibold tabular-nums text-slate-600 sm:text-sm">{jour}</time>
             <div className="relative min-w-0 border-l-2 border-emerald-100 pb-2 pl-3 sm:pl-5">
-              <span aria-hidden="true" className="absolute -left-[6px] top-[19px] size-2.5 rounded-full bg-emerald-700 ring-4 ring-white"/>
+              <span aria-hidden="true" className="absolute -left-[6px] top-[17px] size-2.5 rounded-full bg-emerald-700 ring-4 ring-white"/>
               {actes.map(acte=>{
-                const icon = acte.id.startsWith("tarissement") ? <Droplet/> :
-                  acte.id.startsWith("echo-") ? pictos.echo :
-                  acte.id.startsWith("saillie-") ? pictos.saillie :
-                  acte.id.startsWith("velage-") ? pictos.velage :
-                  acte.category==="pesees" ? pictos.pesee :
-                  acte.id.startsWith("vaccin-") ? <Syringe/> :
-                  acte.naissance || acte.conduite ? <Leaf/> :
-                  acte.category==="sante" ? <HeartPulse/> : <Dna/>;
-                const couleur = acte.category==="sante" || acte.id.startsWith("echo-") ? "bg-emerald-100" : acte.category==="pesees" ? "bg-sky-100" : acte.id.startsWith("tarissement") || acte.id.startsWith("velage-") ? "bg-indigo-100" : "bg-amber-100";
+                const Icon = acte.naissance || acte.conduite || acte.id.startsWith("tarissement") ? Leaf : acte.category==="pesees" ? Scale : acte.id.startsWith("vaccin-") ? Syringe : acte.category==="sante" ? HeartPulse : acte.id.startsWith("velage-") ? Baby : Dna;
+                const couleur = acte.naissance || acte.conduite || acte.id.startsWith("tarissement") ? "text-emerald-700" : acte.category==="pesees" ? "text-sky-700" : acte.category==="sante" ? "text-emerald-700" : "text-violet-700";
                 const contenu = <>
-                  <span aria-hidden="true" className={"shrink-0 rounded-full p-2 text-emerald-950 [&>svg]:size-5 [&>svg]:fill-none [&>svg]:stroke-current [&>svg]:stroke-2 [&>svg]:[stroke-linecap:round] [&>svg]:[stroke-linejoin:round] "+couleur}>{icon}</span>
+                  <Icon aria-hidden="true" size={17} className={"shrink-0 "+couleur}/>
                   <span className="min-w-0 flex-1 break-words text-sm font-semibold text-slate-900">
                     {acte.title}{" "}
                     {acte.ivv != null && acte.ivv > 0 && <span title="Intervalle depuis le vêlage précédent" className="ml-1 inline-block whitespace-nowrap rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-900">IVV {acte.ivv} j</span>}
@@ -108,7 +95,7 @@ export default function AnimalJournal({ entries, alerts, registryHref, frise, in
                 const style = "flex min-h-11 items-center gap-2 rounded-lg py-1.5 sm:px-2";
                 return <div key={acte.id} className="border-b border-slate-100 last:border-0">
                   {acte.link ? <a href={acte.link.href} title={acte.link.label} className={style+" hover:bg-emerald-50"}>{contenu}</a> : <div className={style}>{contenu}</div>}
-                  {acte.calves?.map(veau=><Link className="ml-11 inline-flex min-h-10 items-center text-xs font-semibold text-emerald-800 underline" key={veau.href} href={veau.href}>{veau.label}</Link>)}
+                  {acte.calves?.map(veau=><Link className="ml-6 inline-flex min-h-10 items-center text-xs font-semibold text-emerald-800 underline" key={veau.href} href={veau.href}>{veau.label}</Link>)}
                 </div>;
               })}
             </div>
