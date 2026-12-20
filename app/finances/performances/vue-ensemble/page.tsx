@@ -1,7 +1,8 @@
 export const dynamic = "force-dynamic";
 
+import CalvingIcon from "@/components/CalvingIcon";
 import Link from "next/link";
-import { ArrowLeft, Baby, HeartPulse, Percent, Users } from "lucide-react";
+import { ArrowLeft, HeartPulse, Percent, Users } from "lucide-react";
 import { addDays } from "date-fns";
 import { prisma } from "@/lib/prisma";
 
@@ -97,7 +98,7 @@ export default async function VueEnsembleElevagePage() {
           <p className="text-xs text-gray-500">Vaches gestantes</p>
         </div>
         <div className="rounded-xl border border-gray-200 bg-white p-3">
-          <Baby size={18} className="text-rose-700" />
+          <CalvingIcon size={18} className="text-rose-700" />
           <p className="mt-2 text-2xl font-bold text-gray-900">{data.velagesSousTrenteJours}</p>
           <p className="text-xs text-gray-500">Vêlages sous 30 j</p>
         </div>

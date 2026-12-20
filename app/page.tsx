@@ -1,3 +1,4 @@
+import CalvingIcon from "@/components/CalvingIcon";
 import { ECHO_ACTION_CATEGORY } from "@/lib/echo-session-extras";
 import { effectiveManualReproduction } from "@/lib/calving-reproduction-reset";
 import BackButton from "@/app/components/BackButton";
@@ -34,7 +35,6 @@ import { getWeaningDryOffCandidates } from "@/lib/weaning-dry-off-data";
 import WeaningDryOffPanel from "@/app/components/WeaningDryOffPanel";
 import { neverWeighedAnimalWhere, shouldShowActiveWeighingNews } from "@/lib/weighing-news";
 import {
-  Baby,
   Wifi,
   AlertTriangle,
   Syringe,
@@ -427,8 +427,8 @@ export default async function Dashboard({ searchParams }: PageProps) {
     <div data-layout-section="accueil-reproduction-velage" data-layout-label="Reproduction & Vêlage" className="bg-white rounded-xl shadow p-4">
       <h3 className="font-semibold text-gray-800 mb-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Baby size={18} className="text-pink-500" />
-          Reproduction &amp; Vélage
+          <CalvingIcon size={18} className="text-pink-500" />
+          Reproduction &amp; Vêlage
         </div>
         {!printMode && <PrintSectionButton printKey="repro-velage" />}
       </h3>
@@ -469,7 +469,7 @@ export default async function Dashboard({ searchParams }: PageProps) {
             className={`flex items-center justify-between p-3 rounded-lg border ${VELAGE_IMMINENT_COLORS.surface} ${VELAGE_IMMINENT_COLORS.border}`}
           >
             <div className="flex items-center gap-2">
-              <Baby size={16} className={VELAGE_IMMINENT_COLORS.text} />
+              <CalvingIcon size={16} className={VELAGE_IMMINENT_COLORS.text} />
               <span className={`text-sm font-medium ${VELAGE_IMMINENT_COLORS.text}`}>Vélages prévus cette semaine</span>
             </div>
             <span className={`${VELAGE_IMMINENT_COLORS.badge} text-xs font-bold px-2 py-1 rounded-full`}>
@@ -604,7 +604,7 @@ export default async function Dashboard({ searchParams }: PageProps) {
           </div>
         </div>
         <div className={`text-center p-3 rounded-lg ${VELAGE_IMMINENT_COLORS.surface}`}>
-          <div className={`text-2xl font-bold ${VELAGE_IMMINENT_COLORS.text}`}>{data.velagesPrevus}</div>
+          <div className={`text-2xl font-bold ${VELAGE_IMMINENT_COLORS.text}`}><CalvingIcon size={22} className="mr-1 inline-block" />{data.velagesPrevus}</div>
           <div className="text-xs text-gray-600 mt-1">Vélages prévus</div>
           <div className="text-xs text-gray-400">30 prochains jours</div>
         </div>
@@ -1014,7 +1014,7 @@ export default async function Dashboard({ searchParams }: PageProps) {
               Détails reproduction
             </Link>
             <Link href="/velage" className="rounded-lg border border-gray-200 px-3 py-2 text-center text-xs font-semibold text-gray-700">
-              Calendrier des vêlages
+              <CalvingIcon size={20} className="mr-1 inline-block" />Calendrier des vêlages
             </Link>
           </div>
         </div>

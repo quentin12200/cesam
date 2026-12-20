@@ -11,7 +11,7 @@ const navItems = [
   { href: "/troupeau", label: "Troupeau", icon: BullHeadIcon, restore: true },
   { href: "/reproduction", label: "Repro", icon: RefreshCw },
   { href: "/sanitaire", label: "Sanitaire", icon: Stethoscope },
-  { href: "/velage", label: "Vélage", icon: CalvingIcon },
+  { href: "/velage", label: "Vêlage", icon: CalvingIcon },
   { href: "/finances", label: "Finances", icon: Euro },
 ];
 

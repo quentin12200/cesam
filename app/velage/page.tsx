@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import CalvingIcon from "@/components/CalvingIcon";
 import { prisma } from "@/lib/prisma";
 import { formatDate } from "@/lib/utils";
 import { CalendarDays, Pencil } from "lucide-react";
@@ -75,7 +76,7 @@ export default async function VelagePage({ searchParams }: { searchParams: Promi
     <div className="p-4 space-y-4 max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto">
       <TroupeauTabs />
       <div className="mt-2">
-        <h2 className="text-xl font-bold text-gray-800">Vêlages</h2>
+        <h2 className="text-xl font-bold text-gray-800"><CalvingIcon size={28} className="mr-2 inline-block" />Vêlages</h2>
         <p className="text-xs text-gray-500">Préparer, suivre et enregistrer les vêlages</p>
       </div>
 
@@ -127,7 +128,7 @@ export default async function VelagePage({ searchParams }: { searchParams: Promi
       {/* Vélages récents */}
       {velagesRecents.length > 0 && (
         <div className="bg-white rounded-xl shadow p-4">
-          <h3 className="font-semibold text-gray-800 mb-3">Vélages récents (14 derniers jours)</h3>
+          <h3 className="font-semibold text-gray-800 mb-3"><CalvingIcon size={22} className="mr-2 inline-block" />Vêlages récents (14 derniers jours)</h3>
           <div className="space-y-2">
             {velagesRecents.map((velage) => (
               <div key={velage.id} className="flex flex-col gap-2 py-2 border-b border-gray-50 text-sm sm:flex-row sm:items-center sm:justify-between">

@@ -1,5 +1,6 @@
 "use client";
 
+import CalvingIcon from "@/components/CalvingIcon";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -28,6 +29,7 @@ export default function TroupeauTabs() {
               active ? "bg-white text-green-800 shadow-sm" : "text-gray-500 hover:text-gray-800"
             }`}
           >
+            {tab.href === "/velage" && <CalvingIcon size={20} className="mr-1 shrink-0 max-[400px]:mr-0 max-[400px]:w-4" />}
             {tab.label}
           </Link>
         );

@@ -1,3 +1,4 @@
+import CalvingIcon from "@/components/CalvingIcon";
 import { delaisInconnus } from "@/lib/withdrawal";
 import { prisma } from "@/lib/prisma";
 import { effectiveManualReproduction } from "@/lib/calving-reproduction-reset";
@@ -27,7 +28,6 @@ import { animalTabHref } from "@/lib/origin-navigation";
 import { notFound } from "next/navigation";
 import {
   Scale,
-  Baby,
   AlertCircle,
   Euro,
   LogOut,
@@ -698,7 +698,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
             {/* Parenté : une seule présentation des parents et de la naissance. */}
             <div className="bg-white rounded-xl shadow p-3">
               <h3 className="font-semibold text-gray-800 mb-1">Filiation &amp; vêlages</h3>
-              {animal.velagesVache.length > 0 && <Link href={tabHref("reproduction")+"#historique-velages"} className="inline-flex min-h-11 items-center text-sm font-semibold text-green-800 underline">Historique des vêlages ({animal.velagesVache.length})</Link>}
+              {animal.velagesVache.length > 0 && <Link href={tabHref("reproduction")+"#historique-velages"} className="inline-flex min-h-11 items-center text-sm font-semibold text-green-800 underline"><CalvingIcon size={20} className="mr-1" />Historique des vêlages ({animal.velagesVache.length})</Link>}
               <div className="space-y-1.5 text-sm">
                 {/* Mère */}
                 <div className="flex min-h-11 items-center justify-between gap-3">
@@ -1095,8 +1095,8 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               <div id="historique-velages" className="scroll-mt-24 bg-white rounded-xl shadow p-4">
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="font-semibold text-gray-800 flex items-center gap-2">
-                    <Baby size={16} className="text-pink-500" />
-                    Historique vélages ({animal.velagesVache.length})
+                    <CalvingIcon size={16} className="text-pink-500" />
+                    Historique vêlages ({animal.velagesVache.length})
                   </h3>
                   {ivvMoyen && (
                     <div className="flex items-center gap-1.5">

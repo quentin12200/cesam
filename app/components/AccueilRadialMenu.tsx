@@ -1,11 +1,12 @@
 "use client";
+import CalvingIcon from "@/components/CalvingIcon";
 import { useEffect, useRef, useState } from "react";
-import { Baby, Heart, HeartPulse, Plus, Scale, Scan, Syringe, X, Pencil, Check, Stethoscope, Tag, ClipboardPlus, Footprints, ListChecks } from "lucide-react";
+import { Heart, HeartPulse, Plus, Scale, Scan, Syringe, X, Pencil, Check, Stethoscope, Tag, ClipboardPlus, Footprints } from "lucide-react";
 
 export type ActionId = "velage" | "chaleur" | "saillie" | "echographie" | "vaccination" | "traitement" | "pesee" | "bouclage" | "sanitaire" | "parage" | "liste_velages";
-type Action = { id: ActionId; label: string; color: string; icon: typeof Baby; next?: "repro" | "health" };
+type Action = { id: ActionId; label: string; color: string; icon: typeof Heart | typeof CalvingIcon; next?: "repro" | "health" };
 const ROOT: Action[] = [
-  { id: "velage", label: "Vêlage", color: "#EAA5BA", icon: Baby },
+  { id: "velage", label: "Vêlage", color: "#EAA5BA", icon: CalvingIcon },
   { id: "saillie", label: "Reproduction", color: "#DB8FB5", icon: HeartPulse, next: "repro" },
   { id: "sanitaire", label: "Sanitaire", color: "#83B8EE", icon: Stethoscope, next: "health" },
   { id: "pesee", label: "Pesée rapide", color: "#B5A5E8", icon: Scale },
@@ -15,7 +16,7 @@ const REPRO: Action[] = [
   { id: "chaleur", label: "Chaleurs", color: "#F5C7D5", icon: Heart },
   { id: "saillie", label: "Saillie / IA", color: "#DB8FB5", icon: HeartPulse },
   { id: "echographie", label: "Échographie", color: "#F0D06C", icon: Scan },
-  { id: "liste_velages", label: "Liste des vêlages", color: "#E9A5BA", icon: ListChecks },
+  { id: "liste_velages", label: "Liste des vêlages", color: "#E9A5BA", icon: CalvingIcon },
 ];
 const HEALTH: Action[] = [
   { id: "traitement", label: "Événement sanitaire", color: "#83B8EE", icon: ClipboardPlus },

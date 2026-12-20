@@ -1,5 +1,6 @@
 "use client";
 
+import CalvingIcon from "@/components/CalvingIcon";
 import { useId, useMemo, useState, type CSSProperties } from "react";
 import { addDays, addMonths, differenceInCalendarDays, subDays } from "date-fns";
 import { AlertTriangle, CheckCircle2, Clock3, Syringe } from "lucide-react";
@@ -92,17 +93,6 @@ const ECHO_OVERLAY_RADIUS = 94;
 const ECHO_OVERLAY_CIRCUMFERENCE = 2 * Math.PI * ECHO_OVERLAY_RADIUS;
 const STAGE_COLORS = REPRODUCTIVE_CYCLE_COLORS;
 
-function CalvingEventIcon({ size = 24 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M12 20.2 4.3 13A5.1 5.1 0 0 1 11.9 6.2 5.1 5.1 0 0 1 19.7 13Z" fill="currentColor" opacity=".2" stroke="currentColor" strokeWidth="1.7" />
-      <path d="M8.2 10.2 6.5 8.7M15.8 10.2l1.7-1.5M8.2 10.4c0-2.1 1.7-3.6 3.8-3.6s3.8 1.5 3.8 3.6v2.2c0 2-1.7 3.6-3.8 3.6s-3.8-1.6-3.8-3.6Z" fill="white" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
-      <circle cx="10.5" cy="11.5" r=".65" fill="currentColor" /><circle cx="13.5" cy="11.5" r=".65" fill="currentColor" />
-      <path d="M10.5 14h3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 function NaturalServiceIcon({ size = 24 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -124,7 +114,7 @@ function UltrasoundEventIcon({ positive, size = 26 }: { positive: boolean; size?
 }
 
 function EventIcon({ kind }: { kind: EventItem["kind"] }) {
-  if (kind === "calving") return <CalvingEventIcon size={21} />;
+  if (kind === "calving") return <CalvingIcon size={24} />;
   if (kind === "natural") return <NaturalServiceIcon size={20} />;
   if (kind === "ia") return <Syringe size={20} strokeWidth={2.2} />;
   return <UltrasoundEventIcon positive={kind === "echo-positive"} size={22} />;
