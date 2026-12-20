@@ -92,10 +92,10 @@ export default function QuickActionsBar({
     } catch (e) {setRetour(e instanceof Error ? e.message : "Enregistrement impossible.");}
     finally {setBusy(false);}
   }
-  function tuile(label: string, icon: React.ReactNode, onClick: () => void, actif = false) {
+  function tuile(label: string, icon: keyof typeof pictos, onClick: () => void, actif = false) {
     return <button type="button" disabled={busy} onClick={onClick}
-      className={`flex min-h-14 items-center gap-2 rounded-2xl px-2 py-2 text-left text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-lime-200 ${actif ? "bg-lime-200 text-emerald-950" : "bg-white/10 text-white hover:bg-white/20"}`}>
-      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#224f43] text-lime-200">{icon}</span>{label}
+      className={`flex min-h-14 items-center min-w-0 gap-1.5 sm:gap-2.5 rounded-2xl px-2 py-2 text-left text-xs sm:text-sm [overflow-wrap:anywhere] font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-lime-200 ${actif ? "bg-lime-200 text-emerald-950" : "bg-white/10 text-white hover:bg-white/20"}`}>
+      <Picto nom={icon}/>{label}
     </button>;
   }
   const dejaParage = parageAjoute || terrain?.parageEnCours;
@@ -121,13 +121,13 @@ export default function QuickActionsBar({
         <div ref={menuRef} className={`relative ${className ?? "px-3 pt-2 pb-0.5"}`}>
           {terrain ? <div className="space-y-2">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {tuile("Chaleur", <Activity size={18}/>, () => openReproduction("chaleur"))}
-              {tuile("Saillie / IA", <Heart size={18}/>, () => openReproduction("saillie"))}
-              {tuile("Échographie", <ScanLine size={18}/>, () => setEchoOpen(true))}
-              {!terrain.velageVisible && tuile("Vêlage", <Baby size={18}/>, () => router.push(hrefWithOrigin("/velage?nouveau=1&mere="+encodeURIComponent(nutrav))))}
-              {!terrain.evenementVisible && tuile("Événement", <Stethoscope size={18}/>, () => router.push(hrefWithOrigin("/sanitaire/nouvel-evenement?animal="+encodeURIComponent(nutrav))))}
-              {tuile(dejaParage ? "Voir le parage" : "Parage", <HoofPrintIcon size={18}/>, () => dejaParage ? router.push("/parage") : basculerParage(), parageOuvert)}
-              {tuile("Peser", <Scale size={18}/>, () => router.push(hrefWithOrigin("/troupeau/pesee?animal="+encodeURIComponent(nutrav))))}
+              {tuile("Chaleur", "chaleur", () => openReproduction("chaleur"))}
+              {tuile("Saillie / IA", "saillie", () => openReproduction("saillie"))}
+              {tuile("Échographie", "echo", () => setEchoOpen(true))}
+              {!terrain.velageVisible && tuile("Vêlage", "velage", () => router.push(hrefWithOrigin("/velage?nouveau=1&mere="+encodeURIComponent(nutrav))))}
+              {!terrain.evenementVisible && tuile("Événement", "evenement", () => router.push(hrefWithOrigin("/sanitaire/nouvel-evenement?animal="+encodeURIComponent(nutrav))))}
+              {tuile(dejaParage ? "Voir le parage" : "Parage", "parage", () => dejaParage ? router.push("/parage") : basculerParage(), parageOuvert)}
+              {tuile("Peser", "pesee", () => router.push(hrefWithOrigin("/troupeau/pesee?animal="+encodeURIComponent(nutrav))))}
             </div>
             {parageOuvert && <div className="rounded-2xl bg-white p-3 text-sm text-emerald-950">
               <div className="flex items-center justify-between"><strong>Ajouter au parage · {nutrav}</strong>
