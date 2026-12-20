@@ -74,8 +74,8 @@ function extraireLignes(vaccins: VaccinCarnet[], evenements: EvenementRow[], orp
   return lignes.sort((a, b) => b.date.getTime() - a.date.getTime());
 }
 
-export default function CarnetSanteTerrain({ operations, vaccins, evenements, traitementsOrphelins, affichage, traitementHref, soinHref, incertain, mhe, children }: {
-  operations: OperationCarnet[]; vaccins: VaccinCarnet[]; evenements: EvenementRow[]; traitementsOrphelins: TraitementRow[];
+export default function CarnetSanteTerrain({ nutrav, operations, vaccins, evenements, traitementsOrphelins, affichage, traitementHref, soinHref, incertain, mhe, children }: {
+  nutrav: string; operations: OperationCarnet[]; vaccins: VaccinCarnet[]; evenements: EvenementRow[]; traitementsOrphelins: TraitementRow[];
   affichage: string; traitementHref: string | null; soinHref: string | null; incertain: boolean;
   mhe: { vendable: boolean; reason: string }; children: ReactNode;
 }) {
@@ -143,7 +143,7 @@ export default function CarnetSanteTerrain({ operations, vaccins, evenements, tr
   return <section aria-labelledby="titre-carnet" className="rounded-2xl bg-[#edf4ee] p-3 sm:p-5">
     <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
       <div>
-        <p className="text-xs font-bold tracking-widest text-emerald-800 uppercase">Santé · 0555</p>
+        <p className="text-xs font-bold tracking-widest text-emerald-800 uppercase">Santé · {nutrav}</p>
         <h3 id="titre-carnet" className="mt-1 text-[1.8rem] leading-tight font-bold tracking-tight text-emerald-950 sm:text-4xl">Carnet de soins</h3>
       </div>
       {soinHref && <Link href={soinHref} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 text-sm font-bold text-emerald-950 hover:bg-emerald-50"><Plus size={16} aria-hidden="true" /> Noter un événement</Link>}
@@ -220,4 +220,3 @@ export default function CarnetSanteTerrain({ operations, vaccins, evenements, tr
     </details>
   </section>;
 }
-

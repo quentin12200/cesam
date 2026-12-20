@@ -220,7 +220,7 @@ function anciennetePoids(debut: string, fin: string, categorie: string) {
 }
 async function enregistrerDateFicheAction(nutrav:string, type:"tarissement"|"engraissement", jour:string):Promise<string> {
   "use server";
-  if (nutrav !== "0555" || !["lab","local"].includes(deploymentEnvironment(process.env) ?? "")) return "Essai Labo uniquement.";
+  if (!["lab","local"].includes(deploymentEnvironment(process.env) ?? "")) return "Essai Labo uniquement.";
   if (type !== "tarissement" && type !== "engraissement") return "Événement invalide.";
   const date = new Date(jour+"T12:00:00Z");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(jour) || isNaN(date.getTime()) || date.toISOString().slice(0,10)!==jour || jour>jourParis()) return "Choisis une date valide, au plus tard aujourd’hui.";
@@ -242,15 +242,15 @@ async function enregistrerDateFicheAction(nutrav:string, type:"tarissement"|"eng
   });
 }
 
-async function planifierPeseeAction(jour: string): Promise<string> {
+async function planifierPeseeAction(nutrav:string, jour: string): Promise<string> {
   "use server";
   if (!["lab","local"].includes(deploymentEnvironment(process.env) ?? "")) return "Essai Labo uniquement.";
   const date = new Date(jour+"T12:00:00Z");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(jour) || isNaN(date.getTime()) || date.toISOString().slice(0,10)!==jour || jour < jourParis()) return "Choisis aujourd’hui ou une date future.";
-  const actif = await prisma.animal.findFirst({where:{nutrav:"0555",statut:"ACTIF",sexbov:"F"}, select:{id:true}});
+  const actif = await prisma.animal.findFirst({where:{nutrav,statut:"ACTIF"}, select:{id:true}});
   if (!actif) return "Animal inactif.";
-  const texte = "Pesée prévue · 0555 · " + jour.split("-").reverse().join("/");
-  const id = "pesee-0555-"+jour;
+  const texte = "Pesée prévue · "+nutrav+" · " + jour.split("-").reverse().join("/");
+  const id = "pesee-"+nutrav+"-"+jour;
   await prisma.noteTerrain.upsert({where:{id},create:{id,texte},update:{texte,traitee:false}});
   return "";
 }
@@ -265,7 +265,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
   if (!animal) notFound();
   // Read-only, using existing animal, weighing and exit records.
   const environnement = deploymentEnvironment(process.env);
-  const ficheTerrainEssai = animal.nutrav === "0555" && animal.sexbov === "F" && (environnement === "lab" || environnement === "local");
+  const ficheTerrainEssai = (environnement === "lab" || environnement === "local");
 
   const growthAnimals = !ficheTerrainEssai && onglet === "identite" && animal.veaux.length > 0
     ? await prisma.animal.findMany({
@@ -677,6 +677,12 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
   // Le lien ouvre seulement le brouillon : la saisie n'est jamais validée au clic.
   const jourFiche = jourParis();
   const derniereMesure = pesees.at(-1);
+  const aDesProduits = isFemelle && (animal.velagesVache.length > 0 || animal.veaux.length > 0);
+  const performancesPropres = ficheTerrainEssai && !aDesProduits && onglet === "performances"
+    ? pesees.slice().reverse().map(mesure => {
+        const jours = Math.floor(mesure.date.getTime()/86400000) - Math.floor(animal.danais.getTime()/86400000);
+        return {...mesure, jours, pjv: jours > 0 ? Math.round(1000*mesure.poids/jours) : null};
+      }).filter(m=>m.jours>=0 && m.poids>0) : [];
   const dateMesure = derniereMesure?.date.toLocaleDateString("sv-SE", {timeZone:"Europe/Paris"});
   const ageMesure = dateMesure ? anciennetePoids(dateMesure,jourFiche,getCategorie(animal.sexbov,animal.danais,animal.estGenisse,animal.categorie)) : null;
   const retard = termeDepasseTerrain && joursAvantTermeTerrain !== null ? Math.abs(joursAvantTermeTerrain) : 0;
@@ -836,7 +842,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
       {children}
     </details> : <>{children}</>;
   }
-  const prioriteVelage = termeDepasseTerrain && animal.statut === "ACTIF";
+  const prioriteVelage = isFemelle && termeDepasseTerrain && animal.statut === "ACTIF";
   const outilsFiche = (
             <div className="ml-auto inline-flex items-center rounded-xl border border-gray-200 bg-gray-50 p-1 [&>button]:!m-0 [&>button]:!bg-transparent [&>button]:!shadow-none">
               <EditAnimalDrawer
@@ -877,7 +883,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               testReproEnabled={testReproEnabled}
               inlineActions={ficheTerrainEssai}
               terrain={ficheTerrainEssai ? {evenementVisible:onglet === "identite",velageVisible:prioriteVelage,jour:jourFiche,parageEnCours:Boolean(parageEnCours)} : undefined}
-              planifierAction={ficheTerrainEssai ? planifierPeseeAction : undefined}
+              planifierAction={ficheTerrainEssai ? planifierPeseeAction.bind(null,animal.nutrav) : undefined}
               className={ficheTerrainEssai ? "mt-2" : "p-0"}
             />
   );
@@ -907,7 +913,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
             </div>
           </details>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            {etat && (retard > 0 ? (
+            {isFemelle && etat && (retard > 0 ? (
               <Link href={tabHref("reproduction")} className="inline-flex min-h-11 items-center gap-2 text-white hover:underline underline-offset-4">
                 <span className="text-sm font-medium">Terme dépassé de</span>
                 <strong className="whitespace-nowrap text-2xl font-bold tracking-tight tabular-nums text-lime-200">{retard} {retard === 1 ? "jour" : "jours"}</strong>
@@ -1023,7 +1029,18 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
       )}
 
       <div className="p-3 space-y-3">
-        {ficheTerrainEssai && onglet === "performances" && <MaternalPerformance id={animal.id} />}
+        {ficheTerrainEssai && onglet === "performances" && (aDesProduits ? <MaternalPerformance id={animal.id} /> :
+          <section className="rounded-2xl bg-white p-4 text-sm text-slate-800 shadow-sm">
+            <h2 className="text-lg font-bold text-emerald-950">Croissance individuelle</h2>
+            <p className="mb-3 text-slate-600">Poids par jour de vie à chaque pesée</p>
+            {performancesPropres.map(m=><div key={m.date.toISOString()} className="grid grid-cols-2 items-center gap-1 border-t py-3 tabular-nums">
+              <strong>{formatDate(m.date)}</strong><strong className="text-right">{m.poids} kg</strong>
+              <span>{formatAge(animal.danais,m.date)}</span>
+              {m.pjv!==null && <b className="text-right text-emerald-800">{m.pjv.toLocaleString("fr-FR")} g/j</b>}
+            </div>)}
+            {!performancesPropres.length && <p>La première pesée apparaîtra ici.</p>}
+            {animal.statut==="ACTIF" && <Link className="mt-3 inline-flex min-h-11 items-center rounded-full bg-emerald-900 px-4 font-semibold text-white" href={withReturnTo("/troupeau/pesee?animal="+encodeURIComponent(animal.nutrav),tabHref("performances"))}>Peser</Link>}
+          </section>)}
         {/* ─── ONGLET IDENTITÉ ─── */}
         {onglet === "identite" && (
           <>
@@ -1033,21 +1050,22 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                   <h3 className="text-sm font-bold">L’essentiel</h3>
                   {animal.tarieFaite && <span className="rounded-full bg-white px-2 py-1 text-xs font-bold">Tarie{animal.dateTarie && " le " + formatDate(animal.dateTarie)}</span>}
                 </div>
-                <Link href={tabHref("reproduction")} className="block rounded-lg hover:underline">
+                {!aDesProduits && <p className="text-sm">Naissance le {formatDate(animal.danais)}{animal.dateSevrage && " · Sevrage le " + formatDate(animal.dateSevrage)}</p>}
+                {isFemelle && <Link href={tabHref("reproduction")} className="block rounded-lg hover:underline">
                   {termeTerrain && joursAvantTermeTerrain !== null && <p className="text-lg font-bold">Terme le {formatDate(termeTerrain)}</p>}
                   {lastCalving && joursAvantTermeTerrain === null && <p className="text-base font-bold">Dernier vêlage le {formatDate(lastCalving)}</p>}
                   {currentBreeding?.date && joursAvantTermeTerrain !== null && <p className="text-sm">
                     {currentBreeding.type === "IA" ? "IA" : "Saillie"} du {formatDate(currentBreeding.date)}
                     {reproductiveCycleProps.breedingReference && ` · ${reproductiveCycleProps.breedingReference}`}
                   </p>}
-                </Link>
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-emerald-900/10 pt-1 text-sm">
+                </Link>}
+                {aDesProduits && <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-emerald-900/10 pt-1 text-sm">
                   <details className="group/veaux min-w-0 open:w-full">
                     <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1 font-semibold text-emerald-900 hover:underline [&::-webkit-details-marker]:hidden">
                       {animal.velagesVache.length} {animal.velagesVache.length===1 ? "vêlage" : "vêlages"}
                       <ChevronDown size={16} className="group-open/veaux:rotate-180"/>
                     </summary>
-                    <div id="produits-0555" className="scroll-mt-24 border-t border-slate-200 pb-1 pt-2">
+                    <div id="produits-fiche" className="scroll-mt-24 border-t border-slate-200 pb-1 pt-2">
                       {produitsTerrain.length > 0 ? (
                         <div className="space-y-2">
                           {groupesProduitsTerrain.filter(g=>g.produits.length).map(({ titre, produits }) => (
@@ -1057,7 +1075,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                                 {produits.map((veau) => (
                                   <li key={veau.nutrav}>
                                     <Link
-                                      href={withReturnTo("/troupeau/" + encodeURIComponent(veau.nutrav), tabHref("identite") + "#produits-0555")}
+                                      href={withReturnTo("/troupeau/" + encodeURIComponent(veau.nutrav), tabHref("identite") + "#produits-fiche")}
                                       className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-0.5 py-1 text-sm font-medium text-green-800 hover:underline focus-visible:underline"
                                     >
                                       <span className="font-mono font-semibold">{veau.nutrav}</span>
@@ -1083,7 +1101,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                       <ChevronRight size={15} aria-hidden="true"/>
                     </Link>
                   ))}
-                </div>
+                </div>}
                 {(dateMesure || animal.groupe?.nom) && <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm">
                   {derniereMesure && ageMesure && dateMesure &&
                     <a href="#historique-pesees" className="inline-flex min-h-10 items-center gap-2 hover:underline" title={"Pesée du "+dateMesure.split("-").reverse().join("/")}>
@@ -1190,8 +1208,8 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               {animal.statut === "ACTIF" && (
                 <div className={ficheTerrainEssai ? "flex flex-wrap items-center gap-2 py-2 [&>button]:min-h-10 [&>button]:rounded-xl [&>button]:border-0 [&>button]:bg-emerald-50 [&>button]:px-3 [&>button]:font-semibold [&>button]:text-emerald-900 [&>button]:no-underline [&>button]:shadow-none" : "border-t border-gray-100 bg-gray-50 px-3 py-2 flex flex-wrap gap-2 [&_button]:min-h-11"}>
                   <CategorieButton
-                    dates={ficheTerrainEssai ? {jour:jourFiche,manqueTarissement:animal.tarieFaite && !animal.dateTarie,debutConnu} : undefined}
-                    enregistrerDateAction={ficheTerrainEssai ? enregistrerDateFicheAction.bind(null,animal.nutrav) : undefined}
+                    dates={ficheTerrainEssai && isFemelle ? {jour:jourFiche,manqueTarissement:animal.tarieFaite && !animal.dateTarie,debutConnu} : undefined}
+                    enregistrerDateAction={ficheTerrainEssai && isFemelle ? enregistrerDateFicheAction.bind(null,animal.nutrav) : undefined}
                     nutrav={animal.nutrav}
                     sexbov={animal.sexbov}
                     danais={animal.danais.toISOString()}
@@ -1386,7 +1404,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
 
         {/* ─── ONGLET SANTÉ ─── */}
         {onglet === "sante" && (
-          ficheTerrainEssai ? <CarnetSanteTerrain
+          ficheTerrainEssai ? <CarnetSanteTerrain nutrav={animal.nutrav}
             operations={operationsCarnet}
             vaccins={vaccinsCarnet}
             evenements={evenementsSante}
