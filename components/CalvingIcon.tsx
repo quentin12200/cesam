@@ -11,22 +11,19 @@ export default function CalvingIcon({
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
+      viewBox="0 0 112 88"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}
       aria-hidden="true"
     >
-      <path d="M6.5 5.5h10.25A2.25 2.25 0 0 1 19 7.75v3.75H7.5A1.5 1.5 0 0 1 6 10V7" />
-      <path d="M6.5 6 5 4.5H2.75v4.75H6" />
-      <path d="m3.25 4.5-1-1.25M5 4.5l1-1.25" />
-      <path d="M9 11.5v2.25M17 11.5v2.25M19 7.5l2-1.25v3" />
-      <path d="M11.5 15.25h7.25A2.25 2.25 0 0 1 21 17.5v1.25h-9.5A1.5 1.5 0 0 1 10 17.25V16.5" />
-      <path d="m10 16.25-1-1H7.25v3.25H10" />
-      <path d="M13 18.75v2M19 18.75v2M21 17l1-1" />
+      <g strokeWidth={size < 26 ? 5.2 : 4.3}>
+        <path d="M9 6C26 5 44 3 55 6C65 9 73 19 72 33C70 41 77 47 75 52M46 19Q33 9 23 14C17 18 30 33 44 27M56 31Q57 33 60 33M67 52l.5 1M35 37C36 51 49 48 56 56Q61 62 69 59M3 82C3 68 16 45 39 46"/>
+        <path d="M80 84C79 77 81 70 73 65C66 61 67 52 75 52C81 52 81 48 87 49Q93 50 94 56Q102 53 108 60Q102 68 92 63M95 65C95 75 104 73 106 84"/>
+      </g>
+      <circle cx="82" cy="57" r="2.2" fill="currentColor" stroke="none"/>
     </svg>
   );
 }

@@ -2,7 +2,8 @@
 
 import { useId, useMemo, useState, type CSSProperties } from "react";
 import { addDays, addMonths, differenceInCalendarDays, subDays } from "date-fns";
-import { AlertTriangle, CheckCircle2, Clock3, Syringe } from "lucide-react";
+import CalvingIcon from "@/components/CalvingIcon";
+import { ChevronDown, Dna, ScanLine, AlertTriangle, CheckCircle2, Clock3, Syringe } from "lucide-react";
 import {
   ECHOGRAPHY_WAIT_DAYS,
   REPRODUCTIVE_CYCLE_COLORS,
@@ -92,17 +93,6 @@ const ECHO_OVERLAY_RADIUS = 94;
 const ECHO_OVERLAY_CIRCUMFERENCE = 2 * Math.PI * ECHO_OVERLAY_RADIUS;
 const STAGE_COLORS = REPRODUCTIVE_CYCLE_COLORS;
 
-function CalvingEventIcon({ size = 24 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M12 20.2 4.3 13A5.1 5.1 0 0 1 11.9 6.2 5.1 5.1 0 0 1 19.7 13Z" fill="currentColor" opacity=".2" stroke="currentColor" strokeWidth="1.7" />
-      <path d="M8.2 10.2 6.5 8.7M15.8 10.2l1.7-1.5M8.2 10.4c0-2.1 1.7-3.6 3.8-3.6s3.8 1.5 3.8 3.6v2.2c0 2-1.7 3.6-3.8 3.6s-3.8-1.6-3.8-3.6Z" fill="white" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
-      <circle cx="10.5" cy="11.5" r=".65" fill="currentColor" /><circle cx="13.5" cy="11.5" r=".65" fill="currentColor" />
-      <path d="M10.5 14h3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 function NaturalServiceIcon({ size = 24 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -124,7 +114,7 @@ function UltrasoundEventIcon({ positive, size = 26 }: { positive: boolean; size?
 }
 
 function EventIcon({ kind }: { kind: EventItem["kind"] }) {
-  if (kind === "calving") return <CalvingEventIcon size={21} />;
+  if (kind === "calving") return <CalvingIcon size={30} />;
   if (kind === "natural") return <NaturalServiceIcon size={20} />;
   if (kind === "ia") return <Syringe size={20} strokeWidth={2.2} />;
   return <UltrasoundEventIcon positive={kind === "echo-positive"} size={22} />;
@@ -304,7 +294,7 @@ export default function ReproductiveCycleTimeline({
   dryOffDate,
 }: ReproductiveCycleTimelineProps) {
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
-  const [cycleOpen, setCycleOpen] = useState(false);
+  const [cycleOpen, setCycleOpen] = useState(true);
   const cycleId = useId();
 
   const model = useMemo(() => {
@@ -861,7 +851,7 @@ export default function ReproductiveCycleTimeline({
     {
       id: "service",
       title: breedingType === "IA" ? "IA" : "Saillie",
-      icon: Syringe,
+      icon: breedingType === "IA" ? Syringe : Dna,
       color: STAGE_COLORS.service,
       main: breedingDate ? `${breedingType === "IA" ? "IA" : "Saillie"} réalisée` : "Non enregistrée",
       detail: breedingDate
@@ -871,7 +861,7 @@ export default function ReproductiveCycleTimeline({
     {
       id: "echo",
       title: "Échographie",
-      icon: CheckCircle2,
+      icon: echoDate ? CheckCircle2 : ScanLine,
       color: echoResult === "VIDE" ? STAGE_COLORS.delay : STAGE_COLORS.pregnant,
       main: echoSummary,
       detail: echoDate
@@ -887,19 +877,21 @@ export default function ReproductiveCycleTimeline({
 
   return (
     <section
-      className="mt-3 w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+      className="w-full overflow-hidden rounded-2xl bg-white shadow-sm"
       aria-label={`Cycle reproductif : ${model.title}, ${model.main}`}
     >
-      <div className="px-3 py-2.5 sm:px-4 sm:py-3" aria-label="Résumé reproduction">
-        <h3 className={`text-sm font-bold leading-snug ${model.tone}`}>
+      <div className="flex items-center justify-between gap-2 bg-[#e6f3ed] px-4 py-3 sm:px-5" aria-label="Résumé reproduction">
+        <div><p className="text-xs font-bold uppercase tracking-wider text-emerald-800">Cycle de reproduction</p>
+        <h3 className={`mt-1 text-base font-bold leading-snug sm:text-xl ${model.tone}`}>
           {model.title} <span className="font-semibold">· {model.main}</span>
         </h3>
-        <p className="mt-1 text-xs leading-snug text-slate-600">{model.secondary}</p>
+        <p className="mt-1 text-sm leading-snug text-emerald-950">{model.secondary}</p></div>
+        <button type="button" aria-expanded={cycleOpen} aria-controls={cycleId} onClick={()=>setCycleOpen(open=>!open)} className="flex min-h-11 shrink-0 items-center gap-1 rounded-xl bg-white px-3 text-sm font-bold text-emerald-950"><span className="hidden sm:inline">{cycleOpen ? "Réduire" : "Voir le cycle"}</span><span className="sr-only sm:hidden">{cycleOpen ? "Réduire" : "Voir le cycle"}</span><ChevronDown size={20} className={cycleOpen ? "rotate-180" : ""}/></button>
       </div>
 
       <div className="px-1.5 pb-2 sm:px-5">
           {model.alerts.length > 0 && (
-            <aside className="mb-2 space-y-2" aria-label="Alertes reproduction">
+            <aside className="my-2 space-y-2" aria-label="Alertes reproduction">
               {model.alerts.map((alert) => {
                 const alertSoftColor = softenColor(alert.color, 0.9);
                 const alertBorderColor = softenColor(alert.color, 0.68);
@@ -927,18 +919,8 @@ export default function ReproductiveCycleTimeline({
             </aside>
           )}
 
-          <button
-            type="button"
-            aria-expanded={cycleOpen}
-            aria-controls={cycleId}
-            onClick={() => setCycleOpen((open) => !open)}
-            className="flex min-h-11 w-full items-center justify-center rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600"
-          >
-            {cycleOpen ? "Masquer le cycle repro" : "Voir le cycle repro"}
-          </button>
-
-          {cycleOpen && <div id={cycleId} className="min-w-0 pt-2">
-            <div className="relative mx-auto my-3 aspect-square w-[min(88vw,390px)] sm:w-[430px]">
+          {cycleOpen && <div id={cycleId} className="grid min-w-0 items-center gap-2 py-3 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+            <div className="relative mx-auto my-2 aspect-square w-full max-w-[390px] sm:max-w-[410px]">
               <svg
                 viewBox="-14 -14 228 228"
                 className="h-full w-full overflow-hidden sm:overflow-visible"
@@ -1201,6 +1183,7 @@ export default function ReproductiveCycleTimeline({
               ))}
             </div>
 
+            <div className="min-w-0 px-2 pb-2">
             {selectedEvent && (
               <div
                 className="mx-auto mt-2 max-w-xl rounded-xl border bg-white px-3 py-2 shadow-sm"
@@ -1224,22 +1207,23 @@ export default function ReproductiveCycleTimeline({
               </div>
             )}
 
-            <div className="mx-auto mt-3 flex max-w-3xl snap-x overflow-x-auto border-t border-slate-100 px-1 pt-2 sm:mt-5 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 sm:pt-3">
+            <div className="mt-2 grid gap-2 sm:grid-cols-3 lg:grid-cols-1">
               {summaryCards.map((card) => {
                 const Icon = card.icon;
                 return (
-                  <div key={card.id} className="flex min-h-14 min-w-[72%] snap-start items-center gap-2 px-3 py-1.5 text-left sm:min-h-14 sm:min-w-0 sm:border-r sm:border-slate-100 sm:last:border-r-0">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center" style={{ color: card.color }}>
-                      <Icon size={17} strokeWidth={1.8} />
+                  <div key={card.id} className={`flex min-w-0 items-center gap-3 rounded-2xl px-3 py-3 text-left ${card.id === "repos" ? "bg-indigo-50" : card.id === "service" ? "bg-amber-50" : "bg-emerald-50"}`}>
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white" style={{ color: card.color }}>
+                      <Icon size={22} strokeWidth={1.8} />
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate text-[10px] font-bold uppercase tracking-wide" style={{ color: card.color }}>{card.title}</span>
-                      <span className="block truncate text-[10px] font-medium text-slate-600">{card.main}</span>
-                      <span className="block truncate text-[9px] text-slate-400">{card.detail}</span>
+                      <span className="block text-xs font-bold uppercase tracking-wide text-emerald-900">{card.title}</span>
+                      <span className="block text-sm font-bold text-slate-900">{card.main}</span>
+                      <span className="block break-words text-xs text-slate-600">{card.detail}</span>
                     </span>
                   </div>
                 );
               })}
+            </div>
             </div>
           </div>}
       </div>

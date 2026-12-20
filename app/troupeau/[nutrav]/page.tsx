@@ -1,3 +1,4 @@
+import CalvingIcon from "@/components/CalvingIcon";
 import MaternalPerformance from "./MaternalPerformance";
 import { deploymentEnvironment } from "@/lib/database-guard";
 import { getGestationProgress } from "@/lib/gestation-progress";
@@ -33,7 +34,7 @@ import { animalTabHref, withReturnTo } from "@/lib/origin-navigation";
 import { notFound } from "next/navigation";
 import {
   Scale,
-  Baby,
+  LayoutList, RefreshCw, ChartNoAxesCombined, Dna,
   Euro,
   LogOut,
   Printer,
@@ -877,7 +878,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
             />
   );
   return (
-    <div className={ficheTerrainEssai && onglet === "identite" ? "mx-auto min-h-screen max-w-5xl bg-[#faf8f4]" : ficheTerrainEssai && onglet === "sante" ? "mx-auto min-h-screen max-w-6xl bg-gray-50" : "max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto min-h-screen bg-gray-50"}>
+    <div className={ficheTerrainEssai && onglet !== "sante" ? "mx-auto min-h-screen max-w-5xl bg-[#faf8f4]" : ficheTerrainEssai && onglet === "sante" ? "mx-auto min-h-screen max-w-6xl bg-gray-50" : "max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto min-h-screen bg-gray-50"}>
       {/* Header */}
       {ficheTerrainEssai ? (
         <header className="relative isolate mx-2 mt-2 rounded-2xl bg-[#005449] p-3 text-white sm:mx-3 sm:p-5">
@@ -989,24 +990,19 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
       </div>
       )}
       {/* Onglets */}
-      <nav aria-label="Rubriques de la fiche" className="sticky top-0 z-10 border-b border-gray-200 bg-white">
-        <div className="flex">
-          {tabs.map((tab) => (
-            <a
-              key={tab.id}
-              href={tabHref(tab.id)}
-              aria-current={onglet === tab.id ? "page" : undefined}
-              className={`flex-1 min-h-11 text-center py-2.5 text-sm font-semibold border-b-2 transition-colors ${
-                onglet === tab.id
-                  ? "border-green-600 text-green-700"
-                  : "border-transparent text-gray-500 hover:text-gray-700"
-              }`}
-            >
-              {tab.label}
-            </a>
-          ))}
-        </div>
-      </nav>
+      <nav aria-label="Rubriques de la fiche" className="sticky top-0 z-30 bg-[#faf8f4] px-2 py-2 sm:px-3">
+          <div className="flex gap-1 rounded-2xl border border-emerald-900/10 bg-white p-1 shadow-sm sm:gap-2">
+            {tabs.map(tab => {
+              const Icon = tab.id === "identite" ? LayoutList : tab.id === "reproduction" ? RefreshCw : tab.id === "performances" ? ChartNoAxesCombined : Plus;
+              const active = onglet === tab.id;
+              return <Link key={tab.id} href={tabHref(tab.id)} aria-current={active ? "page" : undefined}
+                className={`flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl py-1 text-[clamp(11px,3.2vw,14px)] font-bold transition-colors sm:flex-row sm:gap-2 sm:text-base ${active ? "bg-[#005449] text-white shadow-sm" : "bg-[#eef5f1] text-emerald-950 hover:bg-emerald-100"}`}>
+                <Icon size={20} aria-hidden="true" className={active ? "text-[#edfa83]" : "text-emerald-800"}/>
+                {tab.label}
+              </Link>;
+            })}
+          </div>
+        </nav>
 
       {animal.sexbov === "F" && (
         <>
@@ -1454,9 +1450,9 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
             </div>}
             {/* Saillies */}
             {animal.saillies.length > 0 && (
-              <div className="bg-white rounded-xl shadow p-4">
-                <h3 className="font-semibold text-gray-800 mb-3">
-                  Saillies et inséminations ({animal.saillies.length})
+              <div className="rounded-2xl bg-white p-4 shadow-sm">
+                <h3 className="mb-3 flex items-center gap-2 text-lg font-bold text-emerald-950">
+                  <Dna size={22} aria-hidden="true"/>Saillies et inséminations ({animal.saillies.length})
                 </h3>
                 <div className="space-y-2">
                   {animal.saillies.map((saillie, index) => (
@@ -1582,11 +1578,11 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
 
             {/* Historique vélages + IVV */}
             {animal.velagesVache.length > 0 && (
-              <div id="historique-velages" className="scroll-mt-24 bg-white rounded-xl shadow p-4">
+              <div id="historique-velages" className="scroll-mt-24 bg-white rounded-2xl shadow-sm p-4">
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="font-semibold text-gray-800 flex items-center gap-2">
-                    <Baby size={16} className="text-pink-500" />
-                    Historique vélages ({animal.velagesVache.length})
+                    <CalvingIcon size={34} className="text-emerald-800" />
+                    Historique des vêlages ({animal.velagesVache.length})
                   </h3>
                   {ivvMoyen && (
                     <div className="flex items-center gap-1.5">
