@@ -602,6 +602,15 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
     }
     return [...fiches.values()].sort((a, b) => b.danais.getTime() - a.danais.getTime() || a.nutrav.localeCompare(b.nutrav));
   })();
+  const dernierVelageFiche = animal.velagesVache[0];
+  const veauxEssentiel = produitsTerrain.filter(veau =>
+    dernierVelageFiche && (
+      dernierVelageFiche.veau?.nutrav === veau.nutrav ||
+      dernierVelageFiche.veauxDetails.some(detail => (detail.animal?.nutrav ?? detail.nutrav) === veau.nutrav) ||
+      formatDate(veau.danais) === formatDate(dernierVelageFiche.date)
+    )
+  );
+  const produitsEssentiel = veauxEssentiel.length === 0 && animal.velagesVache.length === 1 ? produitsTerrain : veauxEssentiel;
   const groupesProduitsTerrain = [
     { titre: "Présents", produits: produitsTerrain.filter((veau) => veau.statut === "ACTIF") },
     { titre: "Sortis", produits: produitsTerrain.filter((veau) => veau.statut !== "ACTIF") },
@@ -893,13 +902,29 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                 </div>
                 <Link href={tabHref("reproduction")} className="block rounded-lg hover:underline">
                   {termeTerrain && joursAvantTermeTerrain !== null && <p className="text-lg font-bold">Terme le {formatDate(termeTerrain)}</p>}
-                  {lastCalving && joursAvantTermeTerrain === null && <p className="text-base font-bold">Dernier vêlage le {formatDate(lastCalving)}{reproductiveCycleProps.calfNumber && " · Veau " + reproductiveCycleProps.calfNumber}</p>}
+                  {lastCalving && joursAvantTermeTerrain === null && <p className="text-base font-bold">Dernier vêlage le {formatDate(lastCalving)}</p>}
                   {currentBreeding?.date && joursAvantTermeTerrain !== null && <p className="text-sm">
                     {currentBreeding.type === "IA" ? "IA" : "Saillie"} du {formatDate(currentBreeding.date)}
                     {reproductiveCycleProps.breedingReference && ` · ${reproductiveCycleProps.breedingReference}`}
                   </p>}
                 </Link>
-                <p className="mt-2 text-xs font-semibold">{animal.velagesVache.length} {animal.velagesVache.length === 1 ? "vêlage" : "vêlages"}{pesees.at(-1) && " · Dernier poids " + pesees.at(-1)?.poids + " kg"}{animal.groupe?.nom && " · " + animal.groupe.nom}</p>
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-emerald-900/10 pt-1 text-sm">
+                  <Link href={tabHref("reproduction")+"#historique-velages"} className="inline-flex min-h-10 items-center font-semibold hover:underline">
+                    {animal.velagesVache.length} {animal.velagesVache.length === 1 ? "vêlage" : "vêlages"}
+                  </Link>
+                  {produitsEssentiel.map(veau => (
+                    <Link key={veau.nutrav} href={withReturnTo("/troupeau/" + encodeURIComponent(veau.nutrav), tabHref("identite"))}
+                      className="inline-flex min-h-10 max-w-full items-center gap-1.5 rounded-xl bg-white px-2.5 text-emerald-950 hover:bg-lime-100">
+                      <strong>{veau.nutrav}</strong>
+                      {veau.nobovi && <span className="break-all font-semibold">{veau.nobovi}</span>}
+                      <span className="text-xs text-slate-600">{veau.statut === "ACTIF" ? "Présent" : "Sorti"}</span>
+                      <ChevronRight size={15} aria-hidden="true"/>
+                    </Link>
+                  ))}
+                </div>
+                {(pesees.length > 0 || animal.groupe?.nom) && <p className="text-xs font-semibold">
+                  {[pesees.length ? "Dernier poids " + pesees.at(-1)?.poids + " kg" : null, animal.groupe?.nom].filter(Boolean).join(" · ")}
+                </p>}
               </section>
             <section aria-label="Échéances" className="rounded-2xl bg-white shadow-sm [&>div]:bg-white [&_li_a]:rounded-xl [&_li_a]:bg-[#edf4ee] [&_li_a]:px-3 [&_li_a_span]:no-underline [&_h4]:mb-2">
                 <TerrainActions
