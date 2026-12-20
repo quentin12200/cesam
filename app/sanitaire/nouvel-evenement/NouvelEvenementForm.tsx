@@ -727,6 +727,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
                 medicaments={raccourciFiche && !presetVaccination ? medicaments.filter((m) => m.categorie !== "VACCIN") : medicaments}
                 medicamentVerrouille={Boolean(raccourciFiche && presetVaccination)}
                 doseUniqueVerrouillee={Boolean(raccourciFiche && presetVaccination)}
+                posologiePresDeLaDose={Boolean(raccourciFiche)}
                 intervenants={intervenants}
                 removable={traitementsDrafts.length > 1}
                 onChange={(next) => {if(next.medicament) setMedicaments(prev=>prev.some(m=>m.id===next.medicament!.id)?prev:[...prev,next.medicament!]);setTraitementsDrafts((prev) => prev.map((x) => (x.key === d.key ? next : x)));}}

@@ -24,7 +24,7 @@ export function libelleBasePosologie(base: string | null): string | null {
   const cle = texte.toUpperCase();
   if (cle === "ANIMAL" || cle === "PAR ANIMAL") return "par animal";
   if (cle === "KG" || cle === "PAR KG") return "par kg";
-  const poids = cle.match(/^(?:PAR\s+)?(\d+(?:[.,]\d+)?)\s*KG$/);
+  const poids = cle.match(/^(?:(?:PAR|POUR)\s+)?(\d+(?:[.,]\d+)?)\s*KG$/);
   if (poids && Number(poids[1].replace(",", ".")) > 0) return `par ${poids[1].replace(".", ",")} kg`;
   return formatDoseBase(cle);
 }

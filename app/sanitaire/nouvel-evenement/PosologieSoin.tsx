@@ -2,11 +2,11 @@ import type { MedicamentOption } from "./MedicamentPicker";
 import { fichePosologieIncoherente, lirePosologiePratique } from "@/lib/posologie-soin";
 import { formatVoie } from "@/lib/medicament-categories";
 
-export default function PosologieSoin({ medicament, simulation = false }: { medicament: MedicamentOption; simulation?: boolean }) {
+export default function PosologieSoin({ medicament, simulation = false, titre = "Posologie du médicament" }: { medicament: MedicamentOption; simulation?: boolean; titre?: string }) {
   const valeurs = [...medicament.preconisations].sort((a, b) => Number(b.statut === "VALIDE") - Number(a.statut === "VALIDE"));
   return (
-    <section aria-label="Posologie du médicament" className="space-y-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-slate-900">
-      <p className="font-semibold">Posologie du médicament</p>
+    <section aria-label={titre} className="space-y-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-slate-900">
+      <p className="font-semibold">{titre}</p>
       {fichePosologieIncoherente(medicament) ? <p role="alert" className="font-semibold text-red-800">Substance active incohérente ou manquante : vérifie la fiche et la prescription avant utilisation.</p> : valeurs.length ? <ul className="space-y-2">
         {valeurs.map(p => {
           const dose = lirePosologiePratique(p);

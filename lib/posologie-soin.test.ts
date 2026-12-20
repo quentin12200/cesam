@@ -9,7 +9,7 @@ test("une dose fixe validée et sans condition remplit la quantité et l’unit�
   assert.deepEqual(doseFixeSoin([regle], "SC"), {dose: "1.25", unite: "ml"});
 });
 test("une dose au poids reste un rappel, quelle que soit sa base", () => {
-  for (const [base, label] of [["KG", "kg"], ["100KG","100 kg"], ["10 KG","10 kg"]]) {
+  for (const [base, label] of [["KG", "kg"], ["100KG","100 kg"], ["10 KG","10 kg"], ["50KG","50 kg"], ["pour 50 kg","50 kg"]]) {
     const pond = {...regle, doseBase: base};
     assert.equal(lirePosologiePratique(pond), `1,25 mL par ${label}`);
     assert.equal(doseFixeSoin([pond], "SC"), null);

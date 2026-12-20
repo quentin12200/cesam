@@ -35,11 +35,12 @@ interface Props {
   removable: boolean;
   medicamentVerrouille?: boolean;
   doseUniqueVerrouillee?: boolean;
+  posologiePresDeLaDose?: boolean;
   simulation?: boolean;
   createSimulation?: (nom:string)=>MedicamentOption;
 }
 
-export default function TraitementDraftRow({ draft, medicaments, intervenants, onChange, onRemove, onIntervenantAdded, removable, medicamentVerrouille = false, doseUniqueVerrouillee = false, simulation = false, createSimulation }: Props) {
+export default function TraitementDraftRow({ draft, medicaments, intervenants, onChange, onRemove, onIntervenantAdded, removable, medicamentVerrouille = false, doseUniqueVerrouillee = false, posologiePresDeLaDose = false, simulation = false, createSimulation }: Props) {
   function set<K extends keyof TraitementDraft>(field: K, value: TraitementDraft[K]) {
     onChange({ ...draft, [field]: value });
   }
@@ -78,7 +79,7 @@ export default function TraitementDraftRow({ draft, medicaments, intervenants, o
         )}
       </div>
 
-      {draft.medicament && <PosologieSoin medicament={draft.medicament} simulation={simulation} />}
+      {!posologiePresDeLaDose && draft.medicament && <PosologieSoin medicament={draft.medicament} simulation={simulation} />}
       <div className="grid grid-cols-2 gap-2.5">
         <div>
           <label className="text-xs text-gray-500 block mb-1">Voie d&apos;administration *</label>
@@ -96,6 +97,7 @@ export default function TraitementDraftRow({ draft, medicaments, intervenants, o
         </div>
       </div>
 
+      {posologiePresDeLaDose && draft.medicament && <PosologieSoin medicament={draft.medicament} simulation={simulation} titre="Posologie en pharmacie" />}
       <div className="grid grid-cols-3 gap-2.5">
         <div>
           <label className="text-xs text-gray-500 block mb-1">Dose donnée {draft.medicament?.temporaire ? "*" : "(facultative)"}</label>
