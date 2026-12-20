@@ -39,7 +39,7 @@ import {
   Printer,
   GitBranch,
   ChevronDown,
-  Activity, BookOpen, Dna, ChevronRight,
+  Activity, BookOpen, Dna, Plus, ChevronRight,
 } from "lucide-react";
 import { differenceInDays, differenceInYears } from "date-fns";
 import EditAnimalDrawer from "./EditAnimalDrawer";
@@ -822,8 +822,8 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                 <span className="rounded-full bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-600">{animal.statut}</span>
               )}
             {animal.statut === "ACTIF" && <div className="flex w-full gap-2 sm:ml-auto sm:w-auto">
-              {prioriteVelage && <Link href={withReturnTo("/velage?nouveau=1&mere="+encodeURIComponent(animal.nutrav),tabHref(onglet))} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-lime-200 px-4 text-sm font-bold text-emerald-950 hover:bg-lime-100">Vêlage</Link>}
-              {onglet === "identite" && <Link href={withReturnTo("/sanitaire/nouvel-evenement?animal=" + encodeURIComponent(animal.nutrav), retourSaisieTerrain)} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-white/15 px-4 text-sm font-bold hover:bg-white/25">+ Évènement</Link>}
+              {prioriteVelage && <Link href={withReturnTo("/velage?nouveau=1&mere="+encodeURIComponent(animal.nutrav),tabHref(onglet))} className="inline-flex min-h-11 flex-auto items-center justify-center whitespace-nowrap rounded-full bg-lime-200 px-2 sm:px-5 text-sm font-bold leading-none text-emerald-950 hover:bg-lime-100">Vêlage</Link>}
+              {onglet === "identite" && <Link href={withReturnTo("/sanitaire/nouvel-evenement?animal=" + encodeURIComponent(animal.nutrav), retourSaisieTerrain)} className="inline-flex min-h-11 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-full bg-white/15 px-2 sm:px-4 text-sm font-bold leading-none hover:bg-white/25"><Plus size={16} strokeWidth={2.5} className="shrink-0" aria-hidden="true"/><span>Évènement</span></Link>}
             </div>}
           </div>
           {animal.statut === "ACTIF" && <details className="group/saisie mt-1">
