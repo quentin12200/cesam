@@ -1440,7 +1440,14 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                 rules={configAffichage.reproductionPreviewRules}
               />
             ) : (
-              <ReproductiveCycleTimeline {...reproductiveCycleProps} />
+              <ReproductiveCycleTimeline {...reproductiveCycleProps} resumeTerrain={ficheTerrainEssai}
+                ficheActive={ficheTerrainEssai && animal.statut === "ACTIF" ? {
+                  nutrav: animal.nutrav,
+                  saillieId: currentBreeding?.id ?? null,
+                  velageHref: withReturnTo(`/velage?nouveau=1&mere=${encodeURIComponent(animal.nutrav)}`, tabHref("reproduction")),
+                  echoDemandee: Boolean(activeEchoRequest),
+                } : undefined}
+              />
             )}
           </div>
 

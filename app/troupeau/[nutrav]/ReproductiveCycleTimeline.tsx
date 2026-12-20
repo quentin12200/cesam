@@ -1,5 +1,8 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import EchoModal from "./EchoModal";
 import { useId, useMemo, useState, type CSSProperties } from "react";
 import { addDays, addMonths, differenceInCalendarDays, subDays } from "date-fns";
 import CalvingIcon from "@/components/CalvingIcon";
@@ -16,6 +19,8 @@ import {
 } from "@/lib/gestation-progress";
 
 export interface ReproductiveCycleTimelineProps {
+  ficheActive?: { nutrav: string; saillieId: string | null; velageHref: string; echoDemandee: boolean };
+  resumeTerrain?: boolean;
   status: EtatGestation | null;
   breedingDate: Date | null;
   breedingType: string | null;
@@ -268,6 +273,8 @@ function avoidRingCollisions(
 }
 
 export default function ReproductiveCycleTimeline({
+  ficheActive,
+  resumeTerrain = false,
   status,
   breedingDate,
   breedingType,
@@ -294,7 +301,9 @@ export default function ReproductiveCycleTimeline({
   dryOffDate,
 }: ReproductiveCycleTimelineProps) {
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
-  const [cycleOpen, setCycleOpen] = useState(true);
+  const router = useRouter();
+  const [echoOpen, setEchoOpen] = useState(false);
+  const [cycleOpen, setCycleOpen] = useState(!resumeTerrain);
   const cycleId = useId();
 
   const model = useMemo(() => {
@@ -875,19 +884,39 @@ export default function ReproductiveCycleTimeline({
     (stage, index, stages) => stages.findIndex((candidate) => candidate.label === stage.label) === index
   );
 
+  const remaining = model.gestation?.remainingDays;
+  const termeDepasse = resumeTerrain && remaining != null && remaining < 0;
+  const titre = termeDepasse ? "Terme dépassé" : model.title;
+  const repere = termeDepasse ? pluralDays(Math.abs(remaining)) + " de retard"
+    : resumeTerrain && status === "VERT" && remaining != null
+      ? remaining === 0 ? "Terme aujourd’hui" : pluralDays(remaining) + " avant le terme"
+      : model.main;
+  const peutNoterVelage = ficheActive && (termeDepasse || status === "ROSE");
+  const peutSaisirEcho = ficheActive && status === "JAUNE";
+
   return (
     <section
       className="w-full overflow-hidden rounded-2xl bg-white shadow-sm"
-      aria-label={`Cycle reproductif : ${model.title}, ${model.main}`}
+      aria-label={`Cycle reproductif : ${titre}, ${repere}`}
     >
-      <div className="flex items-center justify-between gap-2 bg-[#e6f3ed] px-4 py-3 sm:px-5" aria-label="Résumé reproduction">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-[#e6f3ed] px-4 py-3 sm:px-5" aria-label="Résumé reproduction">
         <div><p className="text-xs font-bold uppercase tracking-wider text-emerald-800">Cycle de reproduction</p>
-        <h3 className={`mt-1 text-base font-bold leading-snug sm:text-xl ${model.tone}`}>
-          {model.title} <span className="font-semibold">· {model.main}</span>
+        <h3 className={`mt-1 text-base font-bold leading-snug sm:text-xl ${termeDepasse ? "text-red-700" : model.tone}`}>
+          {titre} <span className="font-semibold">· {repere}</span>
         </h3>
-        <p className="mt-1 text-sm leading-snug text-emerald-950">{model.secondary}</p></div>
-        <button type="button" aria-expanded={cycleOpen} aria-controls={cycleId} onClick={()=>setCycleOpen(open=>!open)} className="flex min-h-11 shrink-0 items-center gap-1 rounded-xl bg-white px-3 text-sm font-bold text-emerald-950"><span className="hidden sm:inline">{cycleOpen ? "Réduire" : "Voir le cycle"}</span><span className="sr-only sm:hidden">{cycleOpen ? "Réduire" : "Voir le cycle"}</span><ChevronDown size={20} className={cycleOpen ? "rotate-180" : ""}/></button>
+        <p className="mt-1 text-sm leading-snug text-emerald-950">{model.secondary}</p>
+        {resumeTerrain && model.title === "Repos post-vêlage" && <p className="mt-1 text-sm font-semibold text-emerald-900">Objectif de repos · {restObjectiveDays} j</p>}
+        {peutSaisirEcho && ficheActive.echoDemandee && <p className="mt-1 text-sm font-semibold text-emerald-900">Demande d’échographie en cours</p>}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+        {peutNoterVelage && <Link href={ficheActive.velageHref} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#edfa83] px-3 text-sm font-bold text-emerald-950"><CalvingIcon size={28} />Vêlage</Link>}
+        {peutSaisirEcho && <button type="button" onClick={()=>setEchoOpen(true)} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#005449] px-3 text-sm font-bold text-white"><ScanLine size={18} aria-hidden="true"/>Saisir l’écho</button>}
+        <button type="button" aria-expanded={cycleOpen} aria-controls={cycleId} onClick={()=>setCycleOpen(open=>!open)} className="flex min-h-11 shrink-0 items-center gap-1 rounded-xl bg-white px-3 text-sm font-bold text-emerald-950"><span>{cycleOpen ? "Réduire" : "Voir le graphique"}</span><ChevronDown size={20} className={cycleOpen ? "rotate-180" : ""}/></button>
+        </div>
       </div>
+      {ficheActive && echoOpen && <EchoModal initialMode="ENREGISTRER" nutrav={ficheActive.nutrav} saillieId={ficheActive.saillieId}
+        saillieDate={breedingDate?.toISOString() ?? null} onClose={()=>setEchoOpen(false)}
+        onDone={()=>{ setEchoOpen(false); router.refresh(); }} />}
 
       <div className="px-1.5 pb-2 sm:px-5">
           {model.alerts.length > 0 && (
