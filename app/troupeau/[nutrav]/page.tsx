@@ -914,12 +914,17 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
           </details>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {isFemelle && etat && (retard > 0 ? (
-              <Link href={tabHref("reproduction")} className="inline-flex min-h-11 items-center gap-2 text-white hover:underline underline-offset-4">
+              <Link href={tabHref("reproduction")} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-red-900 px-3 text-white hover:underline underline-offset-4">
                 <span className="text-sm font-medium">Terme dépassé de</span>
-                <strong className="whitespace-nowrap text-2xl font-bold tracking-tight tabular-nums text-lime-200">{retard} {retard === 1 ? "jour" : "jours"}</strong>
+                <strong className="whitespace-nowrap text-2xl font-bold tracking-tight tabular-nums text-white">{retard} {retard === 1 ? "jour" : "jours"}</strong>
               </Link>
             ) : <Link href={tabHref("reproduction")} className="inline-flex items-center gap-2 text-sm font-semibold hover:underline">
-              <span className="size-2 rounded-full bg-lime-200"/>{statutTerrain}
+              <span aria-hidden="true" className={`size-3 rounded-full ring-1 ring-white/70 ${
+                etat === "ROUGE" ? "bg-red-500" :
+                etat === "VERT" ? "bg-green-400" :
+                etat === "JAUNE" ? "bg-yellow-300" :
+                etat === "ROSE" ? "bg-orange-400" : "bg-slate-300"
+              }`}/>{statutTerrain}
             </Link>)}
               {onglet !== "identite" && animal.demandesEchographie.length > 0 && (
                 <EchoStatusBadge
