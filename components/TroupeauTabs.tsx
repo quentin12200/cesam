@@ -25,11 +25,11 @@ export default function TroupeauTabs() {
             key={tab.href}
             href={tab.href}
             aria-current={active ? "page" : undefined}
-            className={`flex min-h-11 min-w-0 items-center justify-center rounded-lg px-1 py-2 text-center text-[11px] font-semibold leading-tight transition sm:px-2 sm:text-sm ${
+            className={`flex ${tab.href === "/velage" ? "flex-col sm:flex-row" : ""} min-h-11 min-w-0 items-center justify-center rounded-lg px-1 py-2 text-center text-[11px] font-semibold leading-tight transition sm:px-2 sm:text-sm ${
               active ? "bg-white text-green-800 shadow-sm" : "text-gray-500 hover:text-gray-800"
             }`}
           >
-            {tab.href === "/velage" && <CalvingIcon size={20} className="mr-1 shrink-0 max-[400px]:mr-0 max-[400px]:w-4" />}
+            {tab.href === "/velage" && <CalvingIcon size={20} className="sm:mr-1" />}
             {tab.label}
           </Link>
         );

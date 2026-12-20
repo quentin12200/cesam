@@ -71,7 +71,7 @@ export default function AccueilRadialMenu({ onAction, onSaveNote, animalNumero }
                 return (
                   <div key={action.id} className="absolute w-[90px] -translate-x-1/2 -translate-y-1/2" style={{ left: `${left}%`, top: `${top}%` }}>
                     <button type="button" onClick={() => { if (action.next) setLevel(action.next); else { onAction(action.id); setOpen(false); } }} className="flex min-h-[84px] w-full flex-col items-center justify-center gap-1 text-center text-[11px] font-semibold leading-tight text-slate-800">
-                      <span className="flex h-14 w-14 items-center justify-center rounded-full shadow-sm" style={{ backgroundColor: action.color }}><action.icon size={25} /></span>
+                      <span className="flex h-14 w-14 items-center justify-center rounded-full shadow-sm" style={{ backgroundColor: action.color }}><action.icon size={action.icon === CalvingIcon ? 42 : 25} /></span>
                       <span>{action.label}</span>
                     </button>
                   </div>

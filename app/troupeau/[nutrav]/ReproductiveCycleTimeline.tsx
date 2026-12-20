@@ -114,7 +114,7 @@ function UltrasoundEventIcon({ positive, size = 26 }: { positive: boolean; size?
 }
 
 function EventIcon({ kind }: { kind: EventItem["kind"] }) {
-  if (kind === "calving") return <CalvingIcon size={24} />;
+  if (kind === "calving") return <span className="inline-flex scale-[0.85]"><CalvingIcon size={34} /></span>;
   if (kind === "natural") return <NaturalServiceIcon size={20} />;
   if (kind === "ia") return <Syringe size={20} strokeWidth={2.2} />;
   return <UltrasoundEventIcon positive={kind === "echo-positive"} size={22} />;
