@@ -492,7 +492,27 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
     })
     : [];
   const echoDays = new Set(animal.saillies.map((saillie) => saillie.gestation?.dateEcho?.toISOString().slice(0, 10)));
+  const paragesRealises = ficheTerrainEssai && onglet==="identite"
+    ? await prisma.parage.findMany({where:{animalId:animal.id,statut:"FAIT"},select:{id:true,dateFait:true,notes:true,evenementId:true}}) : [];
+  const friseComplement: JournalEntry[] = [];
+  if (ficheTerrainEssai && onglet==="identite") {
+    const repro = {href:tabHref("reproduction"), label:"Voir la reproduction"};
+    friseComplement.push({id:"naissance",date:animal.danais.toISOString(),category:"repro",naissance:true,title:"Naissance"});
+    for (const chaleur of animal.chaleurs) {
+      friseComplement.push({id:"chaleur-"+chaleur.id,date:chaleur.date.toISOString(),category:"repro",title:"Chaleur",detail:chaleur.notes ?? undefined,link:repro});
+    }
+    if (animal.dateTarie) friseComplement.push({id:"tarissement",date:animal.dateTarie.toISOString(),category:"repro", title:"Tarissement",link:repro});
+    for (const parage of paragesRealises) {
+      if (parage.dateFait) friseComplement.push({id:"parage-"+parage.id,date:parage.dateFait.toISOString(),category:"sante",title:"Parage",detail:parage.notes ?? undefined,link:{href:"/parage",label:"Voir les parages"}});
+    }
+    for (const evt of animal.evenements) {
+      if (animal.traitements.some(t=>t.evenementId===evt.id) || paragesRealises.some(p=>p.dateFait && p.evenementId===evt.id)) continue;
+      const title = evt.symptomes.map(symptome=>symptome.libelle).join(" · ") || evt.type;
+      friseComplement.push({id:"soin-"+evt.id,date:evt.date.toISOString(),category:"sante",title,detail:[evt.temperature!=null ? evt.temperature+" °C" : null,evt.description].filter(Boolean).join(" · "),link:{href:tabHref("sante"),label:"Voir le carnet de soins"}});
+    }
+  }
   const journalEntries: JournalEntry[] = onglet === "identite" ? [
+    ...friseComplement,
     ...animal.saillies.flatMap((saillie): JournalEntry[] => {
       const gestation = saillie.gestation;
       return [
@@ -565,7 +585,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
       date: p.date.toISOString(),
       category: "pesees",
       title: `Pesée · ${p.poids} kg`,
-      link: { href: `${tabHref("identite")}#pesees`, label: "Voir les pesées" },
+      link: { href: ficheTerrainEssai ? "#historique-pesees" : `${tabHref("identite")}#pesees`, label: "Voir les pesées" },
     })),
   ].sort((a, b) => b.date.localeCompare(a.date)) : [];
   const journalAlerts = vaccineActions
@@ -745,18 +765,20 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
   }) : [];
 
   function Liste({children}: {children:React.ReactNode}) {
-    return ficheTerrainEssai ? <div className="rounded-2xl bg-white shadow-sm">{children}</div> : <>{children}</>;
+    return ficheTerrainEssai ? <details open={pesee==="1" ? true : undefined} className="group/liste rounded-2xl bg-white px-3 shadow-sm">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 text-sm font-semibold text-emerald-950 [&::-webkit-details-marker]:hidden">
+        <BookOpen size={16}/>Informations complémentaires<ChevronDown size={16} className="ml-auto group-open/liste:rotate-180"/>
+      </summary>
+      {children}
+    </details> : <>{children}</>;
   }
   const prioriteVelage = termeDepasseTerrain && animal.statut === "ACTIF";
   function Rubrique({titre, icone, children}: {titre:string; icone:React.ReactNode; children:React.ReactNode}) {
     if (!ficheTerrainEssai) return <>{children}</>;
-    return <details open={titre === "Pesées et performances" && pesee === "1" ? true : undefined} className="group/ligne border-b border-emerald-950/10 last:border-0">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-3 py-2 text-sm font-semibold text-emerald-950 hover:bg-emerald-50 [&::-webkit-details-marker]:hidden">
-        <span className="text-emerald-700">{icone}</span>{titre}
-        <ChevronRight className="ml-auto text-emerald-700 transition-transform group-open/ligne:rotate-90" size={16}/>
-      </summary>
-      <div className="space-y-2 p-2">{children}</div>
-    </details>;
+    return <section className="space-y-2 border-t border-emerald-950/10 py-3">
+      <h4 className="flex items-center gap-2 font-semibold text-emerald-950">{icone}{titre}</h4>
+      {children}
+    </section>;
   }
   const outilsFiche = (
             <div className="ml-auto inline-flex items-center rounded-xl border border-gray-200 bg-gray-50 p-1 [&>button]:!m-0 [&>button]:!bg-transparent [&>button]:!shadow-none">
@@ -1033,10 +1055,8 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                 />
             </section>
             </div>}
+            <AnimalJournal entries={journalEntries} alerts={ficheTerrainEssai ? [] : journalAlerts} registryHref={isFemelle ? registryHref : undefined} frise={ficheTerrainEssai} initialLimit={ficheTerrainEssai ? 5 : undefined} />
             <Liste>
-            <Rubrique titre="Journal de vie" icone={<BookOpen size={18}/>}>
-            <AnimalJournal entries={journalEntries} alerts={ficheTerrainEssai ? [] : journalAlerts} registryHref={isFemelle ? registryHref : undefined} initialLimit={ficheTerrainEssai ? 3 : undefined} />
-            </Rubrique>
             <Rubrique titre="Identité et lieu de vie" icone={<Activity size={18}/>}>
               {ficheTerrainEssai && <>
                   <p className="mt-1 break-words text-sm text-slate-700">Lieu de vie · <TerrainLieuVie key={animal.id} nutrav={animal.nutrav} animalId={animal.id} /></p>
