@@ -20,7 +20,7 @@ interface Props {
   testReproEnabled?: boolean;
   className?: string;
   inlineActions?: boolean;
-  terrain?: { velageVisible: boolean; jour: string; parageEnCours: boolean };
+  terrain?: { evenementVisible: boolean; velageVisible: boolean; jour: string; parageEnCours: boolean };
   planifierAction?: (date: string) => Promise<string>;
 }
 
@@ -125,7 +125,7 @@ export default function QuickActionsBar({
               {tuile("Saillie / IA", <Heart size={18}/>, () => openReproduction("saillie"))}
               {tuile("Échographie", <ScanLine size={18}/>, () => setEchoOpen(true))}
               {!terrain.velageVisible && tuile("Vêlage", <Baby size={18}/>, () => router.push(hrefWithOrigin("/velage?nouveau=1&mere="+encodeURIComponent(nutrav))))}
-              {tuile("Événement", <Stethoscope size={18}/>, () => router.push(hrefWithOrigin("/sanitaire/nouvel-evenement?animal="+encodeURIComponent(nutrav))))}
+              {!terrain.evenementVisible && tuile("Événement", <Stethoscope size={18}/>, () => router.push(hrefWithOrigin("/sanitaire/nouvel-evenement?animal="+encodeURIComponent(nutrav))))}
               {tuile(dejaParage ? "Voir le parage" : "Parage", <HoofPrintIcon size={18}/>, () => dejaParage ? router.push("/parage") : basculerParage(), parageOuvert)}
               {tuile("Peser", <Scale size={18}/>, () => router.push(hrefWithOrigin("/troupeau/pesee?animal="+encodeURIComponent(nutrav))))}
             </div>

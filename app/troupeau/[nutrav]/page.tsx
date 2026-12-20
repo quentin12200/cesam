@@ -39,7 +39,7 @@ import {
   Printer,
   GitBranch,
   ChevronDown,
-  Activity, BookOpen, Dna, Syringe, Plus, ChevronRight,
+  Activity, BookOpen, Dna, ChevronRight,
 } from "lucide-react";
 import { differenceInDays, differenceInYears } from "date-fns";
 import EditAnimalDrawer from "./EditAnimalDrawer";
@@ -775,7 +775,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               saillieDate={currentBreeding?.date.toISOString() ?? null}
               testReproEnabled={testReproEnabled}
               inlineActions={ficheTerrainEssai}
-              terrain={ficheTerrainEssai ? {velageVisible:prioriteVelage,jour:jourFiche,parageEnCours:Boolean(parageEnCours)} : undefined}
+              terrain={ficheTerrainEssai ? {evenementVisible:onglet === "identite",velageVisible:prioriteVelage,jour:jourFiche,parageEnCours:Boolean(parageEnCours)} : undefined}
               planifierAction={ficheTerrainEssai ? planifierPeseeAction : undefined}
               className={ficheTerrainEssai ? "mt-2" : "p-0"}
             />
@@ -822,8 +822,8 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                 <span className="rounded-full bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-600">{animal.statut}</span>
               )}
             {animal.statut === "ACTIF" && <div className="flex w-full gap-2 sm:ml-auto sm:w-auto">
-              {prioriteVelage && <Link href={withReturnTo("/velage?nouveau=1&mere="+encodeURIComponent(animal.nutrav),tabHref(onglet))} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-lime-200 px-4 text-sm font-bold text-emerald-950 hover:bg-lime-100"><Plus size={16}/>Vêlage</Link>}
-              {onglet === "identite" && traitementTerrainHref && <Link href={traitementTerrainHref} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-white/15 px-4 text-sm font-bold hover:bg-white/25"><Syringe size={16}/>Traitement</Link>}
+              {prioriteVelage && <Link href={withReturnTo("/velage?nouveau=1&mere="+encodeURIComponent(animal.nutrav),tabHref(onglet))} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-lime-200 px-4 text-sm font-bold text-emerald-950 hover:bg-lime-100">Vêlage</Link>}
+              {onglet === "identite" && <Link href={withReturnTo("/sanitaire/nouvel-evenement?animal=" + encodeURIComponent(animal.nutrav), retourSaisieTerrain)} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-white/15 px-4 text-sm font-bold hover:bg-white/25">+ Évènement</Link>}
             </div>}
           </div>
           {animal.statut === "ACTIF" && <details className="group/saisie mt-1">
