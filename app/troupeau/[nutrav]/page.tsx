@@ -774,7 +774,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               <span className={`h-2 w-2 rounded-full ${termeDepasseTerrain ? "bg-orange-300" : "bg-lime-200"}`}/>
               {statutTerrain}{termeDepasseTerrain && joursAvantTermeTerrain !== null ? ` de ${Math.abs(joursAvantTermeTerrain)} j` : ""}
             </Link>}
-              {animal.demandesEchographie.length > 0 && (
+              {onglet !== "identite" && animal.demandesEchographie.length > 0 && (
                 <EchoStatusBadge
                   nutrav={animal.nutrav}
                   canCancel={activeEchoRequest?.origine === "MANUELLE"}
@@ -885,30 +885,47 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
         {/* ─── ONGLET IDENTITÉ ─── */}
         {onglet === "identite" && (
           <>
-            {ficheTerrainEssai && <section aria-label="Échéances" className="rounded-2xl bg-white shadow-sm [&>div]:bg-white [&_li_a]:rounded-xl [&_li_a]:bg-[#edf4ee] [&_li_a]:px-3 [&_li_a_span]:no-underline [&_h4]:mb-2">
+            {ficheTerrainEssai && <div className="grid [&_#actions-essentielles]:scroll-mt-64 gap-2 sm:grid-cols-2">
+              <section className="rounded-2xl bg-[#e6f0e9] px-4 py-3 text-emerald-950">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold">L’essentiel</h3>
+                  {animal.tarieFaite && <span className="rounded-full bg-white px-2 py-1 text-xs font-bold">Tarie{animal.dateTarie && " le " + formatDate(animal.dateTarie)}</span>}
+                </div>
+                <Link href={tabHref("reproduction")} className="block rounded-lg hover:underline">
+                  {termeTerrain && joursAvantTermeTerrain !== null && <p className="text-lg font-bold">Terme le {formatDate(termeTerrain)}</p>}
+                  {lastCalving && joursAvantTermeTerrain === null && <p className="text-base font-bold">Dernier vêlage le {formatDate(lastCalving)}{reproductiveCycleProps.calfNumber && " · Veau " + reproductiveCycleProps.calfNumber}</p>}
+                  {currentBreeding?.date && joursAvantTermeTerrain !== null && <p className="text-sm">
+                    {currentBreeding.type === "IA" ? "IA" : "Saillie"} du {formatDate(currentBreeding.date)}
+                    {reproductiveCycleProps.breedingReference && ` · ${reproductiveCycleProps.breedingReference}`}
+                  </p>}
+                </Link>
+                <p className="mt-2 text-xs font-semibold">{animal.velagesVache.length} {animal.velagesVache.length === 1 ? "vêlage" : "vêlages"}{pesees.at(-1) && " · Dernier poids " + pesees.at(-1)?.poids + " kg"}{animal.groupe?.nom && " · " + animal.groupe.nom}</p>
+              </section>
+            <section aria-label="Échéances" className="rounded-2xl bg-white shadow-sm [&>div]:bg-white [&_li_a]:rounded-xl [&_li_a]:bg-[#edf4ee] [&_li_a]:px-3 [&_li_a_span]:no-underline [&_h4]:mb-2">
                 <TerrainActions
+                  echo={activeEchoRequest ? (
+                <EchoStatusBadge
+                  nutrav={animal.nutrav}
+                  canCancel={activeEchoRequest?.origine === "MANUELLE"}
+                  saillieId={currentBreeding?.id ?? null}
+                  saillieDate={currentBreeding?.date.toISOString() ?? null}
+                />
+                  ) : null}
                   actions={terrainActions}
                   vaccinsARevoir={vaccinesUncertain}
                   vaccinsHref={tabHref("sante") + "#vaccins-a-faire"}
                   reproHref={tabHref("reproduction")}
                   traitementHref={null}
                 />
-            </section>}
+            </section>
+            </div>}
             <Liste>
             <Rubrique titre="Journal de vie" icone={<BookOpen size={18}/>}>
-            <AnimalJournal entries={journalEntries} alerts={journalAlerts} registryHref={isFemelle ? registryHref : undefined} initialLimit={ficheTerrainEssai ? 3 : undefined} />
+            <AnimalJournal entries={journalEntries} alerts={ficheTerrainEssai ? [] : journalAlerts} registryHref={isFemelle ? registryHref : undefined} initialLimit={ficheTerrainEssai ? 3 : undefined} />
             </Rubrique>
             <Rubrique titre="Identité et lieu de vie" icone={<Activity size={18}/>}>
               {ficheTerrainEssai && <>
-                  {termeTerrain && joursAvantTermeTerrain !== null && <p className="text-sm text-slate-700">Terme · {formatDate(termeTerrain)}</p>}
-                  {lastCalving && joursAvantTermeTerrain === null && <p className="text-sm text-slate-700">
-                    Dernier vêlage le {formatDate(lastCalving)}{reproductiveCycleProps.calfNumber && " · Veau " + reproductiveCycleProps.calfNumber}
-                  </p>}
-                  {currentBreeding?.date && joursAvantTermeTerrain !== null && <p className="mt-1 text-xs text-slate-600">
-                    {currentBreeding.type === "IA" ? "IA" : "Saillie"} · {formatDate(currentBreeding.date)}
-                    {reproductiveCycleProps.breedingReference && ` · ${reproductiveCycleProps.breedingReference}`}
-                  </p>}
-                  <p className="mt-1 break-words text-sm text-slate-700">Lieu de vie · <TerrainLieuVie key={animal.id} nutrav={animal.nutrav} animalId={animal.id} />{animal.tarieFaite && " · Tarie"}{animal.tarieFaite && animal.dateTarie && " le " + formatDate(animal.dateTarie)}</p>
+                  <p className="mt-1 break-words text-sm text-slate-700">Lieu de vie · <TerrainLieuVie key={animal.id} nutrav={animal.nutrav} animalId={animal.id} /></p>
               </>}
             {/* Identité */}
             <div className="bg-white rounded-xl shadow overflow-hidden">
