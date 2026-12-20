@@ -24,6 +24,7 @@ import Link from "next/link";
 import BackButton from "./BackButton";
 import AnimalJournal, { type JournalEntry } from "./AnimalJournal";
 import AnimalHealthOverview from "./AnimalHealthOverview";
+import OuvrirHistoriquePesees from "./OuvrirHistoriquePesees";
 import TerrainLieuVie from "./TerrainLieuVie";
 import TerrainActions from "./TerrainActions";
 import CarnetSanteTerrain, { type OperationCarnet, type VaccinCarnet } from "./CarnetSanteTerrain";
@@ -829,6 +830,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
       <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 text-sm font-semibold text-emerald-950 [&::-webkit-details-marker]:hidden">
         <BookOpen size={16}/>Informations complémentaires<ChevronDown size={16} className="ml-auto group-open/liste:rotate-180"/>
       </summary>
+      <OuvrirHistoriquePesees/>
       {children}
     </details> : <>{children}</>;
   }
@@ -1238,7 +1240,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                     })}
                   </ol>
                 </section>}
-                {(growthPoints.length>0 || deathMarkers.length>0) && <DescendantGrowthChart compact points={growthPoints} reference={growthReference} deaths={deathMarkers} title="Croissance des veaux"/>}
+                {(growthPoints.length>0 || deathMarkers.length>0) && <DescendantGrowthChart compact noms={Object.fromEntries(produitsTerrain.map(v=>[v.nutrav,v.nobovi]))} points={growthPoints} reference={growthReference} deaths={deathMarkers} title="Croissance des veaux"/>}
               </div>
             ) : <>
             {/* Pesées — tous animaux, tous âges */}
