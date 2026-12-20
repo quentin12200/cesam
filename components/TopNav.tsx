@@ -65,6 +65,8 @@ const NOTER_ACTIONS = {
   evenement: { action: "evenement", label: "Événement", icon: ACTION_VISUALS.evenementSanitaire.icon, colors: "bg-sky-100 text-sky-900" },
 } satisfies Record<string, FanAction>;
 
+const COLLER_ORDONNANCE = { href: "/ordonnances/coller", label: "Coller une ordonnance", icon: FileText, colors: "bg-teal-100 text-teal-900" } satisfies FanAction;
+
 const NOTER_ORDRE_MOBILE = ["chaleur", "saillie", "velage", "evenement", "pesee"] as const;
 
 const PLUS_GROUPS: { title: string; links: { href: string; label: string; icon: Icon }[] }[] = [
@@ -150,6 +152,9 @@ export default function TopNav() {
       : item.href;
     return { ...item, href: hrefWithOrigin(link) };
   });
+  const raccourciOrdonnance = pathname === COLLER_ORDONNANCE.href
+    ? undefined
+    : { ...COLLER_ORDONNANCE, href: hrefWithOrigin(COLLER_ORDONNANCE.href) };
   const [mounted, setMounted] = useState(false);
 
   const fermer = useCallback(() => setSheet(null), []);
@@ -235,7 +240,7 @@ export default function TopNav() {
       )}
 
       {mounted && sheet === "noter" && fanAnchor && createPortal(
-        <FanQuickActions anchor={fanAnchor} corner={desktopFan} actions={fanActions} onClose={fermer} onAction={ouvrir} />,
+        <FanQuickActions anchor={fanAnchor} corner={desktopFan} actions={fanActions} raccourciSecondaire={raccourciOrdonnance} onClose={fermer} onAction={ouvrir} />,
         document.body,
       )}
 

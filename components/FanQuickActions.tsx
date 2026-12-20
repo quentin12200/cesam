@@ -12,13 +12,15 @@ const fanSpread = [
   [-0.96, 0.31], [-0.66, 0.79], [0, 1], [0.66, 0.79], [0.96, 0.31],
 ] as const;
 
-export default function FanQuickActions({ anchor, corner = false, actions, onClose, onAction }: {
+export default function FanQuickActions({ anchor, corner = false, actions, raccourciSecondaire, onClose, onAction }: {
   anchor: HTMLElement;
   corner?: boolean;
   actions: readonly FanAction[];
+  raccourciSecondaire?: FanAction;
   onClose: () => void;
   onAction: (action: ActionRapide) => void;
 }) {
+  const aRaccourci = Boolean(raccourciSecondaire);
   const panel = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const [place, setPlace] = useState<{ x: number; y: number; radius: number; sign: number } | null>(null);
@@ -30,12 +32,14 @@ export default function FanQuickActions({ anchor, corner = false, actions, onClo
       const rect = anchor.getBoundingClientRect();
       if (rect.width === 0) { onClose(); return; }
       const width = document.documentElement.clientWidth;
-      const radius = Math.max(70, Math.min(163, (width - 72) / 2));
+      const y = rect.top + rect.height / 2;
+      const sign = y > window.innerHeight / 2 ? -1 : 1;
+      const verticalRoom = sign < 0 ? y : window.innerHeight - y;
+      const radius = Math.max(56, Math.min(163, (width - 72) / 2, !corner && aRaccourci ? verticalRoom - 82 : 163));
       const edge = radius + 36;
       const center = rect.left + rect.width / 2;
       const x = corner ? center : Math.max(edge, Math.min(width - edge, center));
-      const y = rect.top + rect.height / 2;
-      setPlace({ x, y, radius, sign: y > window.innerHeight / 2 ? -1 : 1 });
+      setPlace({ x, y, radius, sign });
     }
     measure();
     dialog.showModal();
@@ -45,7 +49,7 @@ export default function FanQuickActions({ anchor, corner = false, actions, onClo
       window.removeEventListener("resize", measure);
       if (dialog.open) dialog.close();
     };
-  }, [anchor, corner, onClose]);
+  }, [anchor, corner, onClose, aRaccourci]);
 
   function control(item: FanAction, className: string, content: React.ReactNode) {
     return "action" in item
@@ -65,7 +69,7 @@ export default function FanQuickActions({ anchor, corner = false, actions, onClo
       {place && corner && (
         <ul aria-label="Raccourcis" className={`${styles.column} absolute flex w-48 flex-col gap-2 overflow-auto px-1 py-1`}
           style={{ right: `calc(100% - ${place.x + 32}px)`, bottom: `calc(100% - ${place.y - 40}px)`, maxHeight: Math.max(72, place.y - 52) }}>
-          {actions.map(item => (
+          {(raccourciSecondaire ? [...actions, raccourciSecondaire] : actions).map(item => (
             <li key={item.label}>
               {control(item, "flex min-h-12 w-full items-center justify-between gap-2 rounded-full bg-white py-1 pl-4 pr-1 text-left text-sm font-bold text-green-950 shadow-sm hover:bg-green-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-800", <>
                 <span>{item.label}</span>
@@ -96,6 +100,14 @@ export default function FanQuickActions({ anchor, corner = false, actions, onClo
           {control(item, cls, content)}
         </div>;
       })}
+      {place && !corner && raccourciSecondaire && (
+        <div className={styles.spot} style={{ left: place.x, top: place.y + place.sign * (place.radius + 57) }}>
+          {control(raccourciSecondaire, "flex min-h-11 touch-manipulation items-center gap-2 whitespace-nowrap rounded-full bg-white px-3 text-sm font-bold text-green-950 shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white", <>
+            <span className={`grid h-8 w-8 place-items-center rounded-full ${raccourciSecondaire.colors}`}><raccourciSecondaire.icon size={18} /></span>
+            {raccourciSecondaire.label}
+          </>)}
+        </div>
+      )}
       <button
         ref={closeButton}
         type="button"

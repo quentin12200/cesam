@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { withReturnTo } from "@/lib/origin-navigation";
 import MedicamentPicker from "@/app/sanitaire/nouvel-evenement/MedicamentPicker";
 import { CONSIGNE_PHOTO_ORDONNANCE, FORMAT_ORDONNANCE_COLLEE, cleProduitColle, delaiColleValide, ecrireOrdonnanceCollee, lireOrdonnanceCollee, type OrdonnanceCollee, type ProduitColle } from "@/lib/ordonnance-collage";
 import { ageMinimalColle, suggestionNasalgen } from "@/lib/ordonnance-collage-pharmacie";
@@ -24,7 +25,11 @@ type Ligne = ProduitColle & { medicamentId: string | null; voieSource: string; a
 const champ = "mt-1 min-h-11 w-full rounded-lg border border-gray-300 bg-white px-2 text-base";
 const bouton = "min-h-11 rounded-lg bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50";
 
-export default function CollerOrdonnance({ onClose }: { onClose: () => void }) {
+export default function CollerOrdonnance({ onClose, onCancel, retour }: {
+  onClose?: () => void;
+  onCancel?: () => void;
+  retour?: string | null;
+}) {
   const router = useRouter();
   const { produits, erreur: erreurCatalogue } = useCatalogueOrdonnance();
   const [copieFormat, setCopieFormat] = useState<"ok" | "manuel" | null>(null);
@@ -110,8 +115,10 @@ export default function CollerOrdonnance({ onClose }: { onClose: () => void }) {
       if (!res.ok) throw new Error(résultat.error ?? "Enregistrement impossible.");
       const id = existante?.id ?? résultat.id;
       if (!id) throw new Error("Impossible d’ouvrir l’ordonnance après l’enregistrement.");
-      onClose();
-      router.push(`/ordonnances/${encodeURIComponent(id)}`);
+      onClose?.();
+      const cible = `/ordonnances/${encodeURIComponent(id)}`;
+      if (onCancel) router.replace(retour ? withReturnTo(cible, retour) : cible);
+      else router.push(cible);
       router.refresh();
     } catch (e) {
       setErreur(e instanceof Error ? e.message : "Enregistrement impossible.");
@@ -121,7 +128,7 @@ export default function CollerOrdonnance({ onClose }: { onClose: () => void }) {
   return <section aria-label="Coller une ordonnance" className="mb-4 space-y-3 rounded-xl border border-green-200 bg-green-50 p-4">
     <div className="flex items-center justify-between gap-2">
       <h3 className="font-bold text-green-950">Coller une ordonnance</h3>
-      <button type="button" disabled={busy} onClick={onClose} className="min-h-11 px-2 text-sm text-green-900 underline">Fermer</button>
+      <button type="button" disabled={busy} onClick={onCancel ?? onClose} className="min-h-11 px-2 text-sm text-green-900 underline">Fermer</button>
     </div>
     {!aperçu ? <>
       <label className="block text-sm font-medium">Texte de l’ordonnance
