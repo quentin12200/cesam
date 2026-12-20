@@ -12,6 +12,8 @@ import AnimalPickerModal from "./AnimalPickerModal";
 import QuestionPanel, { type QuestionTemplateData } from "./QuestionPanel";
 import TraitementDraftRow, { type TraitementDraft } from "./TraitementDraftRow";
 import { type MedicamentOption } from "./MedicamentPicker";
+import type { CibleVaccinFiche } from "@/lib/animal-vaccine-shortcut";
+import { echeanceTerrainVisible, lireDecisionsVaccinalesTerrain } from "@/lib/terrain-vaccine-decisions";
 import type { VaccinationSessionPreset } from "@/lib/vaccination-session";
 import { useActiveExecutor } from "@/components/UserPreferencesProvider";
 import { type Intervenant } from "./ExecutantSelect";
@@ -44,7 +46,11 @@ function nouveauDraft(): TraitementDraft {
   return { key: Math.random().toString(36).slice(2), medicament: null, voie: "", executant: "", dose: "", uniteDosage: "", motif: "", doseUnique: true, frequence: "", dureeJours: "" };
 }
 
-export default function NouvelEvenementForm({ presetNutrav, presetNutravs, presetMedicamentId, presetVaccination }: { presetNutrav?: string; presetNutravs?: string[]; presetMedicamentId?: string; presetVaccination?: VaccinationSessionPreset }) {
+type RaccourciFiche = { animalId: string; etapeLabel?: string; retourFiche: string; echeance?: CibleVaccinFiche; decisionKey?: string };
+
+export default function NouvelEvenementForm({ presetNutrav, presetNutravs, presetMedicamentId, presetVaccination, raccourciFiche }: {
+  presetNutrav?: string; presetNutravs?: string[]; presetMedicamentId?: string; presetVaccination?: VaccinationSessionPreset; raccourciFiche?: RaccourciFiche;
+}) {
   const router = useRouter();
   const { completeToOrigin } = useOriginNavigation();
 
@@ -58,7 +64,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
   const [catalogue, setCatalogue] = useState<RecherchableTypeEvenement[]>([]);
   const [recents, setRecents] = useState<{ libelle: string; typeEvenementId: string | null }[]>([]);
   const [query, setQuery] = useState("");
-  const [selectedTypes, setSelectedTypes] = useState<TypeSelectionne[]>(presetVaccination ? [{ id: "vaccination-session", nom: "Vaccination" }] : []);
+  const [selectedTypes, setSelectedTypes] = useState<TypeSelectionne[]>(presetVaccination ? [{ id: "vaccination-session", nom: "Vaccination" }] : raccourciFiche ? [{ id: "libre-traitement-fiche", nom: "Traitement" }] : []);
   const [questionsByType, setQuestionsByType] = useState<Record<string, QuestionTemplateData[]>>({});
   const [answers, setAnswers] = useState<Record<string, Record<string, unknown>>>({});
   const [panelOuvert, setPanelOuvert] = useState<string | null>(null);
@@ -78,15 +84,17 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
 
   const [medicaments, setMedicaments] = useState<MedicamentOption[]>([]);
   const [intervenants, setIntervenants] = useState<Intervenant[]>([]);
-  const [traitementActif, setTraitementActif] = useState(false);
+  const [traitementActif, setTraitementActif] = useState(Boolean(raccourciFiche));
   const [traitementsDrafts, setTraitementsDrafts] = useState<TraitementDraft[]>([nouveauDraft()]);
 
   const [submitting, setSubmitting] = useState(false);
+  const saisieFicheEnCours = useRef(false);
   const [result, setResult] = useState<{ count: number; warning: string; parageDraft: VoiceParageDraft | null } | null>(null);
   const [error, setError] = useState("");
   const [voiceDraft, setVoiceDraft] = useState<VoiceSanitaryDraft | null>(null);
 
   useEffect(() => {
+    if (raccourciFiche) return;
     const raw = sessionStorage.getItem(VOICE_SANITARY_STORAGE_KEY);
     if (!raw) return;
     sessionStorage.removeItem(VOICE_SANITARY_STORAGE_KEY);
@@ -103,7 +111,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
     } catch {
       setError("Le brouillon vocal n’a pas pu être relu");
     }
-  }, []);
+  }, [raccourciFiche]);
 
   useEffect(() => {
     fetch("/api/groupes").then((r) => r.json()).then(setGroupes);
@@ -260,9 +268,22 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
   const draftsValides = traitementActif ? traitementsDrafts.filter((d) => d.medicament).map(d => ({...d, executant: d.executant || profilExecutant})) : [];
 
   async function handleSubmit() {
+    if (raccourciFiche && saisieFicheEnCours.current) return;
     setError("");
+    if (raccourciFiche?.decisionKey && !echeanceTerrainVisible(lireDecisionsVaccinalesTerrain(), raccourciFiche.decisionKey)) {
+      setError("Cette échéance a été annulée ou reportée sur cet appareil."); return;
+    }
     if (selectedTypes.length === 0) { setError("Sélectionne au moins un événement"); return; }
     if (!date) { setError("La date est requise"); return; }
+    if (raccourciFiche && (date > today || selectedAnimaux.length !== 1 || selectedAnimaux[0]?.id !== raccourciFiche.animalId)) {
+      setError("Vérifie l’animal et indique la date à laquelle le soin a été fait."); return;
+    }
+    if (raccourciFiche && presetVaccination && (draftsValides.length !== 1 || draftsValides[0]?.medicament?.id !== presetVaccination.medicamentId || !draftsValides[0]?.doseUnique)) {
+      setError("Vérifie le vaccin lié à cette échéance."); return;
+    }
+    if (raccourciFiche && !presetVaccination && draftsValides.some((d) => d.medicament?.categorie === "VACCIN")) {
+      setError("Pour enregistrer ce vaccin, utilise son échéance dans À faire."); return;
+    }
     if (ajouterAuParage && paragePattes.length === 0) { setError("Sélectionne au moins une patte pour la liste de parage"); return; }
 
     const animaux = selectedAnimaux;
@@ -283,6 +304,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
       if (incomplet) { setError(`Pour ${incomplet.medicament?.nom}, indique la voie d'administration et l'exécutant(e)`); return; }
     }
 
+    if (raccourciFiche) saisieFicheEnCours.current = true;
     setSubmitting(true);
     try {
       let photoUrl: string | null = null;
@@ -335,6 +357,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
             delaiAttenteViandeJ: d.medicament!.temporaire ? (d.delaiViande ? Number(d.delaiViande) : null) : d.medicament!.delaiAttenteViandeJ ?? null,
             delaiAttenteLaitJ: d.medicament!.temporaire ? (d.delaiLait ? Number(d.delaiLait) : null) : d.medicament!.delaiAttenteLaitJ ?? null,
           })),
+          echeanceFiche: raccourciFiche?.echeance,
           vaccinationSession: presetVaccination ? {
             protocoleId: presetVaccination.protocoleId,
             vaccin: presetVaccination.vaccin,
@@ -351,6 +374,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
         throw new Error(err.error ?? "Erreur serveur");
       }
       const data = await res.json();
+      if (raccourciFiche && completeToOrigin(presetVaccination ? "✓ Vaccin enregistré" : "✓ Traitement enregistré", raccourciFiche.retourFiche)) return;
       if (presetVaccination) {
         router.push("/sanitaire/vaccins");
         router.refresh();
@@ -377,6 +401,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erreur lors de l'enregistrement");
     } finally {
+      saisieFicheEnCours.current = false;
       setSubmitting(false);
     }
   }
@@ -455,7 +480,11 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
         />
       )}
 
-      <div className="bg-white rounded-xl shadow p-3 space-y-2">
+      {raccourciFiche ? <div className="rounded-xl border border-slate-200 bg-white p-3 text-sm">
+        <span className="font-semibold text-slate-900">Animal {presetNutrav}</span>
+        {selectedAnimaux[0]?.nom && <span className="ml-1 text-slate-700">· {selectedAnimaux[0].nom}</span>}
+        {raccourciFiche.etapeLabel && <p className="mt-1 text-slate-700">{raccourciFiche.etapeLabel}</p>}
+      </div> : <div className="bg-white rounded-xl shadow p-3 space-y-2">
         <h3 className="font-semibold text-gray-800 text-sm">Animaux concernés</h3>
         <AnimalPicker selected={selectedAnimaux} onChange={setSelectedAnimaux} multiple={true} />
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -464,14 +493,14 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
           </button>
           {selectedAnimaux.length > 0 && <span className="text-xs text-gray-500" aria-live="polite">{selectedAnimaux.length} sélectionné{selectedAnimaux.length>1?"s":""}</span>}
         </div>
-      </div>
+      </div>}
 
       {/* Date / moment */}
       <div className="bg-white rounded-xl shadow p-3">
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="text-xs text-gray-500 block mb-1">Date</label>
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)}
+            <input type="date" value={date} max={raccourciFiche ? today : undefined} onChange={(e) => setDate(e.target.value)}
               className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
           </div>
           <div>
@@ -494,6 +523,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
         </div>
       </div>
 
+      {!raccourciFiche && <>
       {/* Que se passe-t-il ? */}
       <div className="bg-white rounded-xl shadow p-4">
         <h3 className="font-semibold text-gray-800 mb-3">Que se passe-t-il ?</h3>
@@ -670,15 +700,17 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
 
       </div>
 
-      {/* Traitement (optionnel) */}
+      </>}
+
+      {/* Traitement (optionnel dans le formulaire général) */}
       <div className="bg-white rounded-xl shadow p-4">
-        <label className="flex items-center gap-2 cursor-pointer">
+        {raccourciFiche ? <h3 className="font-semibold text-gray-800">Médicament</h3> : <label className="flex items-center gap-2 cursor-pointer">
           <input type="checkbox" checked={traitementActif}
             onChange={(e) => setTraitementActif(e.target.checked)} className="w-4 h-4" />
           <span className="font-semibold text-gray-800 flex items-center gap-1.5">
             <Syringe size={15} className="text-blue-500" /> Ajouter un traitement
           </span>
-        </label>
+        </label>}
 
         {traitementActif && (
           <div className="mt-3 space-y-2.5">
@@ -686,7 +718,9 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
               <TraitementDraftRow
                 key={d.key}
                 draft={{...d, executant: d.executant || profilExecutant}}
-                medicaments={medicaments}
+                medicaments={raccourciFiche && !presetVaccination ? medicaments.filter((m) => m.categorie !== "VACCIN") : medicaments}
+                medicamentVerrouille={Boolean(raccourciFiche && presetVaccination)}
+                doseUniqueVerrouillee={Boolean(raccourciFiche && presetVaccination)}
                 intervenants={intervenants}
                 removable={traitementsDrafts.length > 1}
                 onChange={(next) => {if(next.medicament) setMedicaments(prev=>prev.some(m=>m.id===next.medicament!.id)?prev:[...prev,next.medicament!]);setTraitementsDrafts((prev) => prev.map((x) => (x.key === d.key ? next : x)));}}
@@ -694,10 +728,10 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
                 onIntervenantAdded={(i) => setIntervenants((prev) => (prev.some((x) => x.id === i.id) ? prev : [...prev, i].sort((a, b) => a.nom.localeCompare(b.nom))))}
               />
             ))}
-            <button type="button" onClick={() => setTraitementsDrafts((prev) => [...prev, nouveauDraft()])}
+            {!raccourciFiche && <button type="button" onClick={() => setTraitementsDrafts((prev) => [...prev, nouveauDraft()])}
               className="flex items-center gap-1 text-xs px-2.5 py-1.5 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100">
               <Plus size={13} /> Ajouter un autre médicament
-            </button>
+            </button>}
           </div>
         )}
       </div>
@@ -708,11 +742,11 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
 
       <button
         onClick={handleSubmit}
-        disabled={submitting}
+        disabled={submitting || Boolean(raccourciFiche && (!selectedAnimaux.length || !draftsValides.length))}
         className="w-full py-3 bg-blue-600 text-white rounded-xl font-semibold disabled:opacity-50 flex items-center justify-center gap-2"
       >
         {submitting ? <Loader2 size={16} className="animate-spin" /> : null}
-        {submitting ? "Enregistrement…" : "Enregistrer l'événement"}
+        {submitting ? "Enregistrement…" : raccourciFiche ? presetVaccination ? "Enregistrer le vaccin" : "Enregistrer le traitement" : "Enregistrer l'événement"}
       </button>
     </div>
   );

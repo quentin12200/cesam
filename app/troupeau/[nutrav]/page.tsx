@@ -25,6 +25,8 @@ import BackButton from "./BackButton";
 import AnimalJournal, { type JournalEntry } from "./AnimalJournal";
 import AnimalHealthOverview from "./AnimalHealthOverview";
 import TerrainLieuVie from "./TerrainLieuVie";
+import TerrainActions from "./TerrainActions";
+import { terrainVaccinDecisionKey } from "@/lib/terrain-vaccine-decisions";
 import { animalTabHref, withReturnTo } from "@/lib/origin-navigation";
 import { notFound } from "next/navigation";
 import {
@@ -539,7 +541,11 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
     }));
 
 
-  // Résumé de lecture uniquement : reprend les échéances déjà calculées, sans créer d'actes.
+  const retourSaisieTerrain = tabHref("identite") + "#actions-essentielles";
+  const traitementTerrainHref = animal.statut === "ACTIF" ? withReturnTo(
+    "/sanitaire/nouvel-evenement?" + new URLSearchParams({ animal: animal.nutrav, ficheSanitaire: "traitement" }), retourSaisieTerrain,
+  ) : null;
+  // Le lien ouvre seulement le brouillon : la saisie n'est jamais validée au clic.
   const terrainActions = ficheTerrainEssai && onglet === "identite" && animal.statut === "ACTIF" ? [
     ...vaccineActions.map((action) => {
       const late = action.statut === "EN_RETARD";
@@ -553,6 +559,13 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
         date: due ? action.dateMax : action.dateMin,
         priority: late ? 0 : due ? 1 : 2,
         href: tabHref("sante") + "#vaccins-a-faire",
+        decisionKey: terrainVaccinDecisionKey(action),
+        saisieHref: action.protocoleId && action.medicamentId ? withReturnTo(
+          "/sanitaire/nouvel-evenement?" + new URLSearchParams({
+            animal: animal.nutrav, ficheSanitaire: "vaccin", protocole: action.protocoleId,
+            etape: action.etapeId, medicament: action.medicamentId, debut: action.dateMin.toISOString(), fin: action.dateMax.toISOString(),
+          }), retourSaisieTerrain,
+        ) : null,
       };
     }),
     ...(activeEchoRequest ? [{
@@ -562,6 +575,8 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
       date: null,
       priority: 1,
       href: tabHref("reproduction"),
+      saisieHref: null,
+      decisionKey: null,
     }] : []),
   ].sort((a, b) => a.priority - b.priority ||
     (a.date?.getTime() ?? Number.MAX_SAFE_INTEGER) - (b.date?.getTime() ?? Number.MAX_SAFE_INTEGER)) : [];
@@ -714,25 +729,13 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
             {ficheTerrainEssai && <section aria-labelledby="fiche-terrain-title" className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4">
               <h3 id="fiche-terrain-title" className="text-lg font-bold text-green-950">L’essentiel</h3>
               <div className="grid items-start gap-2 sm:grid-cols-3">
-                <div className="min-w-0 rounded-xl bg-slate-50 px-3 py-2.5">
-                  <h4 className="text-sm font-bold text-slate-900">À faire</h4>
-                  {terrainActions.length > 0 ? (
-                    <>
-                      <ul className="mt-1 divide-y divide-slate-200">
-                        {terrainActions.slice(0, 3).map((action) => (
-                          <li key={action.key}>
-                            <Link href={action.href} className="flex min-h-11 flex-col justify-center py-1.5 text-sm">
-                              <span className="break-words font-semibold text-green-800 underline underline-offset-2">{action.label}</span>
-                              <span className={action.priority === 0 ? "font-semibold text-red-800" : "text-slate-700"}>{action.detail}</span>
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                      {terrainActions.slice(3).some((action) => !action.key.startsWith("echo-")) && <Link href={tabHref("sante") + "#vaccins-a-faire"} className="inline-flex min-h-11 items-center text-sm font-semibold text-green-800 underline underline-offset-2">Voir le planning vaccinal</Link>}
-                      {terrainActions.slice(3).some((action) => action.key.startsWith("echo-")) && <Link href={tabHref("reproduction")} className="inline-flex min-h-11 items-center text-sm font-semibold text-green-800 underline underline-offset-2">Voir l’écho à faire</Link>}
-                    </>
-                  ) : <p className="mt-1 text-sm text-slate-700">{vaccinesUncertain ? "Planning vaccinal à vérifier" : "-"}</p>}
-                </div>
+                <TerrainActions
+                  actions={terrainActions}
+                  vaccinsARevoir={vaccinesUncertain}
+                  vaccinsHref={tabHref("sante") + "#vaccins-a-faire"}
+                  reproHref={tabHref("reproduction")}
+                  traitementHref={traitementTerrainHref}
+                />
                 <div className="min-w-0 rounded-xl bg-slate-50 px-3 py-2.5">
                   <h4 className="text-sm font-bold text-slate-900">Situation</h4>
                   <p className={`mt-1 text-base font-bold ${termeDepasseTerrain ? "text-red-800" : "text-slate-900"}`}>

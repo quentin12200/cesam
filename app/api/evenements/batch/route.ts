@@ -2,6 +2,8 @@ import { ordonnanceCompatibleDate } from "@/lib/vaccine-prescription-date";
 import { delaiRenseigne } from "@/lib/withdrawal";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { deploymentEnvironment } from "@/lib/database-guard";
+import { estCibleVaccinFiche, relireEcheanceVaccinale } from "@/lib/animal-vaccine-shortcut";
 import { logAction } from "@/lib/action-log";
 import { normaliserPattes } from "@/lib/parage";
 import { gestationIdAEnregistrer } from "@/lib/vaccination-session";
@@ -69,6 +71,25 @@ export async function POST(request: NextRequest) {
       ids = animaux.map((animal) => animal.id);
     }
     if (ids.length === 0) return NextResponse.json({ error: "animalIds ou nutravs requis" }, { status: 400 });
+
+    if (body.echeanceFiche != null) {
+      const env = deploymentEnvironment(process.env);
+      if ((env !== "lab" && env !== "local") || !estCibleVaccinFiche(body.echeanceFiche)) {
+        return NextResponse.json({ error: "Raccourci vaccinal indisponible" }, { status: 400 });
+      }
+      const option = await relireEcheanceVaccinale(body.echeanceFiche);
+      const ligne = option?.preset.animaux[0];
+      const saisie = Array.isArray(vaccinationSession?.animaux) && vaccinationSession.animaux.length === 1
+        ? vaccinationSession.animaux[0] : null;
+      const produit = Array.isArray(traitements) && traitements.length === 1 ? traitements[0] : null;
+      if (!option || !ligne || !saisie || ids.length !== 1 || ids[0] !== ligne.animalId ||
+          saisie.animalId !== ligne.animalId || saisie.etapeProtocoleId !== ligne.etapeProtocoleId ||
+          (saisie.gestationId ?? null) !== ligne.gestationId ||
+          vaccinationSession?.protocoleId !== option.preset.protocoleId || vaccinationSession.medicamentId !== option.preset.medicamentId ||
+          produit?.medicamentId !== option.preset.medicamentId || produit?.medicamentNom !== option.preset.vaccin || produit?.doseUnique !== true) {
+        return NextResponse.json({ error: "L’échéance a changé. Recharge la fiche pour vérifier le planning." }, { status: 409 });
+      }
+    }
 
     let vaccinationConfig: {
       session: VaccinationSession;

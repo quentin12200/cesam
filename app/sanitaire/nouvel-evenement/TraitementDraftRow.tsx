@@ -33,11 +33,13 @@ interface Props {
   onRemove: () => void;
   onIntervenantAdded: (i: Intervenant) => void;
   removable: boolean;
+  medicamentVerrouille?: boolean;
+  doseUniqueVerrouillee?: boolean;
   simulation?: boolean;
   createSimulation?: (nom:string)=>MedicamentOption;
 }
 
-export default function TraitementDraftRow({ draft, medicaments, intervenants, onChange, onRemove, onIntervenantAdded, removable, simulation = false, createSimulation }: Props) {
+export default function TraitementDraftRow({ draft, medicaments, intervenants, onChange, onRemove, onIntervenantAdded, removable, medicamentVerrouille = false, doseUniqueVerrouillee = false, simulation = false, createSimulation }: Props) {
   function set<K extends keyof TraitementDraft>(field: K, value: TraitementDraft[K]) {
     onChange({ ...draft, [field]: value });
   }
@@ -66,7 +68,8 @@ export default function TraitementDraftRow({ draft, medicaments, intervenants, o
       <div className="flex items-start justify-between gap-2">
         <div className="flex-1 min-w-0">
           <label className="text-xs text-gray-500 block mb-1">Médicament *</label>
-          <MedicamentPicker allowQuickCreate={!simulation || !!createSimulation} createSimulation={simulation?createSimulation:undefined} medicaments={medicaments} value={draft.medicament} onChange={choisirMedicament} />
+          {medicamentVerrouille ? <p className="min-h-10 rounded-lg border bg-white px-3 py-2 text-sm font-semibold text-slate-900">{draft.medicament?.nom ?? "Chargement…"}</p> :
+            <MedicamentPicker allowQuickCreate={!simulation || !!createSimulation} createSimulation={simulation?createSimulation:undefined} medicaments={medicaments} value={draft.medicament} onChange={choisirMedicament} />}
         </div>
         {removable && (
           <button type="button" onClick={onRemove} className="mt-5 shrink-0 p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded">
@@ -110,10 +113,10 @@ export default function TraitementDraftRow({ draft, medicaments, intervenants, o
         </div>
       </div>
       {draft.medicament?.temporaire && <div className="rounded border p-2 text-xs"><p className="font-semibold">Délais d’attente (à compléter plus tard)</p><div className="grid grid-cols-2 gap-2"><DelaiAttenteInput label="Délai viande" value={draft.delaiViande??""} onChange={v=>set("delaiViande",v)}/><DelaiAttenteInput label="Délai lait" value={draft.delaiLait??""} onChange={v=>set("delaiLait",v)}/></div><p className="text-amber-800">Vide = inconnu, jamais zéro.</p></div>}
-      <label className="flex min-h-11 items-center gap-2 rounded-lg border bg-white px-3 text-sm">
+      {!doseUniqueVerrouillee && <label className="flex min-h-11 items-center gap-2 rounded-lg border bg-white px-3 text-sm">
         <input type="checkbox" checked={draft.doseUnique} onChange={(e) => set("doseUnique", e.target.checked)} className="h-4 w-4 accent-green-700" />
         Dose unique
-      </label>
+      </label>}
       {!draft.doseUnique && <div className="grid grid-cols-2 gap-2.5">
         <div><label className="text-xs text-gray-500 block mb-1">Fréquence</label><input value={draft.frequence} onChange={(e) => set("frequence", e.target.value)} placeholder="ex : matin et soir" className="w-full border rounded-lg px-3 py-2 text-sm" /></div>
         <div><label className="text-xs text-gray-500 block mb-1">Durée (jours)</label><input type="number" min={2} value={draft.dureeJours} onChange={(e) => set("dureeJours", e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" /></div>
