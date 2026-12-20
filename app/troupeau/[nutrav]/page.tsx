@@ -39,7 +39,7 @@ import {
   Printer,
   GitBranch,
   ChevronDown,
-  Activity, BookOpen, Dna, Plus, ChevronRight,
+  Activity, BookOpen, Dna, Plus, AlertTriangle, ChevronRight,
 } from "lucide-react";
 import { differenceInDays, differenceInYears } from "date-fns";
 import EditAnimalDrawer from "./EditAnimalDrawer";
@@ -197,6 +197,24 @@ async function getAnimal(nutrav: string, onglet: string) {
 }
 function jourParis() {
   return new Date().toLocaleDateString("sv-SE", {timeZone:"Europe/Paris"});
+}
+function anciennetePoids(debut: string, fin: string, categorie: string) {
+  const [a,m,j] = debut.split("-").map(Number);
+  const [an,mois] = fin.split("-").map(Number);
+  const jours = (Date.parse(fin)-Date.parse(debut))/86400000;
+  if (jours < 0) return {texte:"Date à vérifier", couleur:"bg-slate-400"};
+  const anniversaire = (n: number) => Date.UTC(a,m-1+n,Math.min(j,new Date(Date.UTC(a,m+n,0)).getUTCDate()));
+  let total = (an-a)*12+mois-m;
+  if (anniversaire(total)>Date.parse(fin)) total--;
+  const reste = (Date.parse(fin)-anniversaire(total))/86400000;
+  const ans = Math.floor(total/12);
+  const texte = jours === 0 ? "Aujourd’hui" : [
+    ans && (ans === 1 ? "1 an" : ans+" ans"),
+    total%12 && total%12+" mois",
+    !ans && reste && reste+" j"
+  ].filter(Boolean).join(" ");
+  const seuil = ["VEAU_M","VELLE","PRESELECTION_GENISSE"].includes(categorie) ? 30 : categorie.endsWith("_GENISSE") ? 60 : 90;
+  return {texte, couleur: jours <= seuil ? "bg-emerald-600" : jours <= seuil*2 ? "bg-orange-500" : "bg-red-600"};
 }
 async function planifierPeseeAction(jour: string): Promise<string> {
   "use server";
@@ -575,6 +593,10 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
   }
   // Le lien ouvre seulement le brouillon : la saisie n'est jamais validée au clic.
   const jourFiche = jourParis();
+  const derniereMesure = pesees.at(-1);
+  const dateMesure = derniereMesure?.date.toLocaleDateString("sv-SE", {timeZone:"Europe/Paris"});
+  const ageMesure = dateMesure ? anciennetePoids(dateMesure,jourFiche,getCategorie(animal.sexbov,animal.danais,animal.estGenisse,animal.categorie)) : null;
+  const retard = termeDepasseTerrain && joursAvantTermeTerrain !== null ? Math.abs(joursAvantTermeTerrain) : 0;
   const [rappelsPesee, parageEnCours] = ficheTerrainEssai ? await Promise.all([
     prisma.noteTerrain.findMany({where:{traitee:false,id:{startsWith:"pesee-"+animal.nutrav+"-"}},select:{id:true,texte:true}}),
     prisma.parage.findFirst({where:{animalId:animal.id,statut:"A_VOIR"},select:{id:true}})
@@ -806,10 +828,15 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
             </div>
           </details>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            {etat && <Link href={tabHref("reproduction")} className="inline-flex items-center gap-2 text-sm font-semibold hover:underline">
-              <span className={`h-2 w-2 rounded-full ${termeDepasseTerrain ? "bg-orange-300" : "bg-lime-200"}`}/>
-              {statutTerrain}{termeDepasseTerrain && joursAvantTermeTerrain !== null ? ` de ${Math.abs(joursAvantTermeTerrain)} j` : ""}
-            </Link>}
+            {etat && (retard > 0 ? (
+              <Link href={tabHref("reproduction")} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#ffdfd4] px-3 py-1.5 font-bold text-[#89271d] hover:bg-orange-100">
+                <AlertTriangle size={18} aria-hidden="true" className="shrink-0"/>
+                <span className="text-sm">Terme dépassé de</span>
+                <strong className="whitespace-nowrap text-xl font-extrabold tabular-nums">{retard} {retard === 1 ? "jour" : "jours"}</strong>
+              </Link>
+            ) : <Link href={tabHref("reproduction")} className="inline-flex items-center gap-2 text-sm font-semibold hover:underline">
+              <span className="size-2 rounded-full bg-lime-200"/>{statutTerrain}
+            </Link>)}
               {onglet !== "identite" && animal.demandesEchographie.length > 0 && (
                 <EchoStatusBadge
                   nutrav={animal.nutrav}
@@ -978,9 +1005,17 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                     </Link>
                   ))}
                 </div>
-                {(pesees.length > 0 || animal.groupe?.nom) && <p className="text-xs font-semibold">
-                  {[pesees.length ? "Dernier poids " + pesees.at(-1)?.poids + " kg" : null, animal.groupe?.nom].filter(Boolean).join(" · ")}
-                </p>}
+                <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm">
+                  {derniereMesure && ageMesure && dateMesure ?
+                    <a href="#historique-pesees" className="inline-flex min-h-10 items-center gap-2 hover:underline" title={"Pesée du "+dateMesure.split("-").reverse().join("/")}>
+                      <span className={`size-2.5 rounded-full ${ageMesure.couleur}`} aria-hidden="true"/>
+                      <strong className="text-slate-950">{derniereMesure.poids} kg</strong>
+                      <time className="text-slate-700" dateTime={dateMesure}>· {ageMesure.texte}</time>
+                      <ChevronRight size={14} aria-hidden="true"/>
+                    </a> :
+                    <span className="inline-flex min-h-8 items-center gap-2 text-slate-600"><span className="size-2.5 rounded-full bg-slate-400"/>Poids inconnu</span>}
+                  {animal.groupe?.nom && <span>{animal.groupe.nom}</span>}
+                </div>
               </section>
             <section aria-label="Échéances" className="rounded-2xl bg-white shadow-sm [&>div]:bg-white [&_li_a]:rounded-xl [&_li_a]:bg-[#edf4ee] [&_li_a]:px-3 [&_li_a_span]:no-underline [&_h4]:mb-2">
                 <TerrainActions
@@ -1120,6 +1155,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               {pesees.length > 0 && (
                 <details className="mt-2 border-t border-gray-100">
                   <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-gray-600">Voir l’historique des pesées ({pesees.length})</summary>
+                  <div id="historique-pesees" className="scroll-mt-44"/>
                   {gmqGlobal !== null && (
                     <p className="mb-2 text-xs text-gray-500">GMQ global : <strong className="text-blue-700">{gmqGlobal} g/j</strong></p>
                   )}
