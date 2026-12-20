@@ -110,8 +110,8 @@ export default function QuickActionsBar({
   }
   function tuile(label: string, icon: keyof typeof pictos, onClick: () => void, actif = false) {
     return <button type="button" disabled={busy} onClick={onClick}
-      className={`group flex flex-auto min-h-11 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-lime-200 ${actif ? "bg-lime-200 text-emerald-950" : "bg-white/[0.065] text-white hover:bg-white/15"}`}>
-      <span aria-hidden="true" className={`shrink-0 [&>svg]:size-5 [&>svg]:fill-none [&>svg]:stroke-current [&>svg]:stroke-[1.7] [&>svg]:[stroke-linecap:round] [&>svg]:[stroke-linejoin:round] ${actif ? "text-emerald-950" : "text-lime-200"}`}>{pictos[icon]}</span>{label}
+      className={`group flex flex-auto items-center justify-center gap-2 rounded-xl px-3 py-2 transition-colors focus-visible:ring-2 focus-visible:ring-lime-200 ${icon === "velage" ? "basis-full min-h-14 bg-[#edfa83] text-base font-bold text-emerald-950 hover:bg-lime-100" : actif ? "min-h-11 text-sm font-medium bg-lime-200 text-emerald-950" : "min-h-11 text-sm font-medium bg-white/[0.065] text-white hover:bg-white/15"}`}>
+      <span aria-hidden="true" className={`shrink-0 ${icon === "velage" ? "[&>svg]:size-7" : "[&>svg]:size-5"} [&>svg]:fill-none [&>svg]:stroke-current [&>svg]:stroke-[1.7] [&>svg]:[stroke-linecap:round] [&>svg]:[stroke-linejoin:round] ${actif || icon === "velage" ? "text-emerald-950" : "text-lime-200"}`}>{pictos[icon]}</span>{label}
     </button>;
   }
   const dejaParage = parageAjoute || terrain?.parageEnCours;
@@ -137,10 +137,11 @@ export default function QuickActionsBar({
         <div ref={menuRef} className={`relative ${className ?? "px-3 pt-2 pb-0.5"}`}>
           {terrain ? <div className="space-y-2">
             <div className="flex flex-wrap gap-1.5">
-              {isFemelle && <>{tuile("Chaleur", "chaleur", () => openReproduction("chaleur"))}
+              {isFemelle && <>
+              {!terrain.velageVisible && tuile("Vêlage", "velage", () => router.push(hrefWithOrigin("/velage?nouveau=1&mere="+encodeURIComponent(nutrav))))}
+              {tuile("Chaleur", "chaleur", () => openReproduction("chaleur"))}
               {tuile("Saillie / IA", "saillie", () => openReproduction("saillie"))}
               {tuile("Échographie", "echo", () => setEchoOpen(true))}
-              {!terrain.velageVisible && tuile("Vêlage", "velage", () => router.push(hrefWithOrigin("/velage?nouveau=1&mere="+encodeURIComponent(nutrav))))}
               </>}
               {!terrain.evenementVisible && tuile("Événement", "evenement", () => router.push(hrefWithOrigin("/sanitaire/nouvel-evenement?animal="+encodeURIComponent(nutrav))))}
               {tuile(dejaParage ? "Voir le parage" : "Parage", "parage", () => dejaParage ? router.push("/parage") : basculerParage(), parageOuvert)}
