@@ -6,7 +6,7 @@ import BackButton from "@/app/components/BackButton";
 
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { Camera, X, Loader2, CheckCircle2, Search, Thermometer, ListChecks, Plus, Syringe, Mic } from "lucide-react";
+import { X, Loader2, CheckCircle2, Search, Thermometer, ListChecks, Plus, Syringe, Mic } from "lucide-react";
 import AnimalPicker, { type AnimalOption } from "./AnimalPicker";
 import AnimalPickerModal from "./AnimalPickerModal";
 import QuestionPanel, { type QuestionTemplateData } from "./QuestionPanel";
@@ -19,8 +19,6 @@ import { useActiveExecutor } from "@/components/UserPreferencesProvider";
 import { type Intervenant } from "./ExecutantSelect";
 import { getMomentActuel } from "@/lib/evenements-sanitaires";
 import { searchTypesEvenement, normalizeSearch, type RecherchableTypeEvenement } from "@/lib/fuzzy-search";
-import { fileToResizedDataUrl } from "@/lib/image-client";
-import { uploadEvenementPhoto } from "@/lib/firebase-client";
 import PatteSelector from "@/components/PatteSelector";
 import type { PatteParage } from "@/lib/parage";
 import HoofPrintIcon from "@/components/HoofPrintIcon";
@@ -78,9 +76,6 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
   const [description, setDescription] = useState("");
   const profilExecutant = useActiveExecutor();
 
-  const [photoFile, setPhotoFile] = useState<File | null>(null);
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [medicaments, setMedicaments] = useState<MedicamentOption[]>([]);
   const [intervenants, setIntervenants] = useState<Intervenant[]>([]);
@@ -257,20 +252,6 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
     }));
   }
 
-  async function handlePhotoPick(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    setPhotoFile(file);
-    const dataUrl = await fileToResizedDataUrl(file);
-    setPhotoPreview(dataUrl);
-  }
-
-  function removePhoto() {
-    setPhotoFile(null);
-    setPhotoPreview(null);
-  }
-
   const draftsValides = traitementActif ? traitementsDrafts.filter((d) => d.medicament).map(d => ({...d, executant: d.executant || profilExecutant})) : [];
 
   async function handleSubmit() {
@@ -303,7 +284,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
     }
 
     if (traitementActif) {
-      if (draftsValides.length === 0) { setError("Choisis au moins un médicament, ou désactive l'ajout de traitement"); return; }
+      if (draftsValides.length === 0) { setError("Choisis au moins un médicament, ou choisis « Sans médicament »"); return; }
       if (draftsValides.some(d=>!doseValide(d.dose,d.uniteDosage))) {setError("Vérifie la dose et son unité."); return;}
       if(draftsValides.some(d=>d.medicament?.temporaire && (!lireDose(d.dose) || [d.delaiViande,d.delaiLait].some(v=>v && v!=="-1" && (!/^\d+$/.test(v) || !Number.isSafeInteger(Number(v))))))) {setError("Indique la dose réelle et vérifie les délais renseignés.");return;}
       const incomplet = draftsValides.find((d) => !d.voie || !d.executant);
@@ -313,17 +294,6 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
     if (raccourciFiche) saisieFicheEnCours.current = true;
     setSubmitting(true);
     try {
-      let photoUrl: string | null = null;
-      let photoWarning = "";
-      if (photoPreview) {
-        try {
-          const path = `evenements/${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`;
-          photoUrl = await uploadEvenementPhoto(photoPreview, path);
-        } catch {
-          photoWarning = " (la photo n'a pas pu être envoyée, l'événement a été enregistré sans elle)";
-        }
-      }
-
       const premier = selectedTypes[0];
       const reponses: { questionId: string; valeur: string; libelleEnregistre: string }[] = [];
       for (const t of selectedTypes) {
@@ -348,7 +318,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
           reponses,
           temperature: temperature !== "" ? Number(temperature) : null,
           description: description || null,
-          photos: photoUrl,
+        photos: null,
           traitements: draftsValides.map((d) => ({
             medicamentId: d.medicament!.id,
             medicamentNom: d.medicament!.nom,
@@ -402,7 +372,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
         : null;
       const confirmation = `✓ Événement enregistré pour ${data.count} animal${data.count > 1 ? "aux" : ""}`;
       if (!parageDraft && completeToOrigin(confirmation)) return;
-      setResult({ count: data.count, warning: photoWarning, parageDraft });
+      setResult({ count: data.count, warning: "", parageDraft });
       router.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erreur lors de l'enregistrement");
@@ -422,8 +392,6 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
     setParagePattes([]);
     setParageNote("");
     setDescription("");
-    setPhotoFile(null);
-    setPhotoPreview(null);
     setTraitementActif(false);
     setTraitementsDrafts([nouveauDraft()]);
     if (!presetNutrav && !presetNutravs?.length) setSelectedAnimaux([]);
@@ -456,7 +424,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
         )}
 
         <div className="flex gap-2 justify-center pt-2">
-          <button onClick={nouveauEvenement} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium">
+          <button onClick={nouveauEvenement} className="px-4 py-2 bg-[#123d32] text-white rounded-lg text-sm font-medium">
             Nouvel événement
           </button>
           <BackButton
@@ -469,7 +437,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2 rounded-2xl bg-[#edf4ee] p-2 sm:p-3">
       {voiceDraft && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 shadow-sm">
           <div className="flex items-center gap-2 font-semibold"><Mic size={16} /> Brouillon vocal à vérifier</div>
@@ -486,28 +454,28 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
         />
       )}
 
+      <div className="grid items-start gap-2 sm:grid-cols-2">
       {raccourciFiche ? <div className="rounded-xl border border-slate-200 bg-white p-3 text-sm">
         <span className="font-semibold text-slate-900">Animal {presetNutrav}</span>
         {selectedAnimaux[0]?.nom && <span className="ml-1 text-slate-700">· {selectedAnimaux[0].nom}</span>}
         {raccourciFiche.etapeLabel && <p className="mt-1 text-slate-700">{raccourciFiche.etapeLabel}</p>}
-      </div> : <div className="bg-white rounded-xl shadow p-3 space-y-2">
-        <h3 className="font-semibold text-gray-800 text-sm">Animaux concernés</h3>
-        <AnimalPicker selected={selectedAnimaux} onChange={setSelectedAnimaux} multiple={true} />
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <button type="button" onClick={() => setShowPickerModal(true)} className="flex min-h-9 items-center gap-1.5 text-xs text-gray-600 hover:text-blue-700">
-            <ListChecks size={14} /> Choisir dans le troupeau
+      </div> : <div className="bg-white rounded-xl border border-emerald-100 p-2.5 space-y-2">
+        <div className="flex items-center justify-between gap-1">
+          <h3 className="text-sm font-bold text-emerald-950">Animaux ({selectedAnimaux.length})</h3>
+          <button type="button" onClick={() => setShowPickerModal(true)} className="flex min-h-9 items-center gap-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-700">
+            <ListChecks size={14} /> Troupeau
           </button>
-          {selectedAnimaux.length > 0 && <span className="text-xs text-gray-500" aria-live="polite">{selectedAnimaux.length} sélectionné{selectedAnimaux.length>1?"s":""}</span>}
         </div>
+        <AnimalPicker selected={selectedAnimaux} onChange={setSelectedAnimaux} multiple={true} />
       </div>}
 
       {/* Date / moment */}
-      <div className="bg-white rounded-xl shadow p-3">
-        <div className="grid grid-cols-2 gap-3">
+      <div className="bg-white rounded-xl border border-emerald-100 p-2.5">
+        <div className="grid grid-cols-2 gap-2">
           <div>
             <label className="text-xs text-gray-500 block mb-1">Date</label>
             <input type="date" value={date} max={raccourciFiche ? today : undefined} onChange={(e) => setDate(e.target.value)}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+              className="min-w-0 w-full border border-gray-300 rounded-lg px-1 py-2 text-sm" />
           </div>
           <div>
             <label className="text-xs text-gray-500 block mb-1">Moment</label>
@@ -518,7 +486,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
                   type="button"
                   onClick={() => setMoment(m)}
                   className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${
-                    moment === m ? "bg-blue-600 text-white border-blue-600" : "bg-white text-gray-700 border-gray-300"
+                    moment === m ? "bg-[#123d32] text-white border-emerald-900" : "bg-white text-gray-700 border-gray-300"
                   }`}
                 >
                   {m}
@@ -528,18 +496,53 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
           </div>
         </div>
       </div>
-
+      </div>
+      <section className={traitementActif ? "rounded-xl border border-emerald-100 bg-white p-3" : ""}>
+        {traitementActif ? (
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 text-sm font-bold text-emerald-950"><Syringe size={17} /> Médicament</h3>
+            {!raccourciFiche && <button type="button" className="min-h-9 rounded-lg px-2 text-xs font-semibold text-slate-700 hover:bg-slate-100" onClick={() => setTraitementActif(false)}>Sans médicament</button>}
+          </div>
+        ) : (
+          <button type="button" onClick={() => setTraitementActif(true)} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#123d32] px-3 text-sm font-bold text-white hover:bg-emerald-900">
+            <Plus size={19} className="text-lime-200" /> Ajouter un médicament
+          </button>
+        )}
+        {traitementActif && (
+          <div className="mt-1 space-y-2.5">
+            {traitementsDrafts.map((d) => (
+              <TraitementDraftRow
+                key={d.key}
+                draft={{...d, executant: d.executant || profilExecutant}}
+                medicaments={raccourciFiche && !presetVaccination ? medicaments.filter((m) => m.categorie !== "VACCIN") : medicaments}
+                medicamentVerrouille={Boolean(raccourciFiche && presetVaccination)}
+                doseUniqueVerrouillee={Boolean(raccourciFiche && presetVaccination)}
+                posologiePresDeLaDose={Boolean(raccourciFiche)}
+                intervenants={intervenants}
+                removable={traitementsDrafts.length > 1}
+                onChange={(next) => {if(next.medicament) setMedicaments(prev=>prev.some(m=>m.id===next.medicament!.id)?prev:[...prev,next.medicament!]);setTraitementsDrafts((prev) => prev.map((x) => (x.key === d.key ? next : x)));}}
+                onRemove={() => setTraitementsDrafts((prev) => prev.filter((x) => x.key !== d.key))}
+                onIntervenantAdded={(i) => setIntervenants((prev) => (prev.some((x) => x.id === i.id) ? prev : [...prev, i].sort((a, b) => a.nom.localeCompare(b.nom))))}
+              />
+            ))}
+            {!raccourciFiche && <button type="button" onClick={() => setTraitementsDrafts((prev) => [...prev, nouveauDraft()])}
+              className="flex items-center gap-1 min-h-10 text-sm px-3 bg-lime-200 text-emerald-950 rounded-lg hover:bg-emerald-100">
+              <Plus size={13} /> Ajouter un autre médicament
+            </button>}
+          </div>
+        )}
+      </section>
       {!raccourciFiche && <>
       {/* Que se passe-t-il ? */}
-      <div className="bg-white rounded-xl shadow p-4">
-        <h3 className="font-semibold text-gray-800 mb-3">Que se passe-t-il ?</h3>
+      <div className="bg-white rounded-xl border border-emerald-100 p-2.5">
+        <h3 className="text-sm font-bold text-emerald-950 mb-2">Que se passe-t-il ?</h3>
 
         {selectedTypes.length > 0 && (
           <div className="flex flex-wrap gap-1.5 mb-3">
             {selectedTypes.map((t) => (
-              <span key={t.id} className="flex items-center gap-1 bg-blue-50 border border-blue-200 text-blue-800 rounded-full pl-2.5 pr-1 py-1 text-xs font-medium">
+              <span key={t.id} className="flex items-center gap-1 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-full pl-2.5 pr-1 py-1 text-xs font-medium">
                 {t.nom}
-                {!(presetVaccination && t.id === "vaccination-session") && <button type="button" onClick={() => retirerType(t.id)} className="hover:bg-blue-100 rounded-full p-0.5"><X size={11} /></button>}
+                {!(presetVaccination && t.id === "vaccination-session") && <button type="button" onClick={() => retirerType(t.id)} className="hover:bg-emerald-100 rounded-full p-0.5"><X size={11} /></button>}
               </span>
             ))}
           </div>
@@ -552,7 +555,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && resultatsRecherche.length > 0) { e.preventDefault(); ajouterType({ id: resultatsRecherche[0].item.id, nom: resultatsRecherche[0].item.nom }); } }}
-              placeholder="Rechercher un symptôme, une maladie, un soin ou une intervention…"
+              placeholder="Symptôme, maladie, soin…"
               className="w-full text-sm outline-none"
             />
           </div>
@@ -575,7 +578,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
                 type="button"
                 disabled={ajoutLibreEnCours}
                 onClick={() => ajouterTypeLibre(query)}
-                className="w-full text-left px-3 py-2 text-xs text-blue-600 hover:bg-blue-50 border-t border-gray-100 disabled:opacity-50"
+                className="w-full text-left px-3 py-2 text-xs text-emerald-600 hover:bg-emerald-50 border-t border-gray-100 disabled:opacity-50"
               >
                 {ajoutLibreEnCours ? "Ajout…" : `+ Ajouter « ${query.trim()} » comme nouvel événement`}
               </button>
@@ -583,17 +586,17 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
           )}
         </div>
 
-        {!query.trim() && suggestions.length > 0 && (
+        {!selectedTypes.length && !query.trim() && suggestions.length > 0 && (
           <div className="mb-1">
             <p className="text-xs text-gray-400 mb-1.5">Récemment utilisés</p>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex gap-1.5 overflow-x-auto sm:flex-wrap">
               {suggestions.map((s) => (
                 <button
                   key={s.nom}
                   type="button"
                   onClick={() => ajouterType(s)}
-                  className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${
-                    selectedTypes.some((t) => t.nom === s.nom) ? "bg-blue-600 text-white border-blue-600" : "bg-gray-50 text-gray-700 border-gray-300 hover:border-blue-400"
+                  className={`shrink-0 px-2.5 py-2 rounded-full text-xs border transition-colors ${
+                    selectedTypes.some((t) => t.nom === s.nom) ? "bg-[#123d32] text-white border-emerald-900" : "bg-gray-50 text-gray-700 border-gray-300 hover:border-emerald-400"
                   }`}
                 >
                   {s.nom}
@@ -652,10 +655,12 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
           </div>
         )}
 
-        <div className="mt-3">
+      </div>
+      <div className="grid grid-cols-[7rem_minmax(0,1fr)] items-end gap-2 rounded-xl bg-white p-3">
+        <div>
           <label className={`text-xs block mb-1 ${aFievre && !temperature ? "text-orange-600 font-medium" : "text-gray-500"}`}>
             <Thermometer size={12} className="inline mr-1 -mt-0.5" />
-            Température {aFievre ? "(conseillé)" : "(optionnel)"}
+            Température {aFievre ? "(conseillé)" : ""}
           </label>
           <input
             type="number"
@@ -663,85 +668,21 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
             value={temperature}
             onChange={(e) => setTemperature(e.target.value)}
             placeholder="°C"
-            className={`w-32 border rounded-lg px-3 py-2 text-sm ${aFievre && !temperature ? "border-orange-300" : "border-gray-300"}`}
+            className={`w-full border rounded-lg px-3 py-2 text-sm ${aFievre && !temperature ? "border-orange-300" : "border-gray-300"}`}
           />
         </div>
-      </div>
-
-      {/* Commentaire / photo / constaté par */}
-      <div className="bg-white rounded-xl shadow p-4 space-y-3">
         <div>
           <label className="text-xs text-gray-500 block mb-1">Commentaire (optionnel)</label>
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            rows={3}
+            rows={1}
             placeholder="Observations, contexte…"
-            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm resize-none"
+            className="block w-full border border-gray-300 rounded-lg px-3 py-2 text-sm resize-y"
           />
         </div>
-
-        <div>
-          <label className="text-xs text-gray-500 block mb-1">Photo (optionnelle)</label>
-          {photoPreview ? (
-            <div className="relative inline-block">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={photoPreview} alt="Aperçu" className="h-28 rounded-lg border border-gray-200 object-cover" />
-              <button type="button" onClick={removePhoto} className="absolute -top-2 -right-2 bg-white border border-gray-300 rounded-full p-1 shadow">
-                <X size={13} />
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="flex items-center gap-1.5 text-sm px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-100"
-            >
-              <Camera size={15} /> Ajouter une photo
-            </button>
-          )}
-          <input ref={fileInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhotoPick} />
-        </div>
-
-
       </div>
-
       </>}
-
-      {/* Traitement (optionnel dans le formulaire général) */}
-      <div className="bg-white rounded-xl shadow p-4">
-        {raccourciFiche ? <h3 className="font-semibold text-gray-800">Médicament</h3> : <label className="flex items-center gap-2 cursor-pointer">
-          <input type="checkbox" checked={traitementActif}
-            onChange={(e) => setTraitementActif(e.target.checked)} className="w-4 h-4" />
-          <span className="font-semibold text-gray-800 flex items-center gap-1.5">
-            <Syringe size={15} className="text-blue-500" /> Ajouter un traitement
-          </span>
-        </label>}
-
-        {traitementActif && (
-          <div className="mt-3 space-y-2.5">
-            {traitementsDrafts.map((d) => (
-              <TraitementDraftRow
-                key={d.key}
-                draft={{...d, executant: d.executant || profilExecutant}}
-                medicaments={raccourciFiche && !presetVaccination ? medicaments.filter((m) => m.categorie !== "VACCIN") : medicaments}
-                medicamentVerrouille={Boolean(raccourciFiche && presetVaccination)}
-                doseUniqueVerrouillee={Boolean(raccourciFiche && presetVaccination)}
-                posologiePresDeLaDose={Boolean(raccourciFiche)}
-                intervenants={intervenants}
-                removable={traitementsDrafts.length > 1}
-                onChange={(next) => {if(next.medicament) setMedicaments(prev=>prev.some(m=>m.id===next.medicament!.id)?prev:[...prev,next.medicament!]);setTraitementsDrafts((prev) => prev.map((x) => (x.key === d.key ? next : x)));}}
-                onRemove={() => setTraitementsDrafts((prev) => prev.filter((x) => x.key !== d.key))}
-                onIntervenantAdded={(i) => setIntervenants((prev) => (prev.some((x) => x.id === i.id) ? prev : [...prev, i].sort((a, b) => a.nom.localeCompare(b.nom))))}
-              />
-            ))}
-            {!raccourciFiche && <button type="button" onClick={() => setTraitementsDrafts((prev) => [...prev, nouveauDraft()])}
-              className="flex items-center gap-1 text-xs px-2.5 py-1.5 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100">
-              <Plus size={13} /> Ajouter un autre médicament
-            </button>}
-          </div>
-        )}
-      </div>
 
       {error && (
         <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-3 py-2">{error}</div>
@@ -750,7 +691,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
       <button
         onClick={handleSubmit}
         disabled={submitting || Boolean(raccourciFiche && (!selectedAnimaux.length || !draftsValides.length))}
-        className="w-full py-3 bg-blue-600 text-white rounded-xl font-semibold disabled:opacity-50 flex items-center justify-center gap-2"
+        className="w-full py-3 bg-[#123d32] text-white rounded-xl font-semibold disabled:opacity-50 flex items-center justify-center gap-2"
       >
         {submitting ? <Loader2 size={16} className="animate-spin" /> : null}
         {submitting ? "Enregistrement…" : raccourciFiche ? presetVaccination ? "Enregistrer le vaccin" : "Enregistrer le traitement" : "Enregistrer l'événement"}
