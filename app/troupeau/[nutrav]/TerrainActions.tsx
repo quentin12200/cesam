@@ -1,15 +1,35 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
 import Link from "next/link";
 import { echeanceTerrainVisible, lireDecisionsVaccinalesTerrain, terrainVaccinDecisionsStorageKey } from "@/lib/terrain-vaccine-decisions";
 
 type ActionTerrain = { key: string; label: string; detail: string; priority: number; href: string; saisieHref: string | null; decisionKey: string | null };
 
-export default function TerrainActions({ actions, vaccinsARevoir, vaccinsHref, reproHref, traitementHref }: {
-  actions: ActionTerrain[]; vaccinsARevoir: boolean; vaccinsHref: string; reproHref: string; traitementHref: string | null;
+export default function TerrainActions({ actions, vaccinsARevoir, vaccinsHref, echo, traitementHref }: {
+  echo?: React.ReactNode; actions: ActionTerrain[]; vaccinsARevoir: boolean; vaccinsHref: string; reproHref: string; traitementHref: string | null;
 }) {
   const [decisions, setDecisions] = useState<Record<string, unknown> | null>(null);
+  const [message, setMessage] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [pending, setPending] = useState<ActionTerrain | null>(null);
+  function annuler(action: ActionTerrain) {
+    const key = action.decisionKey;
+    if (!key) return;
+    dialog.current?.close();
+    try {
+      const current = JSON.parse(localStorage.getItem(terrainVaccinDecisionsStorageKey) ?? "{}");
+      if (!current || typeof current !== "object" || Array.isArray(current)) throw new Error();
+      const next = { ...current, [key]: "ANNULEE" };
+      localStorage.setItem(terrainVaccinDecisionsStorageKey, JSON.stringify(next));
+      setDecisions(next);
+      setMessage("Échéance annulée · " + action.label);
+    } catch {
+      setMessage("Impossible d’enregistrer l’annulation sur cet appareil.");
+    }
+  }
   useEffect(() => {
     const refresh = () => setDecisions(lireDecisionsVaccinalesTerrain());
     const onStorage = (event: StorageEvent) => { if (event.key === terrainVaccinDecisionsStorageKey || event.key === null) refresh(); };
@@ -29,19 +49,20 @@ export default function TerrainActions({ actions, vaccinsARevoir, vaccinsHref, r
   return (
     <div id="actions-essentielles" className="min-w-0 scroll-mt-24 rounded-xl bg-slate-50 px-3 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-x-2">
-        <h4 className="text-sm font-bold text-slate-900">À faire</h4>
+        <h4 className="text-sm font-bold text-slate-900">{visibles.length && visibles.every(a => a.priority === 2) ? "À venir" : "À faire"}</h4>
         {traitementHref && <Link href={traitementHref} className="inline-flex min-h-11 items-center text-xs font-semibold text-green-800 hover:underline">+ Traitement</Link>}
       </div>
       {visibles.length ? (
         <>
           <ul className="divide-y divide-slate-200">
-            {visibles.slice(0, 3).map((action) => (
-              <li key={action.key}>
+            {(expanded ? visibles : visibles.slice(0, 3)).map((action) => (
+              <li key={action.key} className="flex items-center gap-1">
+                {!action.decisionKey && echo ? echo : (<>
                 <Link
                   href={action.saisieHref ?? action.href}
                   aria-label={action.saisieHref ? "Ouvrir la saisie · " + action.label : undefined}
                   title={action.saisieHref ? "Ouvrir le formulaire prérempli" : undefined}
-                  className="flex min-h-11 items-center justify-between gap-2 py-1.5 text-sm"
+                  className="flex min-w-0 flex-1 min-h-11 items-center justify-between gap-2 py-1.5 text-sm"
                 >
                   <span className="min-w-0">
                     <span className="block break-words font-semibold text-green-800 underline underline-offset-2">{action.label}</span>
@@ -49,13 +70,29 @@ export default function TerrainActions({ actions, vaccinsARevoir, vaccinsHref, r
                   </span>
                   {action.saisieHref && <span className="shrink-0 rounded bg-green-100 px-1.5 py-0.5 text-xs font-semibold text-green-900">Saisir</span>}
                 </Link>
+                {action.decisionKey && <button type="button" onClick={() => {setPending(action); dialog.current?.showModal();}}
+                  aria-label={"Annuler l’échéance · " + action.label + " · " + action.detail}
+                  title="Annuler cette échéance" className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-red-50 hover:text-red-800">
+                  <X size={19} aria-hidden="true"/>
+                </button>}
+                </>)}
               </li>
             ))}
           </ul>
-          {visibles.slice(3).some((action) => action.decisionKey) && <Link href={vaccinsHref} className="inline-flex min-h-11 items-center text-sm font-semibold text-green-800 underline underline-offset-2">Voir le planning vaccinal</Link>}
-          {visibles.slice(3).some((action) => !action.decisionKey) && <Link href={reproHref} className="inline-flex min-h-11 items-center text-sm font-semibold text-green-800 underline underline-offset-2">Voir l’écho à faire</Link>}
+          {visibles.length > 3 && <button type="button" className="min-h-11 text-sm font-bold text-emerald-800" onClick={() => setExpanded(!expanded)}>{expanded ? "Réduire" : "Voir les " + visibles.length + " échéances"}</button>}
         </>
-      ) : <p className="text-sm text-slate-700">{decisions && vaccinsARevoir ? <Link href={vaccinsHref} className="underline underline-offset-2">Planning vaccinal à vérifier</Link> : "-"}</p>}
+      ) : <p className="text-sm text-slate-700">{decisions && vaccinsARevoir ? <Link href={vaccinsHref} className="underline underline-offset-2">Planning vaccinal à vérifier</Link> : decisions ? "Rien à faire pour le moment" : "Chargement…"}</p>}
+      <dialog ref={dialog} aria-labelledby="titre-annulation" className="m-auto w-[min(90vw,24rem)] rounded-2xl bg-white p-5 text-slate-900 shadow-xl backdrop:bg-black/40">
+        <h3 id="titre-annulation" className="text-lg font-bold">Annuler cette échéance ?</h3>
+        <p className="mt-3 font-semibold">{pending?.label}</p>
+        <p className="text-sm">{pending?.detail}</p>
+        <p className="my-4 text-sm text-slate-600">Elle disparaîtra du résumé et du carnet sur ce navigateur. Les soins enregistrés seront conservés.</p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className="min-h-11 rounded-xl bg-slate-100 px-3 text-sm font-bold" onClick={()=>dialog.current?.close()}>Garder</button>
+          <button type="button" className="min-h-11 rounded-xl bg-red-700 px-3 text-sm font-bold text-white" onClick={()=>pending && annuler(pending)}>Oui, annuler</button>
+        </div>
+      </dialog>
+      {message && <p role="status" className="mt-1 text-xs text-slate-700">{message}</p>}
     </div>
   );
 }
