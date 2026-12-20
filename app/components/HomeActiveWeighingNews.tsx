@@ -1,8 +1,9 @@
 "use client";
 
+import { WeighingIcon } from "@/components/CesamActionIcons";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Scale } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { FIELD_SESSION_STORAGE_KEY, parseStoredFieldSession } from "@/lib/field-weighing-session";
 
 const timeFormat = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
@@ -23,7 +24,7 @@ export default function HomeActiveWeighingNews({
 
   return (
     <div className="flex min-h-14 items-center gap-3 rounded-lg border-l-4 border-l-green-700 bg-green-50 px-3 py-2">
-      <Scale size={20} className="shrink-0 text-green-800" />
+      <WeighingIcon size={20} className="shrink-0 text-green-800" />
       <div className="min-w-0 flex-1">
         <p className="text-sm font-bold text-green-950">Pesée en cours</p>
         <p className="text-xs text-green-800">

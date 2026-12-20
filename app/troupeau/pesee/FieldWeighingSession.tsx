@@ -1,5 +1,6 @@
 "use client";
 
+import { WeighingIcon } from "@/components/CesamActionIcons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -10,7 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { ArrowLeft, Check, ChevronLeft, Lock, Pencil, RefreshCw, Scale, Sun, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, ChevronLeft, Lock, Pencil, RefreshCw, Sun, Trash2 } from "lucide-react";
 import {
   averageWeight,
   formatWeightKg,
@@ -571,7 +572,7 @@ export default function FieldWeighingSession() {
               {wakeLockActive ? "Écran maintenu allumé" : "Maintien d’écran indisponible"}
             </p>
           </div>
-          <Scale size={42} strokeWidth={3} aria-hidden="true" />
+          <WeighingIcon size={42} strokeWidth={3} aria-hidden="true" />
         </div>
       </header>
 

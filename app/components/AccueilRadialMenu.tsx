@@ -1,27 +1,28 @@
 "use client";
+import { HeatIcon, BreedingIcon, UltrasoundIcon, WeighingIcon, TrimmingIcon } from "@/components/CesamActionIcons";
 import CalvingIcon from "@/components/CalvingIcon";
-import { useEffect, useRef, useState } from "react";
-import { Heart, HeartPulse, Plus, Scale, Scan, Syringe, X, Pencil, Check, Stethoscope, Tag, ClipboardPlus, Footprints } from "lucide-react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
+import { HeartPulse, Plus, Syringe, X, Pencil, Check, Stethoscope, Tag, ClipboardPlus } from "lucide-react";
 
 export type ActionId = "velage" | "chaleur" | "saillie" | "echographie" | "vaccination" | "traitement" | "pesee" | "bouclage" | "sanitaire" | "parage" | "liste_velages";
-type Action = { id: ActionId; label: string; color: string; icon: typeof Heart | typeof CalvingIcon; next?: "repro" | "health" };
+type Action = { id: ActionId; label: string; color: string; icon: ComponentType<{ size?: number }>; next?: "repro" | "health" };
 const ROOT: Action[] = [
   { id: "velage", label: "Vêlage", color: "#EAA5BA", icon: CalvingIcon },
   { id: "saillie", label: "Reproduction", color: "#DB8FB5", icon: HeartPulse, next: "repro" },
   { id: "sanitaire", label: "Sanitaire", color: "#83B8EE", icon: Stethoscope, next: "health" },
-  { id: "pesee", label: "Pesée rapide", color: "#B5A5E8", icon: Scale },
+  { id: "pesee", label: "Pesée rapide", color: "#B5A5E8", icon: WeighingIcon },
   { id: "bouclage", label: "Bouclage", color: "#E9BA7C", icon: Tag },
 ];
 const REPRO: Action[] = [
-  { id: "chaleur", label: "Chaleurs", color: "#F5C7D5", icon: Heart },
-  { id: "saillie", label: "Saillie / IA", color: "#DB8FB5", icon: HeartPulse },
-  { id: "echographie", label: "Échographie", color: "#F0D06C", icon: Scan },
+  { id: "chaleur", label: "Chaleurs", color: "#F5C7D5", icon: HeatIcon },
+  { id: "saillie", label: "Saillie / IA", color: "#DB8FB5", icon: BreedingIcon },
+  { id: "echographie", label: "Échographie", color: "#F0D06C", icon: UltrasoundIcon },
   { id: "liste_velages", label: "Liste des vêlages", color: "#E9A5BA", icon: CalvingIcon },
 ];
 const HEALTH: Action[] = [
   { id: "traitement", label: "Événement sanitaire", color: "#83B8EE", icon: ClipboardPlus },
   { id: "vaccination", label: "Tableau vaccinal", color: "#80CDA2", icon: Syringe },
-  { id: "parage", label: "Parage", color: "#A7D8B4", icon: Footprints },
+  { id: "parage", label: "Parage", color: "#A7D8B4", icon: TrimmingIcon },
 ];
 export type AccueilRadialMenuProps = {
   onAction: (action: ActionId) => void;

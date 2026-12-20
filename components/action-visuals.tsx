@@ -1,5 +1,6 @@
+import { HeatIcon, BreedingIcon } from "@/components/CesamActionIcons";
 import type { ComponentType } from "react";
-import { Heart, Stethoscope, Thermometer } from "lucide-react";
+import { Stethoscope } from "lucide-react";
 import CalvingIcon from "@/components/CalvingIcon";
 
 export type ActionVisualKey =
@@ -22,13 +23,13 @@ export interface ActionVisual {
 export const ACTION_VISUALS: Record<ActionVisualKey, ActionVisual> = {
   chaleur: {
     label: "Chaleur",
-    icon: Thermometer,
+    icon: HeatIcon,
     className: "border-pink-300 bg-pink-50 text-pink-700 hover:bg-pink-100",
     focusClassName: "focus-visible:ring-pink-500",
   },
   saillieIA: {
     label: "Saillie / IA",
-    icon: Heart,
+    icon: BreedingIcon,
     className: "border-fuchsia-300 bg-fuchsia-50 text-fuchsia-700 hover:bg-fuchsia-100",
     focusClassName: "focus-visible:ring-fuchsia-500",
   },

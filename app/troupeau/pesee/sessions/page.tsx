@@ -1,5 +1,6 @@
+import { WeighingIcon } from "@/components/CesamActionIcons";
 import Link from "next/link";
-import { ArrowLeft, ChevronLeft, ChevronRight, Scale } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   getWeighingSessionHistory,
   statusLabel,
@@ -77,7 +78,7 @@ export default async function WeighingSessionsPage({
 
       {result.items.length === 0 ? (
         <div className="mt-6 border-y border-gray-300 py-8 text-center">
-          <Scale className="mx-auto text-gray-500" />
+          <WeighingIcon className="mx-auto text-gray-500" />
           <p className="mt-2 font-semibold">Aucune séance dans ce filtre</p>
         </div>
       ) : (

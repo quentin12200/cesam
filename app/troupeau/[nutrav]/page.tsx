@@ -1,3 +1,4 @@
+import { WeighingIcon } from "@/components/CesamActionIcons";
 import CalvingIcon from "@/components/CalvingIcon";
 import { delaisInconnus } from "@/lib/withdrawal";
 import { prisma } from "@/lib/prisma";
@@ -27,7 +28,6 @@ import BackButton from "./BackButton";
 import { animalTabHref } from "@/lib/origin-navigation";
 import { notFound } from "next/navigation";
 import {
-  Scale,
   AlertCircle,
   Euro,
   LogOut,
@@ -648,7 +648,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
             {/* Pesées — tous animaux, tous âges */}
             <div className="bg-white rounded-xl shadow p-3">
               <h3 className="font-semibold text-gray-800 mb-2 flex items-center gap-2">
-                <Scale size={16} className="text-blue-600" />
+                <WeighingIcon size={16} className="text-blue-600" />
                 Pesées {pesees.length > 0 && `(${pesees.length})`}
               </h3>
               {pesees.length > 0 ? (

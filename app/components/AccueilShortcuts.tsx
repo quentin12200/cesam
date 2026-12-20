@@ -1,5 +1,6 @@
 "use client";
 
+import { WeighingIcon } from "@/components/CesamActionIcons";
 import CalvingIcon from "@/components/CalvingIcon";
 import { useEffect, useMemo, useState, type ComponentType } from "react";
 import Link from "next/link";
@@ -14,7 +15,6 @@ import {
   GripVertical,
   Pill,
   Plus,
-  Scale,
   Stethoscope,
   Tags,
   Users,
@@ -179,7 +179,7 @@ export default function AccueilShortcuts({ onAction }: { onAction: (action: Acti
   const echoShortcut = <EchoShortcut echoCount={echoCount} />;
   const weighingShortcut = (
     <Link href="/troupeau/pesee" className="flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border border-green-300 bg-green-50 px-1 py-1 text-center text-xs font-semibold leading-tight text-green-900 shadow-sm transition active:scale-[0.97]">
-      <Scale size={16} className="shrink-0" />
+      <WeighingIcon size={16} className="shrink-0" />
       <span className="w-full whitespace-normal">Pesée rapide</span>
     </Link>
   );

@@ -1,6 +1,7 @@
+import { WeighingIcon } from "@/components/CesamActionIcons";
 import Link from "next/link";
 import { differenceInMonths } from "date-fns";
-import { ArrowLeft, ArrowRight, Scale } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { neverWeighedAnimalWhere } from "@/lib/weighing-news";
 
@@ -25,7 +26,7 @@ export default async function NeverWeighedAnimalsPage() {
       </div>
 
       <Link href="/troupeau/pesee" className="mt-4 flex min-h-12 items-center justify-center gap-2 rounded-md bg-green-700 px-4 font-bold text-white">
-        <Scale size={20} /> Démarrer une pesée
+        <WeighingIcon size={20} /> Démarrer une pesée
       </Link>
 
       {animals.length === 0 ? (

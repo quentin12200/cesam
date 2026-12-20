@@ -1,3 +1,4 @@
+import { WeighingIcon } from "@/components/CesamActionIcons";
 import CalvingIcon from "@/components/CalvingIcon";
 import { ECHO_ACTION_CATEGORY } from "@/lib/echo-session-extras";
 import { effectiveManualReproduction } from "@/lib/calving-reproduction-reset";
@@ -42,8 +43,7 @@ import {
   Tag,
   Activity,
   HeartHandshake,
-  Scale,
-  } from "lucide-react";
+} from "lucide-react";
 
 async function getDashboardData() {
   await syncAutomaticEchoRequests();
@@ -930,7 +930,7 @@ export default async function Dashboard({ searchParams }: PageProps) {
             )}
             {data.neverWeighedCount > 0 && (
               <div className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border-l-4 border-l-amber-600 bg-amber-50 px-3 py-2">
-                <Scale size={20} className="shrink-0 text-amber-800" />
+                <WeighingIcon size={20} className="shrink-0 text-amber-800" />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-bold text-amber-950">Veaux jamais pesés</p>
                   <p className="text-xs text-amber-800">{data.neverWeighedCount} animaux de 10 mois ou plus</p>

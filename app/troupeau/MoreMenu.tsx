@@ -1,8 +1,9 @@
 "use client";
 
+import { WeighingIcon } from "@/components/CesamActionIcons";
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
-import { MoreVertical, Printer, Network, Scale, Scissors, Tags, History, Calculator, Sprout, TrendingUp } from "lucide-react";
+import { MoreVertical, Printer, Network, Scissors, Tags, History, Calculator, Sprout, TrendingUp } from "lucide-react";
 
 export default function MoreMenu({ printHref }: { printHref: string }) {
   const [open, setOpen] = useState(false);
@@ -18,7 +19,7 @@ export default function MoreMenu({ printHref }: { printHref: string }) {
 
   const items = [
     { href: "/troupeau/gmq", icon: TrendingUp, label: "Croissance des veaux · GMQ", color: "text-green-700" },
-    { href: "/troupeau/pesee", icon: Scale, label: "Pesée rapide", color: "text-black" },
+    { href: "/troupeau/pesee", icon: WeighingIcon, label: "Pesée rapide", color: "text-black" },
     { href: "/troupeau/pesee/sessions", icon: History, label: "Séances de pesée", color: "text-green-700" },
     { href: "/troupeau/simulations-vente", icon: Calculator, label: "Simulations de vente", color: "text-amber-700" },
     { href: "/troupeau/renouvellement", icon: Sprout, label: "Renouvellement", color: "text-green-700" },
