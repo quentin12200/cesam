@@ -26,13 +26,14 @@ const dateFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeZ
 const filters = ["all", "repro", "sante", "pesees"] as const;
 const pageSize = 8;
 
-export default function AnimalJournal({ entries, alerts, registryHref }: {
+export default function AnimalJournal({ entries, alerts, registryHref, initialLimit = pageSize }: {
   entries: JournalEntry[];
   alerts: { key: string; label: string; date: string; late: boolean; href: string }[];
   registryHref?: string;
+  initialLimit?: number;
 }) {
   const [filter, setFilter] = useState<(typeof filters)[number]>("all");
-  const [limit, setLimit] = useState(pageSize);
+  const [limit, setLimit] = useState(initialLimit);
   const visible = filter === "all" ? entries : entries.filter((entry) => entry.category === filter);
 
   return (
@@ -63,7 +64,7 @@ export default function AnimalJournal({ entries, alerts, registryHref }: {
         <div role="group" aria-label="Filtrer le journal" className="flex flex-wrap gap-1">
           {filters.map((key) => (
             <button key={key} type="button" aria-pressed={key === filter}
-              onClick={() => { setFilter(key); setLimit(pageSize); }}
+              onClick={() => { setFilter(key); setLimit(initialLimit); }}
               className={`min-h-11 rounded-xl px-2.5 text-sm font-semibold sm:px-4 ${key === filter ? "bg-green-800 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}>
               {key === "all" ? "Tout" : categories[key].label}
             </button>
@@ -97,7 +98,7 @@ export default function AnimalJournal({ entries, alerts, registryHref }: {
         </ol>
         {visible.length > limit && (
           <button type="button" onClick={() => setLimit(limit + pageSize)}
-            className="mt-2 min-h-11 text-sm font-semibold text-green-800 underline underline-offset-2">Voir les événements plus anciens</button>
+            className="mt-2 min-h-11 text-sm font-semibold text-green-800 underline underline-offset-2">{initialLimit === 3 && limit === 3 ? "Voir la suite du journal" : "Voir les événements plus anciens"}</button>
         )}
       </div>
     </section>

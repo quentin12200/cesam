@@ -1,3 +1,5 @@
+import { deploymentEnvironment } from "@/lib/database-guard";
+import { getGestationProgress } from "@/lib/gestation-progress";
 import { delaisInconnus } from "@/lib/withdrawal";
 import { prisma } from "@/lib/prisma";
 import { effectiveManualReproduction } from "@/lib/calving-reproduction-reset";
@@ -406,6 +408,16 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
   } satisfies ReproductiveCycleTimelineProps;
 
   const isFemelle = animal.sexbov === "F";
+  const environnement = deploymentEnvironment(process.env);
+  const ficheTerrainEssai = animal.nutrav === "0555" && isFemelle && (environnement === "lab" || environnement === "local");
+  const termeTerrain = reproductiveCycleProps.dueDate;
+  const joursAvantTermeTerrain = ficheTerrainEssai && (etat === "VERT" || etat === "ROSE") && termeTerrain
+    ? getGestationProgress(reproductiveCycleProps.breedingDate, termeTerrain)?.remainingDays ?? null
+    : null;
+  const termeDepasseTerrain = joursAvantTermeTerrain !== null && joursAvantTermeTerrain < 0;
+  const statutTerrain = termeDepasseTerrain ? "Terme dépassé" : etat ? getEtatLabel(etat) : "Suivi repro non renseigné";
+  const dernierePeseeTerrain = pesees.at(-1);
+
   const activeHeat = animal.statut === "ACTIF"
     ? getActiveHeat(animal.chaleurs, animal.saillies)
     : null;
@@ -543,7 +555,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               </span>
               <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">{formatAge(animal.danais)}</span>
               <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">{animal.sexbov === "F" ? "Femelle" : "Mâle"}</span>
-              {etat && <Link href={tabHref("reproduction")} title="Voir le suivi repro" className={`rounded-full px-2 py-0.5 text-xs font-bold hover:underline ${getBadgeClass(etat)}`}>{getEtatLabel(etat)}</Link>}
+              {etat && <Link href={tabHref("reproduction")} title="Voir le suivi repro" className={`rounded-full px-2 py-0.5 text-xs font-bold hover:underline ${ficheTerrainEssai && termeDepasseTerrain ? "bg-red-100 text-red-800" : getBadgeClass(etat)}`}>{ficheTerrainEssai ? statutTerrain : getEtatLabel(etat)}</Link>}
               {animal.demandesEchographie.length > 0 && (
                 <EchoStatusBadge
                   nutrav={animal.nutrav}
@@ -651,7 +663,38 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
         {/* ─── ONGLET IDENTITÉ ─── */}
         {onglet === "identite" && (
           <>
-            <AnimalJournal entries={journalEntries} alerts={journalAlerts} registryHref={isFemelle ? registryHref : undefined} />
+            {ficheTerrainEssai && <section aria-labelledby="fiche-terrain-title" className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 id="fiche-terrain-title" className="text-lg font-bold text-green-950">L’essentiel</h3>
+                <span className="text-xs font-medium text-slate-500">Fiche test · 0555</span>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <div className={`min-w-0 rounded-xl border p-3 ${termeDepasseTerrain ? "border-red-200 bg-red-50" : "border-slate-200 bg-slate-50"}`}>
+                  <p className="text-xs font-semibold text-slate-600">Reproduction</p>
+                  <p className={`mt-1 text-base font-bold ${termeDepasseTerrain ? "text-red-800" : "text-slate-900"}`}>
+                    {statutTerrain}{termeDepasseTerrain && joursAvantTermeTerrain !== null ? ` de ${Math.abs(joursAvantTermeTerrain)} j` : ""}
+                  </p>
+                  {termeTerrain && joursAvantTermeTerrain !== null && <p className="text-sm text-slate-700">Vêlage prévu le {formatDate(termeTerrain)}</p>}
+                  {currentBreeding?.date && joursAvantTermeTerrain !== null && <p className="mt-1 text-xs text-slate-600">
+                    D’après {currentBreeding.type === "IA" ? "l’IA" : "la saillie"} du {formatDate(currentBreeding.date)}
+                    {reproductiveCycleProps.breedingReference && ` · ${reproductiveCycleProps.breedingReference}`}
+                  </p>}
+                  <Link href={tabHref("reproduction")} className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-green-800 underline underline-offset-2">Voir le suivi repro</Link>
+                </div>
+                <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-xs font-semibold text-slate-600">Groupe et suivi</p>
+                  <p className="mt-1 break-words text-base font-bold text-slate-900">{animal.groupe?.nom ?? "Aucun groupe"}</p>
+                  {animal.tarieFaite && <p className="text-sm text-slate-700">Tarie{animal.dateTarie ? ` le ${formatDate(animal.dateTarie)}` : ""}</p>}
+                </div>
+                <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-xs font-semibold text-slate-600">Dernière pesée</p>
+                  <p className="mt-1 text-base font-bold text-slate-900">{dernierePeseeTerrain ? `${dernierePeseeTerrain.poids} kg` : "Aucune pesée enregistrée"}</p>
+                  {dernierePeseeTerrain && <p className="text-sm text-slate-700">{formatDate(dernierePeseeTerrain.date)}</p>}
+                  <Link href="#pesees" className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-green-800 underline underline-offset-2">Voir les pesées</Link>
+                </div>
+              </div>
+            </section>}
+            <AnimalJournal entries={journalEntries} alerts={journalAlerts} registryHref={isFemelle ? registryHref : undefined} initialLimit={ficheTerrainEssai ? 3 : undefined} />
             {/* Identité */}
             <div className="bg-white rounded-xl shadow overflow-hidden">
               <dl className="grid grid-cols-2">
@@ -957,6 +1000,10 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
             )}
           </div>
 
+            {ficheTerrainEssai && etat && <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1 text-sm">
+              <span className="font-medium">Corriger le statut reproductif</span>
+              <ReproductionStatusEditor animalIds={[animal.id]} currentStatus={etat} previousStatus={animal.reproductionEtatPrecedent as EtatGestation | null} />
+            </div>}
             {/* Saillies */}
             {animal.saillies.length > 0 && (
               <div className="bg-white rounded-xl shadow p-4">
@@ -1030,7 +1077,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
             )}
 
             {/* État gestation courant */}
-            {etat && (
+            {!ficheTerrainEssai && etat && (
               <div
                 className={`rounded-xl shadow p-4 flex items-center gap-3 ${
                   etat === "VERT"
