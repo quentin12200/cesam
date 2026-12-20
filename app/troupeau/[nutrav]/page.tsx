@@ -888,7 +888,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
             />
   );
   return (
-    <div className={ficheTerrainEssai && onglet === "sante" ? "mx-auto min-h-screen max-w-6xl bg-[#faf8f4]" : "max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto min-h-screen bg-gray-50"}>
+    <div className={ficheTerrainEssai && onglet === "identite" ? "mx-auto min-h-screen max-w-5xl bg-[#faf8f4]" : ficheTerrainEssai && onglet === "sante" ? "mx-auto min-h-screen max-w-6xl bg-gray-50" : "max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto min-h-screen bg-gray-50"}>
       {/* Header */}
       {ficheTerrainEssai ? (
         <header className="relative isolate mx-2 mt-2 rounded-2xl bg-[#005449] p-3 text-white sm:mx-3 sm:p-5">
