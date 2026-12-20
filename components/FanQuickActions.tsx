@@ -35,7 +35,7 @@ export default function FanQuickActions({ anchor, corner = false, actions, racco
       const y = rect.top + rect.height / 2;
       const sign = y > window.innerHeight / 2 ? -1 : 1;
       const verticalRoom = sign < 0 ? y : window.innerHeight - y;
-      const radius = Math.max(56, Math.min(163, (width - 72) / 2, !corner && aRaccourci ? verticalRoom - 82 : 163));
+      const radius = Math.max(56, Math.min(163, (width - 72) / 2, !corner && aRaccourci ? verticalRoom - 118 : 163));
       const edge = radius + 36;
       const center = rect.left + rect.width / 2;
       const x = corner ? center : Math.max(edge, Math.min(width - edge, center));
@@ -101,10 +101,12 @@ export default function FanQuickActions({ anchor, corner = false, actions, racco
         </div>;
       })}
       {place && !corner && raccourciSecondaire && (
-        <div className={styles.spot} style={{ left: place.x, top: place.y + place.sign * (place.radius + 57) }}>
-          {control(raccourciSecondaire, "flex min-h-11 touch-manipulation items-center gap-2 whitespace-nowrap rounded-full bg-white px-3 text-sm font-bold text-green-950 shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white", <>
-            <span className={`grid h-8 w-8 place-items-center rounded-full ${raccourciSecondaire.colors}`}><raccourciSecondaire.icon size={18} /></span>
-            {raccourciSecondaire.label}
+        <div className={styles.spot} style={{ left: place.x, top: place.y + place.sign * (place.radius + 84) }}>
+          {control(raccourciSecondaire, "flex min-h-[72px] min-w-[72px] touch-manipulation flex-col items-center justify-center gap-1 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white", <>
+            <span className={`grid h-12 w-12 place-items-center rounded-full shadow-md ring-1 ring-black/5 ${raccourciSecondaire.colors}`}><raccourciSecondaire.icon size={23} /></span>
+            <span className="whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-[11px] font-bold leading-tight text-green-950 shadow-sm">
+              {raccourciSecondaire.label}
+            </span>
           </>)}
         </div>
       )}

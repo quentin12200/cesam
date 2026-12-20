@@ -5,6 +5,7 @@ import { lireCollagePharmacie } from "@/lib/ordonnance-collage-pharmacie";
 import { notFound } from "next/navigation";
 import { Pill } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { proposerDelaisOrdonnanceActe } from "@/lib/ordonnance-delais-acte";
 import { delaisInconnus } from "@/lib/withdrawal";
 import MedicamentFicheClient from "./MedicamentFicheClient";
 
@@ -36,7 +37,7 @@ export default async function MedicamentDetailPage({ params }: PageProps) {
     prisma.ordonnanceMedicament.findMany({
       where: { medicamentId: id },
       include: {
-        ordonnance: { select: { id: true, numero: true, date: true, veterinaireNom: true, statut: true } },
+        ordonnance: { select: { id: true, numero: true, date: true, dateDelivrance: true, veterinaireNom: true, statut: true } },
       },
       orderBy: { ordonnance: { date: "desc" } },
     }),
@@ -169,6 +170,7 @@ export default async function MedicamentDetailPage({ params }: PageProps) {
         historique={traitements.map((t) => ({
           id: t.id,
           delaisInconnus: delaisInconnus({...t,medicament}),
+          delaisOrdonnance: medicament.actif && !medicament.temporaire ? proposerDelaisOrdonnanceActe({ ...t, medicament }, ordonnanceLinks) : null,
           animalNutrav: t.animal.nutrav,
           animalNom: t.animal.nobovi,
           dateDebut: t.dateDebut.toISOString(),

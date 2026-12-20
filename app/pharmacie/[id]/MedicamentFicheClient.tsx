@@ -1,4 +1,6 @@
 "use client";
+
+import type { PropositionDelaisActe } from "@/lib/ordonnance-delais-acte";
 import DelaiAttenteInput from "@/app/components/DelaiAttenteInput";
 
 import { useState } from "react";
@@ -84,6 +86,7 @@ interface OrdonnanceAssociee {
 }
 
 interface HistoriqueItem {
+  delaisOrdonnance?: PropositionDelaisActe | null;
   delaisInconnus?: {viande:boolean;lait:boolean};
   id: string;
   animalNutrav: string;
@@ -174,11 +177,66 @@ function PreconisationCard({ p, medicamentId }: { p: PreconisationData; medicame
   );
 }
 
-function RegulariserActe({h}:{h:HistoriqueItem}) {
- const router=useRouter();const [v,setV]=useState("");const [l,setL]=useState("");const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [confirmed,setConfirmed]=useState(false);
- const valid=confirmed && (!h.delaisInconnus?.viande || (/^(?:-1|\d+)$/.test(v))) && (!h.delaisInconnus?.lait || (/^(?:-1|\d+)$/.test(l)));
- async function save(){setBusy(true);setError("");try{const res=await fetch(`/api/traitements/${h.id}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({confirmeDelais:true,...(h.delaisInconnus?.viande?{delaiAttenteViandeJ:Number(v)}:{}),...(h.delaisInconnus?.lait?{delaiAttenteLaitJ:Number(l)}:{})})});if(!res.ok)throw Error("Enregistrement impossible");router.refresh();}catch(e){setError(e instanceof Error?e.message:"Erreur");}finally{setBusy(false);}}
- return <div className="border rounded p-2 space-y-2"><p className="font-semibold">{h.animalNutrav} · {new Date(h.dateDebut).toLocaleDateString("fr-FR")}</p>{h.delaisInconnus?.viande&&<DelaiAttenteInput label="Viande" value={v} onChange={x=>{setV(x);setConfirmed(false)}}/>}{h.delaisInconnus?.lait&&<DelaiAttenteInput label="Lait" value={l} onChange={x=>{setL(x);setConfirmed(false)}}/>}<label className="flex gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>Délais vérifiés pour cet acte</label><button type="button" disabled={!valid||busy} onClick={()=>void save()} className="rounded bg-green-800 text-white px-3 py-2 disabled:opacity-50">Régulariser cet acte</button>{error&&<p role="alert">{error}</p>}</div>;
+function RegulariserActe({ h }: { h: HistoriqueItem }) {
+  const router = useRouter();
+  const [v, setV] = useState("");
+  const [l, setL] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const [confirmeSource, setConfirmeSource] = useState(false);
+  const [manuel, setManuel] = useState(false);
+  const [sauve, setSauve] = useState(false);
+  const source = h.delaisOrdonnance;
+  const valid = confirmed && (!h.delaisInconnus?.viande || /^(?:-1|\d+)$/.test(v))
+    && (!h.delaisInconnus?.lait || /^(?:-1|\d+)$/.test(l));
+
+  async function save(deOrdonnance: boolean) {
+    if (busy || (deOrdonnance ? !confirmeSource || !source : !valid)) return;
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/traitements/${h.id}${deOrdonnance ? "/delais-ordonnance" : ""}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(deOrdonnance && source
+          ? { confirme: true, ordonnanceId: source.ordonnanceId, viande: source.viande, lait: source.lait }
+          : { confirmeDelais: true,
+            ...(h.delaisInconnus?.viande ? { delaiAttenteViandeJ: Number(v) } : {}),
+            ...(h.delaisInconnus?.lait ? { delaiAttenteLaitJ: Number(l) } : {}) }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw Error(data?.error ?? "Enregistrement impossible.");
+      }
+      setSauve(true);
+      router.refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : "Erreur"); }
+    finally { setBusy(false); }
+  }
+
+  return <div className="space-y-2 rounded-lg border border-amber-300 bg-white p-3">
+    <p className="font-semibold">{h.animalNutrav} · {new Date(h.dateDebut).toLocaleDateString("fr-FR")}</p>
+    {sauve && <p role="status" className="text-sm text-green-900">Délais enregistrés.</p>}
+    {source && !manuel && !sauve && <>
+      <p className="text-sm">Ordonnance {source.rattacher ? "à confirmer" : "liée"} :{" "}
+        <Link className="text-green-900 underline" href={`/ordonnances/${source.ordonnanceId}`}>{source.numero ?? "Sans numéro"} · {source.date.slice(0, 10).split("-").reverse().join("/")}</Link>
+      </p>
+      <p className="text-sm font-semibold">{[source.viande !== null ? `Viande : ${source.viande} j` : null, source.lait !== null ? `Lait : ${source.lait} j` : null].filter(Boolean).join(" · ")}</p>
+      <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5 shrink-0" checked={confirmeSource} onChange={e => setConfirmeSource(e.target.checked)} />C’est bien l’ordonnance de cet acte.</label>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={!confirmeSource || busy} onClick={() => void save(true)} className="min-h-11 rounded-lg bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50">{source.rattacher ? "Relier et reprendre les délais" : "Reprendre les délais"}</button>
+        <button type="button" onClick={() => setManuel(true)} className="min-h-11 px-2 text-sm underline">Saisir autrement</button>
+      </div>
+    </>}
+    {(!source || manuel) && !sauve && <>
+      {!source && <p className="text-sm text-gray-700">Aucune ordonnance compatible identifiée avec certitude. Vérifie la source avant de renseigner cet acte.</p>}
+      {h.delaisInconnus?.viande && <DelaiAttenteInput label="Viande" value={v} onChange={x => { setV(x); setConfirmed(false); }} />}
+      {h.delaisInconnus?.lait && <DelaiAttenteInput label="Lait" value={l} onChange={x => { setL(x); setConfirmed(false); }} />}
+      <label className="flex gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Délais vérifiés pour cet acte</label>
+      <button type="button" disabled={!valid || busy} onClick={() => void save(false)} className="min-h-11 rounded-lg bg-green-800 px-3 text-white disabled:opacity-50">Régulariser cet acte</button>
+    </>}
+    {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
+  </div>;
 }
 export default function MedicamentFicheClient({ medicament, preconisations, termes, conditionnements, ordonnances, historique }: Props) {
   const { hrefWithOrigin } = useOriginNavigation();
@@ -224,7 +282,7 @@ export default function MedicamentFicheClient({ medicament, preconisations, term
   return (
     <div className="space-y-4">
       {medicament.temporaire && <section className="rounded-xl border border-amber-300 p-3 space-y-2"><h2 className="font-bold">Fiche provisoire à compléter</h2><label className="block text-sm">Substance active<input value={dci} onChange={e=>{setDci(e.target.value);setConfirmation(false)}} className="w-full border rounded p-2"/></label><label className="block text-sm">Voie vérifiée<input value={voie} onChange={e=>{setVoie(e.target.value);setConfirmation(false)}} className="w-full border rounded p-2"/></label><div className="grid grid-cols-2 gap-2"><DelaiAttenteInput label="Viande" value={viande} onChange={x=>{setViande(x);setConfirmation(false)}}/><DelaiAttenteInput label="Lait" value={lait} onChange={x=>{setLait(x);setConfirmation(false)}}/></div><p className="text-xs">Vérifie les délais prescrits. Les actes déjà saisis sans délai ne sont pas automatiquement régularisés.</p><label className="flex gap-2 text-sm"><input type="checkbox" checked={confirmation} onChange={e=>setConfirmation(e.target.checked)}/>J’ai vérifié ces informations.</label><button type="button" disabled={completing||!confirmation||!dci.trim()||!voie.trim()||!(/^(?:-1|\d+)$/.test(viande))||!(/^(?:-1|\d+)$/.test(lait))} onClick={()=>void completer()} className="rounded bg-green-800 text-white px-3 py-2 disabled:opacity-50">Valider la fiche</button>{erreurCompletion&&<p role="alert">{erreurCompletion}</p>}</section>}
-      {historique.some(h=>h.delaisInconnus?.viande||h.delaisInconnus?.lait)&&<section className="rounded-xl border border-amber-300 p-3 space-y-2"><h2 className="font-bold">Actes avec délais à compléter</h2>{historique.filter(h=>h.delaisInconnus?.viande||h.delaisInconnus?.lait).map(h=><RegulariserActe key={h.id} h={h}/>)}</section>}
+      {historique.some(h=>h.delaisInconnus?.viande||h.delaisInconnus?.lait)&&<section className="rounded-xl border border-amber-300 p-3 space-y-2"><h2 className="font-bold">Actes avec délais à compléter</h2>{historique.filter(h=>h.delaisInconnus?.viande||h.delaisInconnus?.lait).map(h=><RegulariserActe key={`${h.id}:${h.delaisInconnus?.viande}:${h.delaisInconnus?.lait}`} h={h}/>)}</section>}
       {/* Header */}
       <div className="space-y-2 rounded-xl bg-white p-3 shadow">
         <div className="flex flex-wrap items-center gap-1.5">
