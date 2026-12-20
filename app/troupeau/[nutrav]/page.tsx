@@ -686,9 +686,92 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
       typeInjection: v.sourceType === "VACCINATION" && v.sourceId ? injectionById.get(v.sourceId) ?? null : null };
   }) : [];
 
+  const outilsFiche = (
+            <div className="ml-auto inline-flex items-center rounded-xl border border-gray-200 bg-gray-50 p-1 [&>button]:!m-0 [&>button]:!bg-transparent [&>button]:!shadow-none">
+              <EditAnimalDrawer
+                nutrav={animal.nutrav}
+                nobovi={animal.nobovi}
+                danais={animal.danais.toISOString()}
+                statut={animal.statut}
+                estGenisse={animal.estGenisse}
+                sexbov={animal.sexbov}
+                notes={animal.notes ?? null}
+                boucleFaite={animal.boucleFaite}
+                numeroNational={animal.numeroNational}
+              />
+              <Link
+                href={`/troupeau/${animal.nutrav}/arbre`}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-500 hover:bg-white"
+                aria-label="Arbre généalogique" title="Arbre généalogique"
+              >
+                <GitBranch size={18} />
+              </Link>
+              <Link
+                href={`/troupeau/${animal.nutrav}/impression`}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-500 hover:bg-white"
+                aria-label="Imprimer la fiche" title="Imprimer la fiche"
+              >
+                <Printer size={18} />
+              </Link>
+            </div>
+  );
+  const saisiesAnimal = (
+            <QuickActionsBar
+              animalId={animal.id}
+              nutrav={animal.nutrav}
+              isFemelle={isFemelle}
+              isActif={animal.statut === "ACTIF"}
+              saillieId={currentBreeding?.id ?? null}
+              saillieDate={currentBreeding?.date.toISOString() ?? null}
+              testReproEnabled={testReproEnabled}
+              inlineActions={ficheTerrainEssai}
+              className={ficheTerrainEssai
+                ? "mx-3 mt-2 rounded-xl bg-[#edf4ee] p-1.5 [&>div:first-child]:gap-1.5 sm:[&>div:first-child]:grid-cols-6 [&>div:first-child>button]:min-h-11 [&>div:first-child>button]:bg-white [&>div:first-child>button]:text-emerald-950 [&>div:first-child>button:hover]:bg-lime-100 [&>div:first-child>button:nth-child(4)]:bg-[#123d32] [&>div:first-child>button:nth-child(4)]:text-white"
+                : "p-0"}
+            />
+  );
   return (
     <div className={ficheTerrainEssai && onglet === "sante" ? "mx-auto min-h-screen max-w-6xl bg-gray-50" : "max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto min-h-screen bg-gray-50"}>
       {/* Header */}
+      {ficheTerrainEssai ? (
+        <header className="relative mx-3 mt-2 rounded-2xl sm:grid sm:grid-cols-[1fr_auto] sm:items-center bg-[#edf4ee] px-3 py-2 text-emerald-950">
+          <div className="flex items-center gap-2 pr-20 sm:pr-2">
+            <BackButton />
+            <div className="min-w-0 flex-1">
+              <h2 className="flex flex-wrap items-baseline gap-x-2">
+                <span className="text-2xl font-extrabold tabular-nums">{animal.nutrav}</span>
+                {animal.nobovi?.trim() && <span className="break-all text-lg font-bold">{animal.nobovi}</span>}
+                <span className="text-sm">{getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie)} · {formatAge(animal.danais)}</span>
+              </h2>
+            </div>
+          </div>
+          <details className="group sm:col-span-2 sm:row-start-2">
+              <summary className="absolute right-3 top-1 flex min-h-11 cursor-pointer list-none items-center gap-1 px-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+                Fiche <ChevronDown size={16} className="group-open:rotate-180" />
+              </summary>
+            <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <span className="text-sm">N° national · {animal.numeroNational ?? "à compléter"}</span>
+            {outilsFiche}
+            </div>
+          </details>
+          <div className="flex flex-wrap items-center gap-2 sm:col-start-2 sm:row-start-1 sm:pr-20">
+            {etat && <Link href={tabHref("reproduction")} className={`rounded-lg px-2 py-1 text-sm font-bold hover:underline ${termeDepasseTerrain ? "bg-red-100 text-red-900" : getBadgeClass(etat)}`}>
+              {statutTerrain}{termeDepasseTerrain && joursAvantTermeTerrain !== null ? ` de ${Math.abs(joursAvantTermeTerrain)} j` : ""}
+            </Link>}
+              {animal.demandesEchographie.length > 0 && (
+                <EchoStatusBadge
+                  nutrav={animal.nutrav}
+                  canCancel={activeEchoRequest?.origine === "MANUELLE"}
+                  saillieId={currentBreeding?.id ?? null}
+                  saillieDate={currentBreeding?.date.toISOString() ?? null}
+                />
+              )}
+              {animal.statut !== "ACTIF" && (
+                <span className="rounded-full bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-600">{animal.statut}</span>
+              )}
+          </div>
+        </header>
+      ) : (
       <div className="px-3 pt-3">
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-2xl border border-gray-100 bg-white p-3 shadow-sm sm:grid-cols-[auto_minmax(0,1fr)_auto]">
           <BackButton />
@@ -723,47 +806,12 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
             </p>
           </div>
           <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-2 sm:col-span-1 sm:col-start-3 sm:row-start-1 sm:justify-end sm:border-0 sm:pt-0">
-            <QuickActionsBar
-              animalId={animal.id}
-              nutrav={animal.nutrav}
-              isFemelle={isFemelle}
-              isActif={animal.statut === "ACTIF"}
-              saillieId={currentBreeding?.id ?? null}
-              saillieDate={currentBreeding?.date.toISOString() ?? null}
-              testReproEnabled={testReproEnabled}
-              className="p-0"
-            />
-            <div className="ml-auto inline-flex items-center rounded-xl border border-gray-200 bg-gray-50 p-1 [&>button]:!m-0 [&>button]:!bg-transparent [&>button]:!shadow-none">
-              <EditAnimalDrawer
-                nutrav={animal.nutrav}
-                nobovi={animal.nobovi}
-                danais={animal.danais.toISOString()}
-                statut={animal.statut}
-                estGenisse={animal.estGenisse}
-                sexbov={animal.sexbov}
-                notes={animal.notes ?? null}
-                boucleFaite={animal.boucleFaite}
-                numeroNational={animal.numeroNational}
-              />
-              <Link
-                href={`/troupeau/${animal.nutrav}/arbre`}
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-500 hover:bg-white"
-                aria-label="Arbre généalogique" title="Arbre généalogique"
-              >
-                <GitBranch size={18} />
-              </Link>
-              <Link
-                href={`/troupeau/${animal.nutrav}/impression`}
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-500 hover:bg-white"
-                aria-label="Imprimer la fiche" title="Imprimer la fiche"
-              >
-                <Printer size={18} />
-              </Link>
-            </div>
+            {saisiesAnimal}
+            {outilsFiche}
           </div>
         </div>
       </div>
-
+      )}
       {/* Onglets */}
       <nav aria-label="Rubriques de la fiche" className="sticky top-0 z-10 border-b border-gray-200 bg-white">
         <div className="flex">
@@ -783,6 +831,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
           ))}
         </div>
       </nav>
+      {ficheTerrainEssai && saisiesAnimal}
 
       {animal.sexbov === "F" && (
         <>
@@ -813,8 +862,8 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
         {/* ─── ONGLET IDENTITÉ ─── */}
         {onglet === "identite" && (
           <>
-            {ficheTerrainEssai && <section aria-labelledby="fiche-terrain-title" className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4">
-              <h3 id="fiche-terrain-title" className="text-lg font-bold text-green-950">L’essentiel</h3>
+            {ficheTerrainEssai && <section aria-labelledby="fiche-terrain-title" className="rounded-2xl bg-[#edf4ee] p-2 [&>div>div]:bg-white">
+              <h3 id="fiche-terrain-title" className="sr-only">L’essentiel</h3>
               <div className="grid items-start gap-2 sm:grid-cols-3">
                 <TerrainActions
                   actions={terrainActions}
@@ -824,10 +873,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                   traitementHref={traitementTerrainHref}
                 />
                 <div className="min-w-0 rounded-xl bg-slate-50 px-3 py-2.5">
-                  <h4 className="text-sm font-bold text-slate-900">Situation</h4>
-                  <p className={`mt-1 text-base font-bold ${termeDepasseTerrain ? "text-red-800" : "text-slate-900"}`}>
-                    {statutTerrain}{termeDepasseTerrain && joursAvantTermeTerrain !== null ? ` de ${Math.abs(joursAvantTermeTerrain)} j` : ""}
-                  </p>
+                  <h4 className="text-sm font-bold text-slate-900">Reproduction et lieu de vie</h4>
                   {termeTerrain && joursAvantTermeTerrain !== null && <p className="text-sm text-slate-700">Terme · {formatDate(termeTerrain)}</p>}
                   {lastCalving && joursAvantTermeTerrain === null && <p className="text-sm text-slate-700">
                     Dernier vêlage le {formatDate(lastCalving)}{reproductiveCycleProps.calfNumber && " · Veau " + reproductiveCycleProps.calfNumber}
@@ -837,21 +883,24 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                     {reproductiveCycleProps.breedingReference && ` · ${reproductiveCycleProps.breedingReference}`}
                   </p>}
                   <p className="mt-1 break-words text-sm text-slate-700">Lieu de vie · <TerrainLieuVie key={animal.id} nutrav={animal.nutrav} animalId={animal.id} />{animal.tarieFaite && " · Tarie"}{animal.tarieFaite && animal.dateTarie && " le " + formatDate(animal.dateTarie)}</p>
-                  <Link href={tabHref("reproduction")} className="inline-flex min-h-11 items-center text-sm font-semibold text-green-800 underline underline-offset-2">Voir la repro</Link>
                 </div>
                 <div className="min-w-0 rounded-xl bg-slate-50 px-3 py-2.5">
-                  <h4 className="text-sm font-bold text-slate-900">Performances</h4>
+                  <h4 className="text-sm font-bold text-slate-900">Performances et produits</h4>
                   <dl className="mt-1 divide-y divide-slate-200 text-sm">
+                    {dernierePeseeTerrain && (
                     <div className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5">
                       <dt className="text-slate-600">Dernière pesée</dt>
                       <dd className="text-right font-semibold text-slate-900">
                         {dernierePeseeTerrain ? <><Link href="#pesees" className="text-green-800 underline underline-offset-2">{dernierePeseeTerrain.poids} kg</Link><span className="ml-1 text-xs font-normal text-slate-600">· {formatDate(dernierePeseeTerrain.date)}</span></> : "-"}
                       </dd>
                     </div>
+                    )}
+                    {dernierIvvTerrain !== null && dernierIvvTerrain > 0 && (
                     <div className="flex items-baseline justify-between gap-2 py-1.5">
                       <dt className="text-slate-600"><abbr title="Intervalle entre les deux derniers vêlages" className="no-underline">Dernier IVV</abbr></dt>
                       <dd className="shrink-0 font-semibold text-slate-900">{dernierIvvTerrain !== null && dernierIvvTerrain > 0 ? dernierIvvTerrain + " j" : "-"}</dd>
                     </div>
+                    )}
                   </dl>
                   <details className="group border-t border-slate-200">
                     <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-700 [&::-webkit-details-marker]:hidden">
@@ -906,7 +955,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
 
               {((!animal.boucleFaite && differenceInYears(new Date(), animal.danais) < 1 && animal.statut === "ACTIF") || animal.dateSevrage ||
                 ((animal.estGenisse || animal.sexbov === "M") && differenceInDays(new Date(), animal.danais) >= 150 && differenceInYears(new Date(), animal.danais) < 1 && animal.statut === "ACTIF") ||
-                (animal.sexbov === "F" && !animal.estGenisse && animal.tarieFaite)) && (
+                (!ficheTerrainEssai && animal.sexbov === "F" && !animal.estGenisse && animal.tarieFaite)) && (
                 <div className="border-t border-gray-100 bg-gray-50 px-3 py-2.5">
                   <div className="text-[11px] font-medium text-gray-500 uppercase mb-1.5">Suivi</div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -921,7 +970,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                         dateSevrage={animal.dateSevrage?.toISOString() ?? null}
                       />
                     )}
-                    {animal.sexbov === "F" && !animal.estGenisse && animal.tarieFaite && (
+                    {!ficheTerrainEssai && animal.sexbov === "F" && !animal.estGenisse && animal.tarieFaite && (
                       <span className="text-xs font-medium text-amber-700 bg-amber-100 px-2 py-1 rounded-full">
                         Tarie{animal.dateTarie ? ` le ${formatDate(animal.dateTarie)}` : ""}
                       </span>
@@ -956,6 +1005,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               )}
             </div>
 
+            {!ficheTerrainEssai && (
             <details className="rounded-xl bg-white px-3 shadow">
               <summary className="min-h-11 cursor-pointer py-3 font-semibold text-gray-900">Résumé sanitaire</summary>
               <div className="space-y-2 pb-2">
@@ -966,6 +1016,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               <Link href={tabHref("sante")} className="inline-flex min-h-11 items-center font-semibold text-green-800 underline">Voir le suivi sanitaire complet</Link>
               </div>
             </details>
+            )}
 
             {/* Pesées — tous animaux, tous âges */}
             <div id="pesees" className="scroll-mt-24 bg-white rounded-xl shadow p-3">
