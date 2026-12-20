@@ -67,16 +67,22 @@ export default function QuickActionsBar({
   const [mode, setMode] = useState<"parage" | "pesee" | null>(null);
   const [pattes, setPattes] = useState<PatteParage[]>([]);
   const [note, setNote] = useState("");
+  const [prevoir, setPrevoir] = useState(false);
   const [jour, setJour] = useState(terrain?.jour ?? "");
   const [busy, setBusy] = useState(false);
   const [retour, setRetour] = useState("");
   const [parageAjoute, setParageAjoute] = useState(false);
   function afficher(next: "parage" | "pesee") {
     setRetour("");
+    setPrevoir(false);
     setMode(next === mode ? null : next);
   }
   async function enregistrer() {
     if (busy || !mode) return;
+    if (mode === "pesee" && !prevoir) {
+      router.push(hrefWithOrigin("/troupeau/pesee?animal="+encodeURIComponent(nutrav)));
+      return;
+    }
     setBusy(true);
     setRetour("");
     try {
@@ -127,26 +133,28 @@ export default function QuickActionsBar({
       {isActif && (
         <div ref={menuRef} className={`relative ${className ?? "px-3 pt-2 pb-0.5"}`}>
           {terrain ? <div className="space-y-2">
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {tuile(dejaParage ? "Voir le parage" : "Parage", <HoofPrintIcon size={18}/>, () => dejaParage ? router.push("/parage") : afficher("parage"), mode === "parage")}
-              {tuile("Prévoir une pesée", <CalendarPlus size={18}/>, () => afficher("pesee"), mode === "pesee")}
-              {tuile("Peser maintenant", <Scale size={18}/>, () => router.push(hrefWithOrigin("/troupeau/pesee?animal="+encodeURIComponent(nutrav))))}
-              {tuile("Événement", <Stethoscope size={18}/>, () => router.push(hrefWithOrigin("/sanitaire/nouvel-evenement?animal="+encodeURIComponent(nutrav))))}
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {tuile("Chaleur", <Activity size={18}/>, () => openReproduction("chaleur"))}
               {tuile("Saillie / IA", <Heart size={18}/>, () => openReproduction("saillie"))}
               {tuile("Échographie", <ScanLine size={18}/>, () => setEchoOpen(true))}
               {!terrain.velageVisible && tuile("Vêlage", <Baby size={18}/>, () => router.push(hrefWithOrigin("/velage?nouveau=1&mere="+encodeURIComponent(nutrav))))}
+              {tuile("Événement", <Stethoscope size={18}/>, () => router.push(hrefWithOrigin("/sanitaire/nouvel-evenement?animal="+encodeURIComponent(nutrav))))}
+              {tuile(dejaParage ? "Voir le parage" : "Parage", <HoofPrintIcon size={18}/>, () => dejaParage ? router.push("/parage") : afficher("parage"), mode === "parage")}
+              {tuile("Pesée", <Scale size={18}/>, () => afficher("pesee"), mode === "pesee")}
             </div>
             {mode && <div className="rounded-2xl bg-white p-3 text-sm text-emerald-950">
-              <div className="flex items-center justify-between"><strong>{mode === "parage" ? "Ajouter au parage" : "Prévoir une pesée"} · {nutrav}</strong>
+              <div className="flex items-center justify-between"><strong>{mode === "parage" ? "Ajouter au parage" : "Pesée"} · {nutrav}</strong>
                 <button type="button" disabled={busy} aria-label="Fermer la saisie" className="p-2" onClick={()=>{setMode(null);setRetour("");}}><X size={18}/></button>
               </div>
               {mode === "parage" ? <>
                 <p className="mb-2">Pattes concernées</p>
                 <PatteSelector value={pattes} onChange={setPattes}/>
                 <input aria-label="Note pour le pareur" placeholder="Note pour le pareur (facultatif)" className="mt-2 w-full rounded-xl border p-2" value={note} onChange={e=>setNote(e.target.value)}/>
-              </> : <label>Date de pesée<input type="date" min={terrain.jour} value={jour} onChange={e=>setJour(e.target.value)} className="mt-1 block w-full rounded-xl border p-2"/></label>}
-              <button type="button" disabled={busy || (mode === "parage" ? !pattes.length : !jour || jour < terrain.jour)} onClick={enregistrer} className="mt-3 min-h-11 w-full rounded-xl bg-emerald-900 px-3 font-semibold text-white disabled:opacity-40">{busy ? "Enregistrement…" : mode === "parage" ? "Ajouter à la liste de parage" : "Prévoir dans le calendrier"}</button>
+              </> : <div className="space-y-2">
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-emerald-50 px-3 font-semibold"><CalendarPlus size={18}/>Prévoir pour plus tard<input type="checkbox" className="ml-auto size-5 accent-emerald-800" checked={prevoir} disabled={busy} onChange={e=>setPrevoir(e.target.checked)}/></label>
+                {prevoir && <label className="block">Date de pesée<input type="date" min={terrain.jour} value={jour} onChange={e=>setJour(e.target.value)} className="mt-1 block w-full rounded-xl border p-2"/></label>}
+              </div>}
+              <button type="button" disabled={busy || (mode === "parage" ? !pattes.length : prevoir && (!jour || jour < terrain.jour))} onClick={enregistrer} className="mt-3 min-h-11 w-full rounded-xl bg-emerald-900 px-3 font-semibold text-white disabled:opacity-40">{busy ? "Enregistrement…" : mode === "parage" ? "Ajouter à la liste de parage" : prevoir ? "Prévoir dans le calendrier" : "Peser maintenant"}</button>
             </div>}
             {retour && <p role="status" className="rounded-xl bg-white px-3 py-2 text-sm text-emerald-950">{retour}{!mode && <a className="ml-2 underline" href={parageAjoute && retour.includes("parage") ? "/parage" : "/calendrier?mois="+jour.slice(0,7)}>Ouvrir</a>}</p>}
           </div> : inlineActions ? actions : (
