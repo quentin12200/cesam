@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Activity, Baby, ChevronDown, HeartPulse, Scale, ChevronRight, Dna, Syringe, CalendarDays, Leaf } from "lucide-react";
+import { Droplet, ScanLine, Heart, Activity, Baby, ChevronDown, HeartPulse, Scale, ChevronRight, Dna, Syringe, CalendarDays, Leaf } from "lucide-react";
 import BreedingDateEditor from "@/components/BreedingDateEditor";
 
 const categories = {
@@ -57,7 +57,7 @@ export default function AnimalJournal({ entries, alerts, registryHref, frise, in
     }
     return <section aria-labelledby="titre-frise" className="rounded-2xl bg-white px-3 py-3 text-emerald-950 shadow-sm sm:px-5">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 id="titre-frise" className="text-base font-bold tracking-tight">Frise de vie</h3>
+        <h3 id="titre-frise" className="text-xl font-bold tracking-tight">Frise de vie</h3>
         <select aria-label="Filtrer la frise" value={special || filter}
           onChange={e=>{
             const key = e.target.value;
@@ -73,17 +73,17 @@ export default function AnimalJournal({ entries, alerts, registryHref, frise, in
         </select>
       </div>
       {!jours.size && <p className="pb-2 text-sm text-slate-600">Aucun événement pour ce filtre.</p>}
-      <ol>
+      <ol className="md:flex md:overflow-x-auto md:snap-x md:pb-2" aria-label="Événements par date">
         {Array.from(jours).slice(0,limit).map(([jour,actes])=>(
-          <li key={jour} className="relative grid grid-cols-[4.3rem_1fr] gap-x-3 sm:grid-cols-[7rem_1fr] sm:gap-x-5">
-            <time dateTime={actes[0].date} className="pt-3 text-right text-xs font-semibold tabular-nums text-slate-600 sm:text-sm">{jour}</time>
-            <div className="relative min-w-0 border-l-2 border-emerald-100 pb-2 pl-3 sm:pl-5">
-              <span aria-hidden="true" className="absolute -left-[6px] top-[17px] size-2.5 rounded-full bg-emerald-700 ring-4 ring-white"/>
+          <li key={jour} className="relative grid grid-cols-[4.3rem_1fr] gap-x-3 sm:grid-cols-[7rem_1fr] sm:gap-x-5 md:flex md:flex-col md:min-w-0 md:grow md:basis-1/3 md:shrink-0 md:snap-start md:text-center">
+            <time dateTime={actes[0].date} className="pt-3 text-right text-xs font-semibold tabular-nums text-slate-600 sm:text-sm md:text-center md:pb-3">{jour}</time>
+            <div className="relative min-w-0 border-l-2 border-emerald-100 pb-2 pl-3 sm:pl-5 md:border-l-0 md:border-t-2 md:border-emerald-500 md:pl-0 md:pt-3">
+              <span aria-hidden="true" className="absolute -left-[6px] top-[17px] size-2.5 rounded-full bg-emerald-700 ring-4 ring-white md:left-1/2 md:-translate-x-1/2 md:-top-1.5"/>
               {actes.map(acte=>{
-                const Icon = acte.naissance || acte.conduite || acte.id.startsWith("tarissement") ? Leaf : acte.category==="pesees" ? Scale : acte.id.startsWith("vaccin-") ? Syringe : acte.category==="sante" ? HeartPulse : acte.id.startsWith("velage-") ? Baby : Dna;
-                const couleur = acte.naissance || acte.conduite || acte.id.startsWith("tarissement") ? "text-emerald-700" : acte.category==="pesees" ? "text-sky-700" : acte.category==="sante" ? "text-emerald-700" : "text-violet-700";
+                const Icon = acte.id.startsWith("tarissement") ? Droplet : acte.id.startsWith("echo-") ? ScanLine : acte.id.startsWith("saillie-") ? Heart : acte.naissance || acte.conduite || acte.id.startsWith("tarissement") ? Leaf : acte.category==="pesees" ? Scale : acte.id.startsWith("vaccin-") ? Syringe : acte.category==="sante" ? HeartPulse : acte.id.startsWith("velage-") ? Baby : Dna;
+                const couleur = acte.category==="sante" || acte.id.startsWith("echo-") ? "bg-emerald-100" : acte.category==="pesees" ? "bg-sky-100" : Icon === Droplet || Icon === Baby ? "bg-indigo-100" : "bg-amber-100";
                 const contenu = <>
-                  <Icon aria-hidden="true" size={17} className={"shrink-0 "+couleur}/>
+                  <Icon aria-hidden="true" size={36} strokeWidth={1.8} className={"shrink-0 rounded-full p-2 text-emerald-950 "+couleur}/>
                   <span className="min-w-0 flex-1 break-words text-sm font-semibold text-slate-900">
                     {acte.title}{" "}
                     {acte.ivv != null && acte.ivv > 0 && <span title="Intervalle depuis le vêlage précédent" className="ml-1 inline-block whitespace-nowrap rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-900">IVV {acte.ivv} j</span>}
@@ -92,10 +92,10 @@ export default function AnimalJournal({ entries, alerts, registryHref, frise, in
                   </span>
                   {acte.link && <ChevronRight size={15} className="shrink-0 text-emerald-700" aria-hidden="true"/>}
                 </>;
-                const style = "flex min-h-11 items-center gap-2 rounded-lg py-1.5 sm:px-2";
+                const style = "flex min-h-11 items-center gap-2 rounded-lg py-1.5 sm:px-2 md:flex-col md:relative md:px-5 md:[&>svg:last-child]:absolute md:[&>svg:last-child]:right-1";
                 return <div key={acte.id} className="border-b border-slate-100 last:border-0">
                   {acte.link ? <a href={acte.link.href} title={acte.link.label} className={style+" hover:bg-emerald-50"}>{contenu}</a> : <div className={style}>{contenu}</div>}
-                  {acte.calves?.map(veau=><Link className="ml-6 inline-flex min-h-10 items-center text-xs font-semibold text-emerald-800 underline" key={veau.href} href={veau.href}>{veau.label}</Link>)}
+                  {acte.calves?.map(veau=><Link className="ml-6 md:ml-0 inline-flex min-h-10 items-center text-xs font-semibold text-emerald-800 underline" key={veau.href} href={veau.href}>{veau.label}</Link>)}
                 </div>;
               })}
             </div>

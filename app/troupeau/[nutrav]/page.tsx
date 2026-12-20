@@ -40,6 +40,7 @@ import {
   LogOut,
   Printer,
   GitBranch,
+  Ellipsis,
   ChevronDown,
   BookOpen, Plus, ChevronRight,
 } from "lucide-react";
@@ -842,7 +843,6 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
       {children}
     </details> : <>{children}</>;
   }
-  const prioriteVelage = isFemelle && termeDepasseTerrain && animal.statut === "ACTIF";
   const outilsFiche = (
             <div className="ml-auto inline-flex items-center rounded-xl border border-gray-200 bg-gray-50 p-1 [&>button]:!m-0 [&>button]:!bg-transparent [&>button]:!shadow-none">
               <EditAnimalDrawer
@@ -882,27 +882,44 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               saillieDate={currentBreeding?.date.toISOString() ?? null}
               testReproEnabled={testReproEnabled}
               inlineActions={ficheTerrainEssai}
-              terrain={ficheTerrainEssai ? {evenementVisible:onglet === "identite",velageVisible:prioriteVelage,jour:jourFiche,parageEnCours:Boolean(parageEnCours)} : undefined}
+              terrain={ficheTerrainEssai ? {evenementVisible:false,velageVisible:false,jour:jourFiche,parageEnCours:Boolean(parageEnCours)} : undefined}
               planifierAction={ficheTerrainEssai ? planifierPeseeAction.bind(null,animal.nutrav) : undefined}
               className={ficheTerrainEssai ? "mt-2" : "p-0"}
             />
   );
   return (
-    <div className={ficheTerrainEssai && onglet === "sante" ? "mx-auto min-h-screen max-w-6xl bg-gray-50" : "max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto min-h-screen bg-gray-50"}>
+    <div className={ficheTerrainEssai && onglet === "sante" ? "mx-auto min-h-screen max-w-6xl bg-[#faf8f4]" : "max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto min-h-screen bg-gray-50"}>
       {/* Header */}
       {ficheTerrainEssai ? (
-        <header className="relative isolate mx-3 mt-3 rounded-[22px] bg-[#103d34] p-4 text-white">
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[22px]">
-            {[0,1,2,3,4,5].map(i=><div key={i} style={{right:-90+i*13,top:-170+i*9}} className="absolute h-80 w-72 rotate-45 rounded-[42%] border border-lime-100/15"/>)}
+        <header className="relative isolate mx-2 mt-2 rounded-2xl bg-[#005449] p-3 text-white sm:mx-3 sm:p-5">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-2xl">
+            <svg viewBox="0 0 1100 180" preserveAspectRatio="none" className="h-full w-full">
+              <defs>
+                <linearGradient id="val" x2="1" y2=".6"><stop stopColor="#0d7264"/><stop offset="1" stopColor="#003e35"/></linearGradient>
+                <linearGradient id="prairie" x2="1" y2=".4"><stop stopColor="#135c50"/><stop offset="1" stopColor="#54af8a"/></linearGradient>
+              </defs>
+              <path fill="url(#val)" d="M0 0H1100V180H0Z"/>
+              <path fill="url(#prairie)" d="M280 180C610 156 690 -60 1100 62V180Z"/>
+              <path fill="url(#val)" opacity=".6" d="M325 180Q610 22 930 180Z"/>
+              <path fill="url(#prairie)" d="M510 180C750 143 920 -5 1100 0V180Z"/>
+              <path fill="url(#val)" d="M640 180Q870 69 1100 180Z"/>
+            </svg>
           </div>
-          <div className="flex items-center gap-3 pr-16">
-            <BackButton className="rounded-full bg-white/10 p-2 text-white hover:bg-white/20" />
-            <h2 className="min-w-0 flex flex-wrap items-baseline gap-x-3 gap-y-1.5">
-              <span className="text-3xl font-extrabold tracking-tight">{animal.nutrav}</span>
-              {animal.nobovi?.trim() && <span className="break-all text-xl font-bold">{animal.nobovi}</span>}
-              <span className="text-sm text-emerald-100">{getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie)} · {formatAge(animal.danais)}</span>
-              {isFemelle && etat && (
-                <Link href={tabHref("reproduction")} className={`inline-flex items-center rounded-lg px-2.5 py-1 text-sm font-semibold leading-5 hover:underline underline-offset-2 ${
+          <div className="flex items-center gap-2 sm:gap-4 sm:pr-48">
+            <BackButton className="shrink-0 rounded-full border border-white/80 p-1.5 text-white hover:bg-white/20" />
+            <h2 className="flex min-w-0 items-center gap-3 sm:gap-5">
+              <svg viewBox="0 0 120 108" role="img" aria-label={animal.numeroNational || animal.nutrav} className="w-[clamp(72px,23vw,100px)] shrink-0 -rotate-6 drop-shadow-sm sm:w-28">
+                <path fill="#edfa83" fillRule="evenodd" d="M45 15Q48 3 60 3T75 15Q78 29 106 35Q118 37 118 50V93Q118 105 106 105H14Q2 105 2 93V50Q2 37 14 35Q42 29 45 15ZM55 17a5 5 0 1 0 10 0a5 5 0 1 0-10 0"/>
+                <g textAnchor="middle" fill="#062f29" fontWeight="800">
+                  {animal.numeroNational && <text x="60" y="52" fontSize="15" textLength="87" lengthAdjust="spacingAndGlyphs">{(animal.numeroNational.endsWith(animal.nutrav) ? animal.numeroNational.slice(0,-animal.nutrav.length) : animal.numeroNational).replace(/^FR/,"FR ")}</text>}
+                  <text x="60" y="94" fontSize="46" textLength="98" lengthAdjust="spacingAndGlyphs">{animal.nutrav}</text>
+                </g>
+              </svg>
+              <span className="flex min-w-0 flex-col items-start gap-1">
+                {animal.nobovi?.trim() && <span className="break-all text-2xl font-extrabold tracking-tight first-letter:uppercase sm:text-4xl">{animal.nobovi.trim().toLocaleLowerCase("fr")}</span>}
+                <span className="text-sm font-medium sm:text-base">{getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie)} · {formatAge(animal.danais)}</span>
+                {isFemelle && etat && (
+                <Link href={tabHref("reproduction")} className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs sm:text-sm font-semibold leading-5 hover:underline underline-offset-2 ${
                   retard > 0 ? "bg-red-900 text-white" :
                   etat === "ROUGE" ? "bg-rose-100 text-rose-900" :
                   etat === "VERT" ? "bg-emerald-100 text-emerald-950" :
@@ -912,23 +929,22 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                   {retard > 0 ? `Terme dépassé de ${retard} ${retard === 1 ? "jour" : "jours"}` : statutTerrain}
                 </Link>
               )}
+              </span>
             </h2>
           </div>
-          <details className="group sm:col-span-2 sm:row-start-2">
-              <summary className="absolute right-3 top-3 flex min-h-11 cursor-pointer list-none items-center gap-1 px-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
-                Fiche <ChevronDown size={16} className="group-open:rotate-180" />
-              </summary>
-            <div className="flex flex-wrap items-center justify-between gap-2 py-2 text-emerald-950 bg-white rounded-xl px-2 mt-3">
-            <span className="text-sm">N° national · {animal.numeroNational ?? "à compléter"}</span>
-            {outilsFiche}
-            </div>
-          </details>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            {animal.statut === "ACTIF" && <details className="group/saisie w-fit open:w-full">
-            <summary className="flex min-h-9 w-fit cursor-pointer list-none items-center gap-1 text-sm text-emerald-100 hover:underline [&::-webkit-details-marker]:hidden">Autres saisies <ChevronDown size={14} className="group-open/saisie:rotate-180"/></summary>
-            {saisiesAnimal}
-          </details>}
-              {onglet !== "identite" && animal.demandesEchographie.length > 0 && (
+          <div className="relative mt-2 flex flex-wrap items-center justify-end gap-2 pt-11 sm:static sm:mt-0 sm:pt-0">
+            {animal.statut === "ACTIF" && <details className="group/saisie open:w-full">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-xl bg-[#edfa83] px-4 text-sm font-bold text-emerald-950 hover:bg-lime-100 absolute right-12 top-0 sm:right-16 sm:top-12 [&::-webkit-details-marker]:hidden"><Plus size={18} className="group-open/saisie:rotate-45"/>Saisir</summary>
+              <div className="mt-2 rounded-xl bg-[#00443b] p-2">{saisiesAnimal}</div>
+            </details>}
+            <details className="open:w-full">
+              <summary aria-label="Options de la fiche" title="Options de la fiche" className="flex size-11 cursor-pointer list-none items-center justify-center rounded-full bg-emerald-950/30 hover:bg-emerald-950/60 absolute right-0 top-0 sm:right-3 sm:top-12 [&::-webkit-details-marker]:hidden"><Ellipsis size={26}/></summary>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white p-3 text-emerald-950">
+                <span className="text-sm">N° national · {animal.numeroNational ?? "à compléter"}</span>
+                {outilsFiche}
+              </div>
+            </details>
+            {onglet !== "identite" && animal.demandesEchographie.length > 0 && (
                 <EchoStatusBadge
                   nutrav={animal.nutrav}
                   canCancel={activeEchoRequest?.origine === "MANUELLE"}
@@ -939,10 +955,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               {animal.statut !== "ACTIF" && (
                 <span className="rounded-full bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-600">{animal.statut}</span>
               )}
-            {animal.statut === "ACTIF" && <div className="flex w-full gap-2 sm:ml-auto sm:w-auto">
-              {prioriteVelage && <Link href={withReturnTo("/velage?nouveau=1&mere="+encodeURIComponent(animal.nutrav),tabHref(onglet))} className="inline-flex min-h-11 flex-auto items-center justify-center whitespace-nowrap rounded-full bg-lime-200 px-2 sm:px-5 text-sm font-bold leading-none text-emerald-950 hover:bg-lime-100">Vêlage</Link>}
-              {onglet === "identite" && <Link href={withReturnTo("/sanitaire/nouvel-evenement?animal=" + encodeURIComponent(animal.nutrav), retourSaisieTerrain)} className="inline-flex min-h-11 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-full bg-white/15 px-2 sm:px-4 text-sm font-bold leading-none hover:bg-white/25"><Plus size={16} strokeWidth={2.5} className="shrink-0" aria-hidden="true"/><span>Évènement</span></Link>}
-            </div>}
+            
           </div>
         </header>
       ) : (
@@ -1048,10 +1061,10 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
         {onglet === "identite" && (
           <>
             {ficheTerrainEssai && <div className="grid [&_#actions-essentielles]:scroll-mt-64 gap-2 sm:grid-cols-2">
-              <section className="rounded-2xl bg-[#e6f0e9] px-4 py-3 text-emerald-950">
+              <section className="rounded-2xl bg-white px-4 py-3 shadow-sm text-emerald-950">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold">L’essentiel</h3>
-                  {animal.tarieFaite && <span className="rounded-full bg-white px-2 py-1 text-xs font-bold">Tarie{animal.dateTarie && " le " + formatDate(animal.dateTarie)}</span>}
+                  <h3 className="text-xl font-bold tracking-tight">L’essentiel</h3>
+                  {animal.tarieFaite && <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-bold">Tarie{animal.dateTarie && " le " + formatDate(animal.dateTarie)}</span>}
                 </div>
                 {!aDesProduits && <p className="text-sm">Naissance le {formatDate(animal.danais)}{animal.dateSevrage && " · Sevrage le " + formatDate(animal.dateSevrage)}</p>}
                 {isFemelle && <Link href={tabHref("reproduction")} className="block rounded-lg hover:underline">
@@ -1116,7 +1129,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                   {animal.groupe?.nom && <span>{animal.groupe.nom}</span>}
                 </div>}
               </section>
-            <section aria-label="Échéances" className="rounded-2xl bg-white shadow-sm [&>div]:bg-white [&_li_a]:rounded-xl [&_li_a]:bg-[#edf4ee] [&_li_a]:px-3 [&_li_a_span]:no-underline [&_h4]:mb-2">
+            <section aria-label="Échéances" className="rounded-2xl bg-[#e2e8ff] shadow-sm [&>div]:bg-transparent [&_li_a]:rounded-xl [&_li_a]:bg-white/70 [&_li_a]:px-3 [&_li_a_span]:no-underline [&_h4]:mb-2">
                 <TerrainActions
                   echo={activeEchoRequest ? (
                 <EchoStatusBadge

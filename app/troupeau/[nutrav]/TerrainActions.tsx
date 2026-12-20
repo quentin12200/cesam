@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { X, Check } from "lucide-react";
+import { CalendarDays, X, Check } from "lucide-react";
 import Link from "next/link";
 import { echeanceTerrainVisible, lireDecisionsVaccinalesTerrain, terrainVaccinDecisionsStorageKey } from "@/lib/terrain-vaccine-decisions";
 
@@ -65,7 +65,7 @@ export default function TerrainActions({ actions, vaccinsARevoir, vaccinsHref, e
   return (
     <div id="actions-essentielles" className="min-w-0 scroll-mt-24 rounded-xl bg-slate-50 px-3 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-x-2">
-        <h4 className="text-sm font-bold text-slate-900">{visibles.length && visibles.every(a => a.priority === 2) ? "À venir" : "À faire"}</h4>
+        <h4 className="flex items-center gap-2 text-xl font-bold tracking-tight text-emerald-950"><CalendarDays size={21} aria-hidden="true"/>{visibles.length && visibles.every(a => a.priority === 2) ? "À venir" : "À faire"}</h4>
         {traitementHref && <Link href={traitementHref} className="inline-flex min-h-11 items-center text-xs font-semibold text-green-800 hover:underline">+ Traitement</Link>}
       </div>
       {visibles.length ? (
@@ -113,4 +113,3 @@ export default function TerrainActions({ actions, vaccinsARevoir, vaccinsHref, e
     </div>
   );
 }
-
