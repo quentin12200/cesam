@@ -1,9 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { pictos } from "./AnimalPictos";
-import { ChevronLeft, Droplet, Activity, Baby, ChevronDown, HeartPulse, Scale, ChevronRight, Dna, Syringe, CalendarDays, Leaf } from "lucide-react";
+import { Droplet, Activity, Baby, ChevronDown, HeartPulse, Scale, ChevronRight, Dna, Syringe, CalendarDays, Leaf } from "lucide-react";
 import BreedingDateEditor from "@/components/BreedingDateEditor";
 
 const categories = {
@@ -40,7 +40,6 @@ export default function AnimalJournal({ entries, alerts, registryHref, frise, in
   const [filter, setFilter] = useState<(typeof filters)[number]>("all");
   const [limit, setLimit] = useState(initialLimit);
   const visible = filter === "all" ? entries : entries.filter((entry) => !entry.naissance && !entry.conduite && entry.category === filter);
-  const piste = useRef<HTMLOListElement>(null);
   const [special, setSpecial] = useState("");
 
   if (frise) {
@@ -65,11 +64,6 @@ export default function AnimalJournal({ entries, alerts, registryHref, frise, in
       setSpecial(standard ? "" : key);
       setFilter(standard ?? "all");
       setLimit(initialLimit);
-      piste.current?.scrollTo({left:0});
-    }
-    function defiler(sens: number) {
-      const el = piste.current;
-      if (el) el.scrollBy({left:sens*el.clientWidth/3,behavior:"smooth"});
     }
     return <section aria-labelledby="titre-frise" className="rounded-2xl bg-white px-3 py-3 text-emerald-950 shadow-sm sm:px-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -82,18 +76,15 @@ export default function AnimalJournal({ entries, alerts, registryHref, frise, in
           {choix.map(([key,label])=><button type="button" key={key} aria-pressed={(special||filter)===key} onClick={()=>choisir(key)}
             className="min-h-10 border-b-2 border-transparent text-sm text-slate-600 aria-pressed:border-emerald-800 aria-pressed:font-bold aria-pressed:text-emerald-950">{label}</button>)}
         </div>
-        {Math.min(limit,jours.size)>3 && <div className="hidden md:flex">
-          <button type="button" aria-label="Plus récent" onClick={()=>defiler(-1)} className="rounded-full p-2 hover:bg-emerald-50"><ChevronLeft size={20}/></button>
-          <button type="button" aria-label="Plus ancien" onClick={()=>defiler(1)} className="rounded-full p-2 hover:bg-emerald-50"><ChevronRight size={20}/></button>
-        </div>}
+
       </div>
       {!jours.size && <p className="pb-2 text-sm text-slate-600">Aucun événement pour ce filtre.</p>}
-      <ol ref={piste} className="md:flex md:overflow-x-auto md:snap-x md:pb-2" aria-label="Événements par date">
+      <ol aria-label="Événements par date">
         {Array.from(jours).slice(0,limit).map(([jour,actes])=>(
-          <li key={jour} className="relative grid grid-cols-[4.3rem_1fr] gap-x-3 sm:grid-cols-[7rem_1fr] sm:gap-x-5 md:flex md:flex-col md:min-w-0 md:grow md:basis-1/3 md:shrink-0 md:snap-start md:text-center">
-            <time dateTime={actes[0].date} className="pt-3 text-right text-xs font-semibold tabular-nums text-slate-600 sm:text-sm md:text-center md:pb-3">{jour}</time>
-            <div className="relative min-w-0 border-l-2 border-emerald-100 pb-2 pl-3 sm:pl-5 md:border-l-0 md:border-t-2 md:border-emerald-500 md:pl-0 md:pt-3">
-              <span aria-hidden="true" className="absolute -left-[6px] top-[17px] size-2.5 rounded-full bg-emerald-700 ring-4 ring-white md:left-1/2 md:-translate-x-1/2 md:-top-1.5"/>
+          <li key={jour} className="relative grid grid-cols-[4.3rem_1fr] gap-x-3 sm:grid-cols-[7rem_1fr] sm:gap-x-5 ">
+            <time dateTime={actes[0].date} className="pt-3.5 text-right text-xs font-semibold tabular-nums text-slate-600 sm:text-sm">{jour}</time>
+            <div className="relative min-w-0 border-l-2 border-emerald-100 pb-2 pl-3 sm:pl-5">
+              <span aria-hidden="true" className="absolute -left-[6px] top-[19px] size-2.5 rounded-full bg-emerald-700 ring-4 ring-white"/>
               {actes.map(acte=>{
                 const icon = acte.id.startsWith("tarissement") ? <Droplet/> :
                   acte.id.startsWith("echo-") ? pictos.echo :
@@ -114,10 +105,10 @@ export default function AnimalJournal({ entries, alerts, registryHref, frise, in
                   </span>
                   {acte.link && <ChevronRight size={15} className="shrink-0 text-emerald-700" aria-hidden="true"/>}
                 </>;
-                const style = "flex min-h-11 items-center gap-2 rounded-lg py-1.5 sm:px-2 md:flex-col md:relative md:px-5 md:[&>svg:last-child]:absolute md:[&>svg:last-child]:right-1";
+                const style = "flex min-h-11 items-center gap-2 rounded-lg py-1.5 sm:px-2";
                 return <div key={acte.id} className="border-b border-slate-100 last:border-0">
                   {acte.link ? <a href={acte.link.href} title={acte.link.label} className={style+" hover:bg-emerald-50"}>{contenu}</a> : <div className={style}>{contenu}</div>}
-                  {acte.calves?.map(veau=><Link className="ml-6 md:ml-0 inline-flex min-h-10 items-center text-xs font-semibold text-emerald-800 underline" key={veau.href} href={veau.href}>{veau.label}</Link>)}
+                  {acte.calves?.map(veau=><Link className="ml-11 inline-flex min-h-10 items-center text-xs font-semibold text-emerald-800 underline" key={veau.href} href={veau.href}>{veau.label}</Link>)}
                 </div>;
               })}
             </div>
