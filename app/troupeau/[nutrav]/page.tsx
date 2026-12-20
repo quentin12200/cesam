@@ -28,8 +28,6 @@ import AnimalHealthOverview from "./AnimalHealthOverview";
 import OuvrirHistoriquePesees from "./OuvrirHistoriquePesees";
 import TerrainLieuVie from "./TerrainLieuVie";
 import TerrainActions from "./TerrainActions";
-import CarnetSanteTerrain, { type OperationCarnet, type VaccinCarnet } from "./CarnetSanteTerrain";
-import { stadeVaccinCarnet } from "@/lib/carnet-sante-terrain";
 import { terrainVaccinDecisionKey } from "@/lib/terrain-vaccine-decisions";
 import { animalTabHref, withReturnTo } from "@/lib/origin-navigation";
 import { notFound } from "next/navigation";
@@ -82,7 +80,7 @@ import { construireHistoriqueVaccinalSante } from "@/lib/vaccine-health-history"
 
 interface PageProps {
   params: Promise<{ nutrav: string }>;
-  searchParams: Promise<{ onglet?: string; pesee?: string; poids?: string; testRepro?: string; returnTo?: string }>;
+  searchParams: Promise<{ onglet?: string; soin?: string; pesee?: string; poids?: string; testRepro?: string; returnTo?: string }>;
 }
 
 async function getGroupes() {
@@ -258,15 +256,18 @@ async function planifierPeseeAction(nutrav:string, jour: string): Promise<string
 
 export default async function FicheAnimal({ params, searchParams }: PageProps) {
   const { nutrav } = await params;
-  const { onglet = "identite", pesee, poids, testRepro, returnTo } = await searchParams;
+  const environnement = deploymentEnvironment(process.env);
+  const ficheTerrainEssai = (environnement === "lab" || environnement === "local");
+  const { onglet: demande = "identite", soin, pesee, poids, testRepro, returnTo } = await searchParams;
+  const onglet = ficheTerrainEssai && demande === "sante" ? "identite" : demande;
+  const detail = ficheTerrainEssai && onglet === "identite" ? soin : undefined;
   const [animal, groupes, configAffichage] = await Promise.all([
     getAnimal(nutrav, onglet), getGroupes(), getExploitationDisplayConfig(),
   ]);
 
   if (!animal) notFound();
   // Read-only, using existing animal, weighing and exit records.
-  const environnement = deploymentEnvironment(process.env);
-  const ficheTerrainEssai = (environnement === "lab" || environnement === "local");
+
 
   const growthAnimals = !ficheTerrainEssai && onglet === "identite" && animal.veaux.length > 0
     ? await prisma.animal.findMany({
@@ -503,7 +504,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
     : null;
   const tabs = [
     { id: "identite", label: "Résumé" },
-    ...(!ficheTerrainEssai || onglet === "sante" ? [{ id: "sante", label: "Santé" }] : []),
+    ...(!ficheTerrainEssai ? [{ id: "sante", label: "Santé" }] : []),
     ...(isFemelle ? [{ id: "reproduction", label: "Repro" }] : []),
     ...(ficheTerrainEssai ? [{id:"performances", label:"Performances"}] : []),
   ];
@@ -512,6 +513,8 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
     return animalTabHref(animal!.nutrav, id, testReproEnabled, returnTo ?? null);
   }
 
+  const vaccinKey = (v: (typeof historiqueVaccinalSante)[number]) => "vaccin-"+v.sourceType+"-"+(v.sourceId ?? (v.date.toISOString()+"-"+v.medicament));
+  const soinHref = (key: string) => tabHref("identite") + "&soin=" + encodeURIComponent(key) + "#detail-soin";
   const registryHref = `/reproduction/registre?animal=${encodeURIComponent(animal.nutrav)}`;
   const standaloneEchoes = onglet === "identite" && isFemelle
     ? await prisma.demandeEchographie.findMany({
@@ -571,7 +574,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
     for (const evt of animal.evenements) {
       if (animal.traitements.some(t=>t.evenementId===evt.id) || paragesRealises.some(p=>p.dateFait && p.evenementId===evt.id)) continue;
       const title = evt.symptomes.map(symptome=>symptome.libelle).join(" · ") || evt.type;
-      friseComplement.push({id:"soin-"+evt.id,date:evt.date.toISOString(),category:"sante",title,detail:[evt.temperature!=null ? evt.temperature+" °C" : null,evt.description].filter(Boolean).join(" · "),link:{href:tabHref("sante"),label:"Voir le carnet de soins"}});
+      friseComplement.push({id:"soin-"+evt.id,date:evt.date.toISOString(),category:"sante",title,detail:[evt.temperature!=null ? evt.temperature+" °C" : null,evt.description].filter(Boolean).join(" · "),link:{href:soinHref("evt-"+evt.id),label:"Voir le soin"}});
     }
   }
   const journalEntries: JournalEntry[] = onglet === "identite" ? [
@@ -633,7 +636,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
       category: "sante",
       title: `Vaccin · ${acte.medicament}`,
       detail: acte.etape,
-      link: { href: tabHref("sante"), label: "Voir le suivi sanitaire" },
+      link: { href: ficheTerrainEssai ? soinHref(vaccinKey(acte)) : tabHref("sante"), label: "Voir le vaccin" },
     })),
     ...animal.traitements.filter((t) => t.statut !== "ANNULE" && !traitementsVaccinAnimal.some((vaccin) => vaccin.id === t.id))
       .map((t): JournalEntry => ({
@@ -642,7 +645,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
         category: "sante",
         title: `Traitement · ${t.medicamentNom}`,
         detail: t.motif ?? undefined,
-        link: { href: `${tabHref("sante")}#traitement-${t.id}`, label: "Voir le traitement" },
+        link: { href: ficheTerrainEssai ? soinHref("trait-"+t.id) : `${tabHref("sante")}#traitement-${t.id}`, label: "Voir le traitement" },
       })),
     ...pesees.map((p): JournalEntry => ({
       id: `pesee-${p.id}`,
@@ -710,7 +713,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
           : "À partir du " + formatDate(action.dateMin),
         date: due ? action.dateMax : action.dateMin,
         priority: late ? 0 : due ? 1 : 2,
-        href: tabHref("sante") + "#vaccins-a-faire",
+        href: "/sanitaire/vaccins",
         decisionKey: terrainVaccinDecisionKey(action),
         saisieHref: raccourciVaccin(action),
       };
@@ -755,7 +758,11 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
     { titre: "Sortis", produits: produitsTerrain.filter((veau) => veau.statut !== "ACTIF") },
   ];
 
-  const evenementsSante = onglet === "sante" ? animal.evenements.map((e) => ({
+  const vaccinChoisi = detail?.startsWith("vaccin-") ? historiqueVaccinalSante.find(v=>vaccinKey(v)===detail) : undefined;
+  const traitementChoisi = detail ? animal.traitements.find(t => detail === "trait-"+t.id ||
+    (vaccinChoisi && vaccinChoisi.sourceType !== "VACCINATION" && String(vaccinChoisi.sourceId) === String(t.id))) : undefined;
+  const avecDetail = onglet === "sante" || !!detail;
+  const evenementsSante = avecDetail ? animal.evenements.filter(e=>!detail || detail === "evt-"+e.id || traitementChoisi?.evenementId === e.id).map((e) => ({
     ...e,
     symptomes: e.symptomes.map((s) => ({ id: s.id, libelle: s.libelle, typeEvenementId: s.typeEvenementId })),
     reponses: e.reponses.map((r) => ({
@@ -789,7 +796,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
         ordonnanceAAssocier: t.ordonnanceAAssocier,
       })),
   })) : [];
-  const traitementsOrphelinsSante = onglet === "sante" ? animal.traitements
+  const traitementsOrphelinsSante = avecDetail ? animal.traitements.filter(t=>!detail || traitementChoisi?.id === t.id)
     .filter((t) => !t.evenementId)
     .map((t) => ({
       id: t.id,
@@ -812,28 +819,10 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
       ordonnanceId: t.ordonnanceId,
       ordonnanceAAssocier: t.ordonnanceAAssocier,
     })) : [];
-  const soinsDetails = onglet === "sante" ? <EvenementsSection
+  const soinsDetails = avecDetail ? <EvenementsSection
     animalId={animal.id} affichageDelaiAttente={affichageDelaiAttente}
     evenements={evenementsSante} traitementsOrphelins={traitementsOrphelinsSante} carnetCompact={ficheTerrainEssai}
   /> : null;
-  const operationsCarnet: OperationCarnet[] = ficheTerrainEssai && onglet === "sante" ? vaccineActions.map((action) => ({
-    key: terrainVaccinDecisionKey(action), product: action.medicamentNom || action.etapeLabel,
-    medId: action.medicamentId, protocoleId: action.protocoleId,
-    stage: stadeVaccinCarnet(action.etapeLabel, action.typeEtape === "ENTRETIEN" ? "ENTRETIEN" : null),
-    date: action.statut === "A_FAIRE" || action.statut === "EN_RETARD" ? action.dateMax : action.dateMin,
-    status: action.statut, href: raccourciVaccin(action),
-  })).sort((a, b) => {
-    const ordre = { EN_RETARD: 0, A_FAIRE: 1, BIENTOT: 2, PREVU: 3 };
-    return ordre[a.status] - ordre[b.status] || a.date.getTime() - b.date.getTime();
-  }) : [];
-  const vaccinesBySource = new Map(actesVaccinaux.filter((v) => v.sourceId).map((v) => [v.sourceType + ":" + v.sourceId, v]));
-  const injectionById = new Map(animal.vaccinations.map((v) => [v.id, v.typeInjection]));
-  const vaccinsCarnet: VaccinCarnet[] = ficheTerrainEssai && onglet === "sante" ? historiqueVaccinalSante.map((v) => {
-    const acte = vaccinesBySource.get(v.sourceType + ":" + v.sourceId);
-    return { ...v, medId: acte?.medicamentId ?? null, protocoleId: acte?.protocoleId ?? null,
-      typeInjection: v.sourceType === "VACCINATION" && v.sourceId ? injectionById.get(v.sourceId) ?? null : null };
-  }) : [];
-
   function Liste({children}: {children:React.ReactNode}) {
     return ficheTerrainEssai ? <details open={pesee==="1" ? true : undefined} className="group/liste rounded-2xl bg-white px-3 shadow-sm sm:px-5 open:pb-3">
       <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 text-sm font-semibold text-emerald-950 [&::-webkit-details-marker]:hidden">
@@ -1141,12 +1130,20 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                   ) : null}
                   actions={terrainActions}
                   vaccinsARevoir={vaccinesUncertain}
-                  vaccinsHref={tabHref("sante") + "#vaccins-a-faire"}
+                  vaccinsHref="/sanitaire/vaccins"
                   reproHref={tabHref("reproduction")}
-                  traitementHref={null}
+                  traitementHref={traitementTerrainHref}
                 />
             </section>
             </div>}
+            {detail && <section id="detail-soin" className="scroll-mt-32 rounded-2xl bg-white p-4 shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-bold">{vaccinChoisi ? "Vaccin · "+vaccinChoisi.medicament : "Détail du soin"}</h3>
+                <Link href={tabHref("identite")+"#titre-frise"} className="p-2 text-sm font-semibold text-emerald-800">Fermer</Link>
+              </div>
+              {vaccinChoisi && <p>{formatDate(vaccinChoisi.date)} · {vaccinChoisi.etape}</p>}
+              {(evenementsSante.length > 0 || traitementsOrphelinsSante.length > 0) ? soinsDetails : !vaccinChoisi && <p>Soin introuvable.</p>}
+            </section>}
             <AnimalJournal entries={journalEntries} alerts={ficheTerrainEssai ? [] : journalAlerts} registryHref={isFemelle ? registryHref : undefined} frise={ficheTerrainEssai} initialLimit={ficheTerrainEssai ? 5 : undefined} />
             <Liste>
             <div className={ficheTerrainEssai ? "border-t border-emerald-950/10 pt-3" : "bg-white rounded-xl shadow overflow-hidden"}>
@@ -1277,7 +1274,6 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                     })}
                   </ol>
                 </section>}
-                <Link className="block py-3 font-semibold text-emerald-800" href={tabHref("sante")}>Carnet de soins →</Link>
               </div>
             ) : <>
             {/* Pesées — tous animaux, tous âges */}
@@ -1420,17 +1416,6 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
 
         {/* ─── ONGLET SANTÉ ─── */}
         {onglet === "sante" && (
-          ficheTerrainEssai ? <CarnetSanteTerrain nutrav={animal.nutrav}
-            operations={operationsCarnet}
-            vaccins={vaccinsCarnet}
-            evenements={evenementsSante}
-            traitementsOrphelins={traitementsOrphelinsSante}
-            affichage={affichageDelaiAttente}
-            traitementHref={traitementTerrainHref}
-            soinHref={animal.statut === "ACTIF" ? withReturnTo("/sanitaire/nouvel-evenement?animal=" + encodeURIComponent(animal.nutrav), tabHref("sante")) : null}
-            incertain={vaccinesUncertain}
-            mhe={mheStatus}
-          >{soinsDetails}</CarnetSanteTerrain> :
           <>
             <AnimalHealthOverview
               actions={vaccineActions.map(({ protocoleId, etapeId, etapeLabel, medicamentNom, statut, dateMin, dateMax }) => ({
