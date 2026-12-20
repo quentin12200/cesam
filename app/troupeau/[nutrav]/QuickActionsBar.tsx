@@ -4,27 +4,20 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import PatteSelector from "@/components/PatteSelector";
 import type { PatteParage } from "@/lib/parage";
-import { Plus, X } from "lucide-react";
+import { Plus, X, Flame, Dna, Scissors, Weight, ClipboardPlus } from "lucide-react";
 import { useOriginNavigation } from "@/lib/use-origin-navigation";
 import { useReproductionModal } from "@/app/components/ReproductionModalProvider";
 import EchoModal from "./EchoModal";
 
 const pictos = {
-  chaleur: ["#ffe1d8","#aa3626","M5 15C-1 6 9 2 14 8c5-6 15-2 9 7l-9 9-6-6 M2 14h7l2-4 4 8 2-4h5"],
-  saillie: ["#efe4ff","#6836a2","M15 12C10 8 20 0 23 5S19 16 15 12C8 12 16 22 9 23c-3 .5-5-2-5-4 M5 5v5M2.5 7.5h5"],
-  echo: ["#d9eeff","#205e97","M11 5q3-2 6 0v5h-6z M14 4V2h7M10 10h8M11 13l-7 8q10 7 20 0l-7-8 M11 16q3 2 6 0M9 19q5 3 10 0"],
-  velage: ["#e6f4bd","#3a631e","M7 9Q1 5 2 9q1 5 5 4M21 9q6-4 5 0-1 5-5 4M7 18V10q0-5 7-5t7 5v8 M10 5 8 2m10 3 2-3M10 12v1m8-1v1 M10 16h8a4.5 4.5 0 0 1 0 9h-8a4.5 4.5 0 0 1 0-9z M11 20v1m6-1v1"],
-  evenement: ["#d1f6ef","#096756","M9 5H7q-2 0-2 2v16q0 2 2 2h14q2 0 2-2V7q0-2-2-2h-2 M9 3h10v5H9z M14 12v9m-4.5-4.5h9"],
-  parage: ["#ffedcd","#925108","M12 4C8 6 3 12 4 18c.6 3 6 3 8 0Z M16 4c4 2 9 8 8 14-.6 3-6 3-8 0Z M6 23l3 1m13-1-3 1"],
-  pesee: ["#d4f7ed","#086552","M8 3h12q5 0 5 5v12q0 5-5 5H8q-5 0-5-5V8q0-5 5-5z M7 9q7-5 14 0l-3 6h-8Z M14 15l3-5M8 20h12"],
-} as const;
-
-function Picto({nom}: {nom:keyof typeof pictos}) {
-  const [backgroundColor,color,d] = pictos[nom];
-  return <span aria-hidden="true" style={{backgroundColor,color}} className="grid size-9 sm:size-10 shrink-0 place-items-center rounded-[14px]">
-    <svg width="26" height="26" viewBox="0 0 28 28" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round"><path d={d}/></svg>
-  </span>;
-}
+  chaleur: <Flame />,
+  saillie: <Dna />,
+  echo: <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2.5"/><path d="M12 17v4m-4 0h8M6 10h3l2-4 2.5 8 2-4H18"/></svg>,
+  velage: <svg viewBox="0 0 24 24"><path d="M6 8C1 4 0 10 6 11m12-3c5-4 6 2 0 3M6 16V9c0-6 12-6 12 0v7M9 10v1m6-1v1"/><rect x="5" y="14" width="14" height="7" rx="3.5"/><path d="M9 17v1m6-1v1"/></svg>,
+  evenement: <ClipboardPlus />,
+  parage: <Scissors />,
+  pesee: <Weight />,
+};
 
 interface Props {
   animalId: string;
@@ -110,8 +103,8 @@ export default function QuickActionsBar({
   }
   function tuile(label: string, icon: keyof typeof pictos, onClick: () => void, actif = false) {
     return <button type="button" disabled={busy} onClick={onClick}
-      className={`flex min-h-14 items-center min-w-0 gap-1.5 sm:gap-2.5 rounded-2xl px-2 py-2 text-left text-xs sm:text-sm [overflow-wrap:anywhere] font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-lime-200 ${actif ? "bg-lime-200 text-emerald-950" : "bg-white/10 text-white hover:bg-white/20"}`}>
-      <Picto nom={icon}/>{label}
+      className={`group flex flex-auto min-h-11 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-lime-200 ${actif ? "bg-lime-200 text-emerald-950" : "bg-white/[0.065] text-white hover:bg-white/15"}`}>
+      <span aria-hidden="true" className={`shrink-0 [&>svg]:size-5 [&>svg]:fill-none [&>svg]:stroke-current [&>svg]:stroke-[1.7] [&>svg]:[stroke-linecap:round] [&>svg]:[stroke-linejoin:round] ${actif ? "text-emerald-950" : "text-lime-200"}`}>{pictos[icon]}</span>{label}
     </button>;
   }
   const dejaParage = parageAjoute || terrain?.parageEnCours;
@@ -136,7 +129,7 @@ export default function QuickActionsBar({
       {isActif && (
         <div ref={menuRef} className={`relative ${className ?? "px-3 pt-2 pb-0.5"}`}>
           {terrain ? <div className="space-y-2">
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div className="flex flex-wrap gap-1.5">
               {tuile("Chaleur", "chaleur", () => openReproduction("chaleur"))}
               {tuile("Saillie / IA", "saillie", () => openReproduction("saillie"))}
               {tuile("Échographie", "echo", () => setEchoOpen(true))}
