@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import MedicamentPicker from "@/app/sanitaire/nouvel-evenement/MedicamentPicker";
 import { CONSIGNE_PHOTO_ORDONNANCE, FORMAT_ORDONNANCE_COLLEE, cleProduitColle, delaiColleValide, ecrireOrdonnanceCollee, lireOrdonnanceCollee, type OrdonnanceCollee, type ProduitColle } from "@/lib/ordonnance-collage";
+import { ageMinimalColle, suggestionNasalgen } from "@/lib/ordonnance-collage-pharmacie";
 import { correspondancesPharmacieCollage, normaliserVoiesCollage, siteVoieCollee } from "@/lib/ordonnance-collage-reperes";
 import { VOIES_ADMINISTRATION } from "@/lib/medicament-categories";
 import { useCatalogueOrdonnance } from "./CatalogueOrdonnance";
@@ -18,7 +19,7 @@ interface Existante {
   medicamentNom: string;
   medicaments: { medicamentId: string; nomExtrait: string }[];
 }
-type Ligne = ProduitColle & { medicamentId: string | null; voieSource: string; }
+type Ligne = ProduitColle & { medicamentId: string | null; voieSource: string; aliasConfirme?: boolean; retenirAge?: boolean; }
 
 const champ = "mt-1 min-h-11 w-full rounded-lg border border-gray-300 bg-white px-2 text-base";
 const bouton = "min-h-11 rounded-lg bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50";
@@ -101,6 +102,8 @@ export default function CollerOrdonnance({ onClose }: { onClose: () => void }) {
         body: JSON.stringify({
           texte: ecrireOrdonnanceCollee({ ...aperçu, produits: lignes }),
           choix: lignes.map((l) => l.medicamentId),
+          agesRetenus: lignes.map((l) => l.retenirAge === true && Boolean(ageMinimalColle(l.precautions))),
+          aliasConfirmes: lignes.map((l) => l.aliasConfirme === true),
           laisserQuantitesVides: confirmeIncomplet,
           existanteId: existante?.id ?? null,
         }),
@@ -147,6 +150,9 @@ export default function CollerOrdonnance({ onClose }: { onClose: () => void }) {
         {lignes.map((l, i) => {
           const présent = estDejaPresent(l);
           const choixPharmacie = correspondancesPharmacieCollage(l.nom, produits ?? []);
+          const suggestion = !choixPharmacie.length ? suggestionNasalgen(l.nom, produits ?? []) : null;
+          const age = ageMinimalColle(l.precautions);
+          const fiche = produits?.find(p => p.id === l.medicamentId);
           const codesVoie = normaliserVoiesCollage(l.voie);
           const voieNonIdentifiee = Boolean(l.voie && !codesVoie);
           const plusieursVoies = Boolean(codesVoie?.includes(" / "));
@@ -160,14 +166,26 @@ export default function CollerOrdonnance({ onClose }: { onClose: () => void }) {
                 </div>
               : <MedicamentPicker medicaments={produits ?? []}
                 value={produits?.find((p) => p.id === l.medicamentId) ?? null}
-                onChange={(p) => modifier(i, { medicamentId: p?.id ?? null })} />}
+                onChange={(p) => modifier(i, { medicamentId: p?.id ?? null, aliasConfirme: false, retenirAge: false })} />}
+              {suggestion && !l.medicamentId && <div className="rounded border border-green-200 p-2 text-sm">
+                <p>Fiche existante possible : {suggestion.nom}. Confirme que c’est le même produit.</p>
+                <button type="button" className="min-h-11 underline" onClick={() => modifier(i, { medicamentId: suggestion.id, aliasConfirme: true, retenirAge: false })}>
+                  Relier à {suggestion.nom}
+                </button>
+              </div>}
+              {l.aliasConfirme && <p className="text-sm text-green-900">Ce rapprochement de nom sera mémorisé pour les prochains collages.</p>}
+              {age && fiche && !fiche.temporaire && <label className="flex min-h-11 items-center gap-2 rounded border border-green-200 p-2 text-sm">
+                <input type="checkbox" className="h-5 w-5 shrink-0" checked={Boolean(l.retenirAge)}
+                  onChange={(e) => modifier(i, { retenirAge: e.target.checked })} />
+                Retenir dans la fiche Pharmacie : âge minimal · {age}. Le lien vers l’ordonnance sera conservé.
+              </label>}
               {!l.medicamentId && <>
                 <p className="text-xs text-amber-900">Choisis le produit dans la Pharmacie ou crée une fiche à vérifier.</p>
                 {choixPharmacie.length ? <div className="flex flex-wrap gap-2">
                   {choixPharmacie.map((p) => <button key={p.id} type="button"
                     className="min-h-11 rounded-lg border px-3 text-sm font-semibold text-green-900"
                     onClick={() => modifier(i, { medicamentId: p.id })}>{p.nom}</button>)}
-                </div> : <button type="button" className="min-h-11 rounded-lg border px-3 text-sm font-semibold text-green-900"
+                </div> : !suggestion && <button type="button" className="min-h-11 rounded-lg border px-3 text-sm font-semibold text-green-900"
                   onClick={() => modifier(i, { medicamentId: "__CREER__" })}>Créer la fiche provisoire</button>}
               </>}
               <div className="grid gap-2 sm:grid-cols-3">
@@ -208,7 +226,7 @@ export default function CollerOrdonnance({ onClose }: { onClose: () => void }) {
                   </label>)}
                 </div>
                 <label className="mt-2 block text-sm">Précautions
-                  <input value={l.precautions ?? ""} maxLength={900} className={champ} onChange={(e) => modifier(i, { precautions: e.target.value })} />
+                  <input value={l.precautions ?? ""} maxLength={900} className={champ} onChange={(e) => modifier(i, { precautions: e.target.value, retenirAge: false })} />
                 </label>
               </details>
           </li>;

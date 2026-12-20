@@ -1,5 +1,7 @@
 export const dynamic = "force-dynamic";
 
+import Link from "next/link";
+import { lireCollagePharmacie } from "@/lib/ordonnance-collage-pharmacie";
 import { notFound } from "next/navigation";
 import { Pill } from "lucide-react";
 import { prisma } from "@/lib/prisma";
@@ -64,6 +66,12 @@ export default async function MedicamentDetailPage({ params }: PageProps) {
     }
   }
 
+  const sourcesCollees = ordonnanceLinks.flatMap(ligne => {
+    const source = lireCollagePharmacie(ligne.evidenceJson);
+    return source && ligne.ordonnance.statut !== "ARCHIVE" ? [{ ...source, ordonnance: ligne.ordonnance, id: ligne.id }] : [];
+  });
+  const ages = new Set(sourcesCollees.flatMap(source => source.ageMinimalRetenu ? [source.ageMinimalRetenu] : []));
+
   return (
     <div className="p-4 space-y-4 max-w-2xl md:max-w-3xl mx-auto pb-24">
       <div className="flex items-center gap-3 mt-2">
@@ -73,6 +81,31 @@ export default async function MedicamentDetailPage({ params }: PageProps) {
           <div><h2 className="text-xl font-bold text-gray-800">{medicament.nom}</h2><p className="text-xs text-gray-500">Médicament</p></div>
         </div>
       </div>
+
+      {sourcesCollees.length > 0 && <section className="space-y-3 rounded-xl bg-white p-4 shadow">
+        <h3 className="font-semibold text-gray-800">Conditions d’utilisation · sources</h3>
+        <p className="text-sm text-gray-600">Infos relevées sur tes ordonnances. Elles ne modifient pas les doses ni les protocoles de soins.</p>
+        {ages.size > 1 && <p role="alert" className="rounded bg-amber-50 p-2 text-sm text-amber-900">Les âges retenus diffèrent selon les ordonnances. Vérifie la source avant de les réutiliser.</p>}
+        {sourcesCollees.map(({ id: ligneId, ordonnance, transcription: t, ageMinimalRetenu }) => (
+          <details key={ligneId} className="rounded-lg border border-gray-200 p-3">
+            <summary className="cursor-pointer text-sm font-medium">
+              {ageMinimalRetenu ? `Âge minimal : ${ageMinimalRetenu}` : "Texte importé"} · {ordonnance.numero ?? "Sans numéro"} · {ordonnance.date.toISOString().slice(0, 10).split("-").reverse().join("/")}
+            </summary>
+            <dl className="mt-2 space-y-1 text-sm">
+              <div><dt className="inline font-medium">Libellé lu : </dt><dd className="inline">{t.nom}</dd></div>
+              {ordonnance.veterinaireNom && <div><dt className="inline font-medium">Prescripteur : </dt><dd className="inline">{ordonnance.veterinaireNom}</dd></div>}
+              {t.presentation && <div><dt className="inline font-medium">Présentation et quantité délivrée : </dt><dd className="inline">{t.quantite ? `${t.quantite} × ` : ""}{t.presentation}</dd></div>}
+              {t.lot && <div><dt className="inline font-medium">Lot : </dt><dd className="inline">{t.lot}</dd></div>}
+              {(t.viande || t.abats || t.lait) && <div><dt className="inline font-medium">Délais de cette ordonnance : </dt><dd className="inline">viande {t.viande ? `${t.viande} j` : "non renseigné"} · abats {t.abats ? `${t.abats} j` : "non renseigné"} · lait {t.lait ? `${t.lait} j` : "non renseigné"}</dd></div>}
+              {t.voie && <div><dt className="inline font-medium">Voie : </dt><dd className="inline">{t.voie}</dd></div>}
+              {t.dosePrescrite && <div><dt className="inline font-medium">Posologie de cette ordonnance : </dt><dd className="inline">{t.dosePrescrite}</dd></div>}
+              {t.rythme && <div><dt className="inline font-medium">Rythme : </dt><dd className="inline">{t.rythme}</dd></div>}
+              {t.precautions && <div><dt className="inline font-medium">Conditions et précautions : </dt><dd className="inline">{t.precautions}</dd></div>}
+            </dl>
+            <Link href={`/ordonnances/${ordonnance.id}`} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-green-800 underline">Ouvrir l’ordonnance source</Link>
+          </details>
+        ))}
+      </section>}
 
       <MedicamentFicheClient
         medicament={{

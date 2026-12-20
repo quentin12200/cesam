@@ -79,6 +79,7 @@ interface LinkedMedication {
   ordonnanceId: string;
   nomExtrait: string;
   nomPharmacie: string;
+  fichePharmacieId: string | null;
   categorie: string;
   substanceActive: string | null;
   concentration: string | null;
@@ -393,7 +394,9 @@ export default function OrdonnanceDetailClient({
               return (
                 <article key={medicament.id} className="rounded-lg border border-gray-200 p-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-bold text-gray-950">{medicament.nomPharmacie}</p>
+                    {medicament.fichePharmacieId
+                      ? <Link className="font-bold text-green-900 underline" href={`/pharmacie/${medicament.fichePharmacieId}`}>{medicament.nomPharmacie}</Link>
+                      : <p className="font-bold text-gray-950">{medicament.nomPharmacie}</p>}
                     {medicament.ficheProvisoire && <span className="rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900">Fiche pharmacie à vérifier</span>}
                     {categorie && (
                       <span

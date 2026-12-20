@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ageMinimalColle, aliasColles, conserverCollagePharmacie, suggestionNasalgen } from "@/lib/ordonnance-collage-pharmacie";
 import { prisma } from "@/lib/prisma";
 import { SOURCE_CONSIGNES_COLLEES, cleProduitColle, conditionnementColle, conserverContactOrdonnance, lireOrdonnanceCollee, variantesNumeroOrdonnance } from "@/lib/ordonnance-collage";
 
@@ -26,12 +27,14 @@ class CollageRefuse extends Error {}
 // Un seul commit : aucun produit provisoire ne survit à un échec d'enregistrement.
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json() as { texte?: unknown; choix?: unknown; laisserQuantitesVides?: unknown; existanteId?: unknown };
+    const body = await request.json() as { texte?: unknown; choix?: unknown; laisserQuantitesVides?: unknown; existanteId?: unknown; agesRetenus?: unknown; aliasConfirmes?: unknown };
     if (typeof body.texte !== "string" || !Array.isArray(body.choix)) throw new CollageRefuse("Le bloc de texte ou les liens de pharmacie sont invalides.");
     let ordonnance;
     try { ordonnance = lireOrdonnanceCollee(body.texte); }
     catch (e) { throw new CollageRefuse(e instanceof Error ? e.message : "Texte non reconnu."); }
     const choix: unknown[] = body.choix;
+    const agesRetenus: unknown[] = Array.isArray(body.agesRetenus) ? body.agesRetenus : [];
+    const aliasConfirmes: unknown[] = Array.isArray(body.aliasConfirmes) ? body.aliasConfirmes : [];
     if (choix.length !== ordonnance.produits.length) throw new CollageRefuse("Vérifie tous les liens avant d’enregistrer.");
     const hasUnknown = ordonnance.produits.some((p) => !p.quantite);
     if (hasUnknown && body.laisserQuantitesVides !== true) throw new CollageRefuse("Confirme que les quantités manquantes doivent rester vides.");
@@ -53,8 +56,12 @@ export async function POST(request: NextRequest) {
 
       const catalogue = (await tx.medicament.findMany({ select: {
         id: true, nom: true, actif: true, temporaire: true,
+        ordonnanceMedicaments: {
+          where: { evidenceJson: { contains: '"collagePharmacie"' }, ordonnance: { statut: { not: "ARCHIVE" } } },
+          select: { evidenceJson: true },
+        },
         aliasesVocaux: { select: { alias: true, transcription: true } },
-      } })).map(({ aliasesVocaux, ...produit }) => ({ ...produit, aliases: aliasesVocaux.flatMap((a) => [a.alias, a.transcription]) }));
+      } })).map(({ aliasesVocaux, ordonnanceMedicaments, ...produit }) => ({ ...produit, aliases: [...aliasesVocaux.flatMap((a) => [a.alias, a.transcription]), ...aliasColles(ordonnanceMedicaments)] }));
       const idsUtilises = new Set<string>();
       const lignes = [];
       let nouvellesFiches = 0;
@@ -65,6 +72,9 @@ export async function POST(request: NextRequest) {
         let produit;
         if (option === "__CREER__") {
           const correspondances = correspondancesPharmacieCollage(ligne.nom, catalogue);
+          if (!correspondances.length && suggestionNasalgen(ligne.nom, catalogue.filter(p => p.actif))) {
+            throw new CollageRefuse("Vérifie la fiche Nasalgen existante avant de créer un produit.");
+          }
           if (correspondances.length > 1 || correspondances.some((p) => !p.actif)) {
             throw new CollageRefuse(`« ${ligne.nom} » existe déjà mais sa fiche doit être vérifiée dans la Pharmacie.`);
           }
@@ -96,7 +106,16 @@ export async function POST(request: NextRequest) {
           delaiAttenteLait: j(ligne.lait),
           precautions: [ligne.precautions, siteVoieCollee(ligne.voie) && `Site indiqué : ${siteVoieCollee(ligne.voie)}.`].filter(Boolean).join(" ") || null,
         };
-        lignes.push({ produit, ligne, champs });
+        const aliasConfirme = aliasConfirmes[index] === true;
+        const retenirAge = agesRetenus[index] === true;
+        if (aliasConfirme && (suggestionNasalgen(ligne.nom, catalogue.filter(p => p.actif))?.id !== produit.id
+          || correspondancesPharmacieCollage(ligne.nom, catalogue).some(p => p.id !== produit.id))) {
+          throw new CollageRefuse("Le rapprochement de nom doit être vérifié avant d’être mémorisé.");
+        }
+        if (retenirAge && (produit.temporaire || !ageMinimalColle(ligne.precautions))) {
+          throw new CollageRefuse("L’âge minimal ne peut être retenu que s’il figure dans le texte d’une fiche existante.");
+        }
+        lignes.push({ produit, ligne, champs, retenirAge, aliasConfirme });
       }
       const première = lignes[0].produit;
       const nomVeto = existante?.veterinaireNom?.trim() || ordonnance.veterinaireNom || null;
@@ -119,10 +138,11 @@ export async function POST(request: NextRequest) {
         } });
 
       const produitsAssociés = existante?.medicaments ?? [];
-      for (const { produit, ligne, champs } of lignes) {
+      for (const { produit, ligne, champs, retenirAge, aliasConfirme } of lignes) {
         const candidates = produitsAssociés.filter((p) => p.medicamentId === produit.id);
         if (candidates.length > 1) throw new CollageRefuse(`Plusieurs lignes « ${ligne.nom} » existent déjà. Ne les fusionne pas automatiquement.`);
         const existant = candidates[0];
+        const evidenceJson = conserverCollagePharmacie(existant?.evidenceJson ?? null, ligne, retenirAge, aliasConfirme);
         if (existant) {
           const compléter = Object.fromEntries(Object.entries(champs).filter(([champ, valeur]) => (
             valeur !== null && (existant[champ as keyof typeof champs] === null || existant[champ as keyof typeof champs] === "")
@@ -131,15 +151,16 @@ export async function POST(request: NextRequest) {
             && normaliserVoiesCollage(existant.voieExtraite) === champs.voieExtraite) {
             compléter.voieExtraite = champs.voieExtraite;
           }
-          if (Object.keys(compléter).length) await tx.ordonnanceMedicament.update({
+          if (Object.keys(compléter).length || evidenceJson !== undefined) await tx.ordonnanceMedicament.update({
             where: { id: existant.id }, data: {
               ...compléter,
+              evidenceJson,
               ...(!existant.texteSource && compléter.posologieExtraite && { texteSource: SOURCE_CONSIGNES_COLLEES }),
             },
           });
         } else await tx.ordonnanceMedicament.create({
           data: {
-            ...champs, ordonnanceId: enregistrement.id, medicamentId: produit.id,
+            ...champs, evidenceJson, ordonnanceId: enregistrement.id, medicamentId: produit.id,
             nomExtrait: ligne.nom, texteSource: SOURCE_CONSIGNES_COLLEES, statutCorrespondance: produit.temporaire ? "a_verifier" : "matched",
           },
         });
