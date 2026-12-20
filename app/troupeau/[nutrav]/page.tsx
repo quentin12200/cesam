@@ -39,7 +39,7 @@ import {
   Printer,
   GitBranch,
   ChevronDown,
-  Activity, BookOpen, Dna, Plus, AlertTriangle, ChevronRight,
+  Activity, BookOpen, Dna, Plus, ChevronRight,
 } from "lucide-react";
 import { differenceInDays, differenceInYears } from "date-fns";
 import EditAnimalDrawer from "./EditAnimalDrawer";
@@ -829,10 +829,9 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
           </details>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {etat && (retard > 0 ? (
-              <Link href={tabHref("reproduction")} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#ffdfd4] px-3 py-1.5 font-bold text-[#89271d] hover:bg-orange-100">
-                <AlertTriangle size={18} aria-hidden="true" className="shrink-0"/>
-                <span className="text-sm">Terme dépassé de</span>
-                <strong className="whitespace-nowrap text-xl font-extrabold tabular-nums">{retard} {retard === 1 ? "jour" : "jours"}</strong>
+              <Link href={tabHref("reproduction")} className="inline-flex min-h-11 items-center gap-2 text-white hover:underline underline-offset-4">
+                <span className="text-sm font-medium">Terme dépassé de</span>
+                <strong className="whitespace-nowrap text-2xl font-bold tracking-tight tabular-nums text-lime-200">{retard} {retard === 1 ? "jour" : "jours"}</strong>
               </Link>
             ) : <Link href={tabHref("reproduction")} className="inline-flex items-center gap-2 text-sm font-semibold hover:underline">
               <span className="size-2 rounded-full bg-lime-200"/>{statutTerrain}
@@ -1005,17 +1004,16 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                     </Link>
                   ))}
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm">
-                  {derniereMesure && ageMesure && dateMesure ?
+                {(dateMesure || animal.groupe?.nom) && <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm">
+                  {derniereMesure && ageMesure && dateMesure &&
                     <a href="#historique-pesees" className="inline-flex min-h-10 items-center gap-2 hover:underline" title={"Pesée du "+dateMesure.split("-").reverse().join("/")}>
                       <span className={`size-2.5 rounded-full ${ageMesure.couleur}`} aria-hidden="true"/>
                       <strong className="text-slate-950">{derniereMesure.poids} kg</strong>
                       <time className="text-slate-700" dateTime={dateMesure}>· {ageMesure.texte}</time>
                       <ChevronRight size={14} aria-hidden="true"/>
-                    </a> :
-                    <span className="inline-flex min-h-8 items-center gap-2 text-slate-600"><span className="size-2.5 rounded-full bg-slate-400"/>Poids inconnu</span>}
+                    </a>}
                   {animal.groupe?.nom && <span>{animal.groupe.nom}</span>}
-                </div>
+                </div>}
               </section>
             <section aria-label="Échéances" className="rounded-2xl bg-white shadow-sm [&>div]:bg-white [&_li_a]:rounded-xl [&_li_a]:bg-[#edf4ee] [&_li_a]:px-3 [&_li_a_span]:no-underline [&_h4]:mb-2">
                 <TerrainActions
@@ -1146,7 +1144,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                   Dernière : <strong className="text-base text-gray-900">{pesees[pesees.length - 1].poids} kg</strong>
                   {" · "}{formatDate(pesees[pesees.length - 1].date)}
                 </p>
-              ) : (
+              ) : ficheTerrainEssai ? null : (
                 <p className="text-sm text-gray-400 italic">Aucune pesée enregistrée</p>
               )}
               <div className="mt-2 [&_button]:min-h-11">
