@@ -14,7 +14,7 @@ import {
   type EtatGestation,
 } from "@/lib/utils";
 import Link from "next/link";
-import CowIcon from "@/components/CowIcon";
+import { CowHeadIcon } from "@/components/TroupeauIcons";
 import Collapsible from "@/app/components/Collapsible";
 import ChecklistSection, {
   type ChecklistItem,
@@ -671,7 +671,7 @@ export default async function Dashboard({ searchParams }: PageProps) {
     <Collapsible
       title={
         <span className="flex items-center gap-2">
-          <CowIcon size={14} className="text-green-700" />
+          <CowHeadIcon size={14} className="text-green-700" />
           Composition du troupeau
         </span>
       }

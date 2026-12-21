@@ -1,6 +1,6 @@
 "use client";
 
-import CalvingIcon from "@/components/CalvingIcon";
+import { Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getMomentActuel } from "@/lib/evenements-sanitaires";
 import { normaliserNutrav } from "@/lib/identification";
@@ -236,8 +236,20 @@ export default function VelageFormWrapper({ initialOpen = false, initialMere = "
   }
 
   return <>
+    <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      <h2 className="text-xl font-bold text-gray-800">Vêlages</h2>
+      {!editing && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-pink-700 px-3 py-2 text-sm font-semibold text-white hover:bg-pink-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pink-700"
+        >
+          <Plus aria-hidden="true" size={16} />
+          Enregistrer un vêlage
+        </button>
+      )}
+    </header>
     {message && <div className={`px-4 py-3 rounded-xl text-sm border ${message.ok ? "bg-green-50 border-green-200 text-green-800" : "bg-red-50 border-red-200 text-red-800"}`}>{message.text}</div>}
-    {!editing && <button onClick={() => setOpen(true)} className="w-full flex items-center justify-center gap-2 bg-pink-500 text-white py-4 rounded-xl font-medium"><CalvingIcon size={42} /> Enregistrer un vêlage</button>}
     {open && <div className="fixed inset-0 bg-black/50 z-50 flex items-end"><div className="bg-white rounded-t-2xl w-full p-4 max-h-[92vh] overflow-y-auto"><div className="flex justify-between mb-3"><h3 className="text-lg font-bold">{editing ? "Modifier le vêlage" : "Enregistrer un vêlage"}</h3><button type="button" onClick={fermer} aria-label="Fermer le formulaire de vêlage" className="min-h-11 min-w-11 rounded-lg text-2xl text-gray-600 px-2">×</button></div>
       <form onSubmit={enregistrer} className="space-y-3">
         {lotBoucles && lotBoucles.restantes <= Math.ceil(lotBoucles.quantite * 0.25) && <div className={`rounded-lg border px-3 py-2 text-sm ${lotBoucles.restantes === 0 ? "border-red-300 bg-red-50 text-red-800" : "border-amber-200 bg-amber-50 text-amber-800"}`}>{lotBoucles.restantes === 0 ? "Lot de boucles épuisé. Ajoutez un nouveau lot dans les Paramètres." : "Le lot de boucles arrive bientôt à sa fin. Pensez à commander un nouveau lot."}</div>}

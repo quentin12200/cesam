@@ -81,7 +81,7 @@ export function GestationCalendarTable({ rows, now, noPrintProgress = false, ren
               >
                 <div className={`flex items-baseline justify-between gap-3 ${renderRowAction ? "pr-12" : ""}`}>
                   <div className="min-w-0 flex items-baseline gap-1.5">
-                    <span className="font-mono font-bold text-sm text-green-800 shrink-0">
+                    <span className="shrink-0 font-mono text-base font-bold text-green-800">
                       {g.nutrav}
                     </span>
                     <span className="text-gray-400 shrink-0">—</span>
@@ -94,11 +94,10 @@ export function GestationCalendarTable({ rows, now, noPrintProgress = false, ren
                   </span>
                 </div>
 
-                <div className="mt-1 text-[11px] leading-4 text-gray-500">
-                  <span>
-                    Vêlage <span className="font-semibold text-gray-700">{fmt(g.dateVelagePrevue)}</span>
-                  </span>
-                  <span className="text-gray-300"> · </span>
+                <div className="mt-1 text-sm leading-5 text-gray-700">
+                  Vêlage prévu <span className="font-bold tabular-nums text-gray-900">{fmt(g.dateVelagePrevue)}</span>
+                </div>
+                <div className="text-xs leading-4 text-gray-500">
                   <span>Saillie {g.saillieDate ? fmt(g.saillieDate) : "—"}</span>
                   <span className="text-gray-300"> · </span>
                   <span>
@@ -133,7 +132,7 @@ export function GestationCalendarTable({ rows, now, noPrintProgress = false, ren
                 <tr key={g.id} className={rowBg}>
                   <td className="px-3 py-2.5">
                     <Link href={`/troupeau/${g.nutrav}?onglet=reproduction`} className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-mono font-bold text-green-700 text-xs bg-green-50 px-1.5 py-0.5 rounded">
+                      <span className="rounded bg-green-50 px-1.5 py-0.5 font-mono text-sm font-bold text-green-800">
                         {g.nutrav}
                       </span>
                       <span className="text-gray-700 font-medium">{g.nobovi ?? "Sans nom"}</span>
@@ -142,7 +141,7 @@ export function GestationCalendarTable({ rows, now, noPrintProgress = false, ren
                       )}
                     </Link>
                   </td>
-                  <td className="px-3 py-2.5 text-center font-semibold text-gray-800">
+                  <td className="whitespace-nowrap px-3 py-2.5 text-center font-bold tabular-nums text-gray-900">
                     {fmt(g.dateVelagePrevue)}
                   </td>
                   <td className="px-3 py-2.5 text-center font-mono text-xs">

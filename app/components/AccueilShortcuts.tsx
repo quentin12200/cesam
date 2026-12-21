@@ -2,6 +2,7 @@
 
 import { WeighingIcon } from "@/components/CesamActionIcons";
 import CalvingIcon from "@/components/CalvingIcon";
+import { CowHeadIcon, ReproductionIcon } from "@/components/TroupeauIcons";
 import { useEffect, useMemo, useState, type ComponentType } from "react";
 import Link from "next/link";
 import EchoShortcut from "./EchoShortcut";
@@ -11,13 +12,11 @@ import {
   Check,
   Euro,
   FileText,
-  HeartPulse,
   GripVertical,
   Pill,
   Plus,
   Stethoscope,
   Tags,
-  Users,
 } from "lucide-react";
 import HoofPrintIcon from "@/components/HoofPrintIcon";
 import QuickActionButton from "@/components/QuickActionButton";
@@ -47,8 +46,8 @@ const SHORTCUTS: Record<AccueilShortcutId, ShortcutDefinition> = {
   saillie: { label: ACTION_VISUALS.saillieIA.label, icon: ACTION_VISUALS.saillieIA.icon, className: ACTION_VISUALS.saillieIA.className, visual: "saillieIA" },
   evenement: { label: ACTION_VISUALS.evenementSanitaire.label, icon: ACTION_VISUALS.evenementSanitaire.icon, className: ACTION_VISUALS.evenementSanitaire.className, visual: "evenementSanitaire" },
   parage: { label: "Parage", href: "/parage", icon: HoofPrintIcon, className: "border-green-200 bg-green-50 text-green-800" },
-  troupeau: { label: "Troupeau", href: "/troupeau", icon: Users, className: "border-emerald-200 bg-emerald-50 text-emerald-800" },
-  reproduction: { label: "Reproduction", href: "/reproduction", icon: HeartPulse, className: "border-pink-200 bg-pink-50 text-pink-800" },
+  troupeau: { label: "Troupeau", href: "/troupeau", icon: CowHeadIcon, className: "border-emerald-200 bg-emerald-50 text-emerald-800" },
+  reproduction: { label: "Reproduction", href: "/reproduction", icon: ReproductionIcon, className: "border-pink-200 bg-pink-50 text-pink-800" },
   velage: { label: "Vêlage", href: "/velage", icon: CalvingIcon, className: "border-rose-200 bg-rose-50 text-rose-800" },
   sanitaire: { label: "Sanitaire", href: "/sanitaire", icon: Stethoscope, className: "border-blue-200 bg-blue-50 text-blue-800" },
   pharmacie: { label: "Pharmacie", href: "/pharmacie", icon: Pill, className: "border-cyan-200 bg-cyan-50 text-cyan-800" },
