@@ -2,14 +2,14 @@
 
 import { effectiveManualReproduction } from "@/lib/calving-reproduction-reset";
 
-import { useEffect, useRef, useState, Suspense } from "react";
+import { Fragment, useEffect, useRef, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { differenceInDays, addDays } from "date-fns";
+import { differenceInCalendarDays, differenceInDays, addDays } from "date-fns";
 import { getEtatGestation, getBadgeClass, getEtatLabel, formatDate, VELAGE_IMMINENT_COLORS } from "@/lib/utils";
 import Link from "next/link";
 import {
   RefreshCw, CheckCircle,
-  Settings, Printer, Users, Baby, MoreHorizontal, Eye,
+  Settings, Printer, Users, MoreHorizontal, Eye, Search, CalendarDays, ScanLine, ChevronDown,
 } from "lucide-react";
 import ReproductionStatusEditor from "@/components/ReproductionStatusEditor";
 import type { EtatGestation as EtatGestationPartage } from "@/lib/utils";
@@ -62,21 +62,74 @@ interface Taureau {
   traper: string | null;
 }
 
-type FilterEtat = "TOUS" | EtatGestation;
+type FilterEtat = "PRIORITES" | "TOUS" | EtatGestation;
 
 const filterLabels: Record<FilterEtat, string> = {
-  TOUS: "Tous", GRIS: "Récente", JAUNE: "À écho",
-  VERT: "Gestante", ROUGE: "Vide", ROSE: "Imminent", REPOS: "Repos",
+  PRIORITES: "Priorités", TOUS: "Toutes", GRIS: "Saillies récentes", JAUNE: "À échographier",
+  VERT: "Gestante", ROUGE: "Vide", ROSE: "Vêlages proches", REPOS: "Repos",
 };
 
 const reproductionCardStates: Record<EtatGestation, { label: string; border: string; text: string }> = {
-  VERT: { label: "Gestante", border: "border-green-500", text: "text-green-700" },
-  ROUGE: { label: "Vide", border: "border-red-400", text: "text-red-700" },
-  JAUNE: { label: "À écho", border: "border-amber-400", text: "text-amber-700" },
-  REPOS: { label: "Repos post-vêlage", border: "border-sky-400", text: "text-sky-700" },
-  ROSE: { label: "Imminent", border: VELAGE_IMMINENT_COLORS.border, text: VELAGE_IMMINENT_COLORS.text },
-  GRIS: { label: "Saillie récente", border: "border-slate-300", text: "text-slate-600" },
+  VERT: { label: "Gestante", border: "border-l-green-500", text: "text-green-700" },
+  ROUGE: { label: "Vide", border: "border-l-red-400", text: "text-red-700" },
+  JAUNE: { label: "À écho", border: "border-l-amber-400", text: "text-amber-700" },
+  REPOS: { label: "Repos post-vêlage", border: "border-l-sky-400", text: "text-sky-700" },
+  ROSE: { label: "Imminent", border: "border-l-orange-400", text: VELAGE_IMMINENT_COLORS.text },
+  GRIS: { label: "Saillie récente", border: "border-l-slate-300", text: "text-slate-600" },
 };
+
+const priorityLabels = {
+  DEPASSE: "Termes dépassés",
+  VELAGE: "Prochains vêlages",
+  ECHO: "Échographies à suivre",
+  CHALEUR: "Chaleurs à surveiller",
+} as const;
+
+const priorityOrder = ["DEPASSE", "VELAGE", "ECHO", "CHALEUR"] as const;
+type ReproPriority = keyof typeof priorityLabels;
+
+function reproPriority(vache: VacheRepro & { etat: EtatGestation }, terme: number | null, chaleur: number | null): ReproPriority | null {
+  if (vache.etat === "ROSE" && terme !== null) return terme < 0 ? "DEPASSE" : "VELAGE";
+  if (vache.aEchographier) return "ECHO";
+  const chaleurDate = vache.derniereChaleur ? new Date(vache.derniereChaleur) : null;
+  if (!chaleurDate || chaleur === null || (vache.etat !== "ROUGE" && vache.etat !== "GRIS")
+    || (vache.dernierVelage && chaleurDate <= new Date(vache.dernierVelage))) return null;
+
+  const retourPossible = chaleur >= 19 && chaleur <= 21;
+  const chaleurRecente = chaleur >= 0 && chaleur <= 2
+    && (!vache.derniereSaillie || chaleurDate > new Date(vache.derniereSaillie));
+  if (retourPossible || chaleurRecente) return "CHALEUR";
+  return null;
+}
+
+function CowReproTimeline({ vache }: { vache: VacheRepro & { etat: EtatGestation } }) {
+  const etapes = [
+    { label: "Dernier vêlage", date: vache.dernierVelage },
+    { label: "Chaleur observée", date: vache.derniereChaleur },
+    { label: vache.saillieType === "IA" ? "Insémination" : "Saillie", date: vache.derniereSaillie, detail: vache.taureauNom },
+    { label: "Écho à prévoir", date: vache.aEchographier ? vache.echoDueDate : null },
+    { label: "Terme prévu", date: vache.etat === "VERT" || vache.etat === "ROSE" ? vache.dateVelagePrevue : null },
+  ].flatMap((step) => step.date ? [{ ...step, date: step.date }] : [])
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+  if (etapes.length === 0) return null;
+  return (
+    <details className="mt-1 border-t border-emerald-100">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm font-semibold text-emerald-900 [&::-webkit-details-marker]:hidden">
+        <ChevronDown size={16} aria-hidden="true" /> Frise repro
+      </summary>
+      <ol className="flex flex-wrap gap-x-5 gap-y-3 pb-3">
+        {etapes.map((step) => (
+          <li key={step.label} className="border-l-2 border-emerald-200 pl-2.5">
+            <p className="text-sm font-medium text-slate-600">{step.label}</p>
+            <time className="text-sm font-bold text-emerald-950" dateTime={step.date}>{formatDateCompacte(new Date(step.date))}</time>
+            {step.detail && <p className="text-sm text-slate-600">{step.detail}</p>}
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
 
 const ChaleurIcon = ACTION_VISUALS.chaleur.icon;
 const SaillieIcon = ACTION_VISUALS.saillieIA.icon;
@@ -326,8 +379,11 @@ function ReproductionContent() {
   const [taureaux, setTaureaux] = useState<Taureau[]>([]);
   const [loading, setLoading] = useState(true);
   const searchParams = useSearchParams();
-  const initialFiltre = (searchParams.get("filtre") as FilterEtat) ?? "TOUS";
-  const [filterEtat, setFilterEtat] = useState<FilterEtat>(initialFiltre);
+  const initialFiltre = searchParams.get("filtre");
+  const [filterEtat, setFilterEtat] = useState<FilterEtat>(
+    initialFiltre && Object.hasOwn(filterLabels, initialFiltre) ? initialFiltre as FilterEtat : "PRIORITES"
+  );
+  const [herdQuery, setHerdQuery] = useState("");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [confirmVideId, setConfirmVideId] = useState<string | null>(null);
@@ -518,34 +574,65 @@ function ReproductionContent() {
   }
 
   // ── Computed ──
-  const vachesAvecEtat = vaches.map((v) => ({
-    ...v,
-    etat: effectiveManualReproduction(v.reproductionEtatManuel, v.reproductionEtatModifieAt ? new Date(v.reproductionEtatModifieAt) : null, v.dernierVelage ? new Date(v.dernierVelage) : null) ?? getEtatGestation(
+  const now = new Date();
+  const vachesAvecEtat = vaches.map((v) => {
+    const etat = effectiveManualReproduction(v.reproductionEtatManuel, v.reproductionEtatModifieAt ? new Date(v.reproductionEtatModifieAt) : null, v.dernierVelage ? new Date(v.dernierVelage) : null) ?? getEtatGestation(
       v.derniereSaillie ? new Date(v.derniereSaillie) : null,
       v.gestationEtat,
       v.dateVelagePrevue ? new Date(v.dateVelagePrevue) : null,
       v.dernierVelage ? new Date(v.dernierVelage) : null,
       false,
       postCalvingRestDays
-    ) as EtatGestation,
-  }));
+    ) as EtatGestation;
+    const joursTerme = v.dateVelagePrevue ? differenceInCalendarDays(new Date(v.dateVelagePrevue), now) : null;
+    const joursChaleur = v.derniereChaleur ? differenceInCalendarDays(now, new Date(v.derniereChaleur)) : null;
+    return {
+      ...v, etat, joursTerme, joursChaleur,
+      priorite: reproPriority({ ...v, etat }, joursTerme, joursChaleur),
+    };
+  });
 
-  const filtered = (filterEtat === "TOUS"
-    ? vachesAvecEtat
-    : filterEtat === "JAUNE"
-      ? vachesAvecEtat.filter((v) => v.aEchographier)
-      : vachesAvecEtat.filter((v) => v.etat === filterEtat))
-    .sort((left, right) => {
-      if (filterEtat !== "JAUNE") return 0;
-      const groupDifference = (left.echoSortGroup ?? 99) - (right.echoSortGroup ?? 99);
-      if (groupDifference !== 0) return groupDifference;
-      return new Date(left.echoDueDate ?? 0).getTime() - new Date(right.echoDueDate ?? 0).getTime();
-    });
-  const counts: Record<EtatGestation, number> = { GRIS: 0, JAUNE: 0, VERT: 0, ROUGE: 0, ROSE: 0, REPOS: 0 };
+  const counts: Record<FilterEtat, number> = {
+    PRIORITES: 0, TOUS: vachesAvecEtat.length, GRIS: 0, JAUNE: 0, VERT: 0, ROUGE: 0, ROSE: 0, REPOS: 0,
+  };
   vachesAvecEtat.forEach((v) => {
     if (v.etat !== "JAUNE") counts[v.etat]++;
     if (v.aEchographier) counts.JAUNE++;
+    if (v.priorite) counts.PRIORITES++;
   });
+
+  const normalizedQuery = normalizeSearch(herdQuery);
+  const filtered = vachesAvecEtat.filter((v) => {
+    if (normalizedQuery) {
+      return normalizeSearch(`${v.nutrav} ${v.nobovi ?? ""}`).includes(normalizedQuery);
+    }
+    if (filterEtat === "PRIORITES") return v.priorite !== null;
+    if (filterEtat === "JAUNE") return v.aEchographier;
+    return filterEtat === "TOUS" || v.etat === filterEtat;
+  }).sort((left, right) => {
+    if (normalizedQuery) return Number(right.nutrav === normalizedQuery) - Number(left.nutrav === normalizedQuery);
+    if (filterEtat === "PRIORITES" && left.priorite && right.priorite) {
+      const group = priorityOrder.indexOf(left.priorite) - priorityOrder.indexOf(right.priorite);
+      if (group !== 0) return group;
+    }
+    if (filterEtat === "JAUNE" || (filterEtat === "PRIORITES" && left.priorite === "ECHO")) {
+      const group = (left.echoSortGroup ?? 99) - (right.echoSortGroup ?? 99);
+      return group || new Date(left.echoDueDate ?? 0).getTime() - new Date(right.echoDueDate ?? 0).getTime();
+    }
+    if (filterEtat === "ROSE" || (filterEtat === "PRIORITES" && left.priorite !== "CHALEUR")) {
+      return (left.joursTerme ?? Infinity) - (right.joursTerme ?? Infinity);
+    }
+    return 0;
+  });
+  const groupedPriorities = filterEtat === "PRIORITES" && !normalizedQuery;
+  const echoSelection = filterEtat === "JAUNE" && !normalizedQuery;
+
+  function changeFilter(filter: FilterEtat) {
+    setFilterEtat(filter);
+    setHerdQuery("");
+    setSelectedAnimalIds([]);
+    setMenuVacheId(null);
+  }
 
   const farmBulls = taureaux.filter((t) => t.present);
   const iaBulls = taureaux.filter((t) => !t.present);
@@ -553,8 +640,6 @@ function ReproductionContent() {
   const iaBullsAffiches = iaSelectedBull && !iaBulls.some((taureau) => taureau.id === iaSelectedBull.id)
     ? [iaSelectedBull, ...iaBulls]
     : iaBulls;
-  const now = new Date();
-
   // ── Handlers ──
   function toggleSelection(animalId: string) {
     setSelectedAnimalIds((ids) => ids.includes(animalId) ? ids.filter((id) => id !== animalId) : [...ids, animalId]);
@@ -752,91 +837,90 @@ function ReproductionContent() {
     <div className="p-4 space-y-4 max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto">
       <TroupeauTabs />
 
-      {/* Header */}
-      <div className="flex items-center justify-between mt-2">
-        <div className="flex items-center gap-3">
-<div>
-            <h2 className="text-xl font-bold text-gray-800">Reproduction</h2>
-            <p className="text-xs text-gray-500">Suivre les femelles reproductrices</p>
+      <header className="space-y-4 rounded-3xl border border-emerald-100 bg-[#e6f3ed] p-4 text-emerald-950 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Reproduction</h1>
+            {!loading && <p className="mt-1 text-sm font-medium text-emerald-800">{counts.TOUS} femelles suivies</p>}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {counts.JAUNE > 0 && (
+              <button
+                type="button"
+                onClick={() => setEchoSessionCows(vachesAvecEtat.filter((vache) => vache.aEchographier))}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#005449] px-3 text-sm font-bold text-white hover:bg-emerald-900"
+              >
+                <ScanLine size={17} aria-hidden="true" /> Saisir les échographies ({counts.JAUNE})
+              </button>
+            )}
+            <button type="button" onClick={openGroupageForm}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-emerald-200 bg-white px-3 text-sm font-semibold hover:bg-emerald-50">
+              <Users size={17} aria-hidden="true" /> Saillie groupée
+            </button>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <Link href="/reproduction/impression" className="p-2 bg-white rounded-lg shadow text-gray-500 hover:bg-gray-50" title="Imprimer">
-            <Printer size={18} />
-          </Link>
-          <Link href="/taureaux" className="p-2 bg-white rounded-lg shadow text-gray-500 hover:bg-gray-50" title="Taureaux">
-            <Settings size={18} />
-          </Link>
+
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Vues de reproduction">
+          {(["PRIORITES", "ROSE", "JAUNE", "TOUS"] as const).map((etat) => {
+            const active = filterEtat === etat && !normalizedQuery;
+            return (
+              <button key={etat} type="button" aria-pressed={active} onClick={() => changeFilter(etat)}
+                className={`min-h-16 rounded-xl border px-3 py-2 text-left transition ${active
+                  ? "border-emerald-950 bg-[#004b41] text-white"
+                  : "border-emerald-200 bg-white text-emerald-950 hover:border-emerald-500"}`}>
+                <span className="block text-xl font-extrabold tabular-nums">{loading ? "…" : counts[etat]}</span>
+                <span className="block text-sm font-semibold">{filterLabels[etat]}</span>
+              </button>
+            );
+          })}
         </div>
-      </div>
+      </header>
 
-      <Link href="/reproduction/registre"
-        className="inline-flex min-h-11 items-center rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-900 hover:bg-emerald-100">
-        Registre des saillies et inséminations
-      </Link>
-
-      {/* Actions de travail */}
-      <EchoRecap bulls={taureaux} />
-      <div className="flex flex-wrap gap-2">
-        {vachesAvecEtat.some((vache) => vache.aEchographier) && (
-          <button
-            type="button"
-            onClick={() => setEchoSessionCows(vachesAvecEtat.filter((vache) => vache.aEchographier))}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-400 px-4 py-2 text-sm font-extrabold text-amber-950 shadow-sm transition hover:bg-amber-500"
-          >
-            <RefreshCw size={18} />
-            Saisir les échographies ({vachesAvecEtat.filter((vache) => vache.aEchographier).length})
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={openGroupageForm}
-          className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 shadow-sm transition hover:bg-slate-50"
-        >
-          <Users size={18} />
-          Saillie groupée
-        </button>
-      </div>
-
-      {/* Message de retour */}
       {message && (
-        <div className="bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-xl text-sm flex items-center justify-between">
+        <div role="status" className="flex items-center justify-between rounded-xl border border-green-200 bg-green-50 px-4 py-2 text-sm text-green-800">
           {message}
-          <button onClick={() => setMessage(null)} className="font-bold ml-2 text-lg leading-none">×</button>
+          <button type="button" aria-label="Fermer le message" onClick={() => setMessage(null)} className="ml-2 min-h-11 min-w-11 text-lg font-bold">×</button>
         </div>
       )}
 
-      {/* Le calendrier de gestation détaillé vit maintenant sur la page Vélage */}
-      <Link
-        href="/velage"
-        className="flex items-center gap-2 bg-white rounded-xl shadow px-4 py-3 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
-      >
-        <Baby size={18} className="text-pink-500" />
-        <span className="flex-1 font-medium">Voir le calendrier de gestation et enregistrer un vélage</span>
-        <span className="text-gray-400">→</span>
-      </Link>
+      <section aria-label="Recherche et filtres" className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3">
+        <div className="relative">
+          <Search size={18} aria-hidden="true" className="pointer-events-none absolute left-3 top-3.5 text-slate-500" />
+          <input type="search" aria-label="Rechercher une femelle par numéro ou nom" placeholder="Numéro ou nom dans tout le troupeau"
+            value={herdQuery} onChange={(event) => {
+              setHerdQuery(event.target.value);
+              setSelectedAnimalIds([]);
+              setMenuVacheId(null);
+            }}
+            className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-3 text-base text-slate-900 placeholder:text-slate-500" />
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="Autres statuts">
+          {(["ROUGE", "REPOS", "VERT", "GRIS"] as const).map((etat) => {
+            const active = filterEtat === etat && !normalizedQuery;
+            return (
+              <button key={etat} type="button" aria-pressed={active} onClick={() => changeFilter(etat)}
+                className={`min-h-10 rounded-full border px-3 text-sm font-semibold ${active
+                  ? "border-emerald-700 bg-emerald-50 text-emerald-950"
+                  : "border-slate-200 text-slate-700 hover:bg-slate-50"}`}>
+                {filterLabels[etat]} <span className="tabular-nums">{loading ? "…" : counts[etat]}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
-      {/* Filtres */}
-      <div className="bg-white rounded-xl shadow p-2 flex gap-1 overflow-x-auto">
-        {(["TOUS", "ROUGE", "REPOS", "JAUNE", "VERT", "ROSE", "GRIS"] as FilterEtat[]).map((etat) => {
-          const count = etat === "TOUS" ? vachesAvecEtat.length : counts[etat];
-          const isActive = filterEtat === etat;
-          const cls =
-            etat === "TOUS" ? (isActive ? "bg-gray-700 text-white" : "bg-gray-100 text-gray-600")
-            : etat === "ROUGE" ? (isActive ? "bg-red-500 text-white" : "bg-red-100 text-red-600")
-            : etat === "JAUNE" ? (isActive ? "bg-yellow-400 text-black" : "bg-yellow-50 text-yellow-700")
-            : etat === "VERT" ? (isActive ? "bg-green-500 text-white" : "bg-green-100 text-green-700")
-            : etat === "ROSE" ? (isActive ? VELAGE_IMMINENT_COLORS.badge : `${VELAGE_IMMINENT_COLORS.surface} ${VELAGE_IMMINENT_COLORS.text}`)
-            : etat === "REPOS" ? (isActive ? "bg-sky-500 text-white" : "bg-sky-100 text-sky-700")
-            : (isActive ? "bg-gray-400 text-white" : "bg-gray-100 text-gray-600");
-          return (
-            <button key={etat} onClick={() => setFilterEtat(etat)}
-              className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${cls}`}>
-              {filterLabels[etat]} <span className="font-bold ml-0.5">({count})</span>
-            </button>
-          );
-        })}
-      </div>
+      <details className="rounded-2xl border border-slate-200 bg-white px-3">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-bold text-emerald-950 [&::-webkit-details-marker]:hidden"><ChevronDown size={16} aria-hidden="true" /> Registres et outils</summary>
+        <div className="space-y-2 pb-3">
+        <div className="flex flex-wrap gap-2 text-sm font-semibold text-emerald-950">
+          <Link href="/velage" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 px-3 hover:bg-emerald-50"><CalendarDays size={16} aria-hidden="true" /> Calendrier de gestation</Link>
+          <Link href="/reproduction/registre" className="inline-flex min-h-11 items-center rounded-xl border border-slate-200 px-3 hover:bg-emerald-50">Registre des saillies et IA</Link>
+          <Link href="/taureaux" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 px-3 hover:bg-emerald-50"><Settings size={16} aria-hidden="true" /> Taureaux</Link>
+          <Link href="/reproduction/impression" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 px-3 hover:bg-emerald-50"><Printer size={16} aria-hidden="true" /> Imprimer</Link>
+        </div>
+        <EchoRecap bulls={taureaux} />
+        </div>
+      </details>
 
       {/* Sélection multiple */}
       <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -845,7 +929,7 @@ function ReproductionContent() {
           onClick={() => { setSelectionMode((active) => !active); setSelectedAnimalIds([]); }}
           className={`min-h-10 rounded-xl border px-3 text-sm font-semibold ${selectionMode ? "border-green-600 bg-green-50 text-green-800" : "border-gray-200 bg-white text-gray-700"}`}
         >
-          {selectionMode ? "Annuler la sélection" : filterEtat === "JAUNE" ? "Choisir une partie de la liste" : "Sélectionner plusieurs animaux"}
+          {selectionMode ? "Annuler la sélection" : echoSelection ? "Choisir une partie de la liste" : "Sélectionner plusieurs animaux"}
         </button>
         {selectionMode && filtered.length > 0 && selectedAnimalIds.length !== filtered.length && (
           <button
@@ -861,7 +945,7 @@ function ReproductionContent() {
             type="button"
             disabled={saving}
             onClick={() => {
-              if (filterEtat === "JAUNE") {
+              if (echoSelection) {
                 setEchoSessionCows(filtered.filter((vache) => selectedAnimalIds.includes(vache.id)));
               } else {
                 void passerSelectionAEcho();
@@ -869,7 +953,7 @@ function ReproductionContent() {
             }}
             className="min-h-10 rounded-xl bg-amber-500 px-3 text-sm font-bold text-white disabled:opacity-50"
           >
-            {filterEtat === "JAUNE" ? `Saisir les échos (${selectedAnimalIds.length})` : `Ajouter à « À écho » (${selectedAnimalIds.length})`}
+            {echoSelection ? `Saisir les échos (${selectedAnimalIds.length})` : `Ajouter à « À écho » (${selectedAnimalIds.length})`}
           </button>
         )}
       </div>
@@ -879,54 +963,12 @@ function ReproductionContent() {
         <div className="text-center py-12 text-gray-400">Chargement…</div>
       ) : (
         <div className="space-y-2">
-          {filtered.map((vache) => {
-            if (filterEtat === "JAUNE") {
-              const isLate = vache.echoCountdown?.startsWith("En retard") === true;
-              return (
-                <article key={vache.id} className={`rounded-xl border bg-white p-3 shadow-sm ${isLate ? "border-red-300" : "border-yellow-300"}`}>
-                  <div className="flex items-start gap-3">
-                    {selectionMode && (
-                      <input
-                        type="checkbox"
-                        checked={selectedAnimalIds.includes(vache.id)}
-                        onChange={() => toggleSelection(vache.id)}
-                        aria-label={`Sélectionner ${vache.nutrav}`}
-                        className="mt-1 h-6 w-6 shrink-0 accent-green-700"
-                      />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex min-w-0 items-baseline gap-2">
-                        <Link href={`/troupeau/${vache.nutrav}`} className="shrink-0 font-mono text-lg font-extrabold text-green-800 hover:underline">{vache.nutrav}</Link>
-                        {vache.nobovi && <span className="truncate text-sm font-bold text-gray-800">{vache.nobovi}</span>}
-                      </div>
-                      <p className="mt-1 text-xs text-gray-500">
-                        {vache.saillieType === "IA" ? "IA" : "Saillie naturelle"} · {vache.derniereSaillie ? formatDateCompacte(new Date(vache.derniereSaillie)) : ""}
-                      </p>
-                    </div>
-                    <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold ${isLate ? "bg-red-100 text-red-700" : "bg-yellow-100 text-yellow-800"}`}>
-                      {vache.echoStatusLabel}
-                    </span>
-                  </div>
-                  <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
-                    <p className={`min-w-0 flex-1 text-sm font-bold ${isLate ? "text-red-700" : "text-yellow-800"}`}>{vache.echoCountdown}</p>
-                    {!selectionMode && (
-                      <button
-                        type="button"
-                        onClick={() => openEchoForm(vache)}
-                        className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 px-4 text-sm font-extrabold text-yellow-950 hover:bg-yellow-500 sm:w-auto"
-                      >
-                        <RefreshCw size={17} />
-                        Saisir l’écho
-                      </button>
-                    )}
-                  </div>
-                </article>
-              );
-            }
-            const joursDepuisChaleur = vache.derniereChaleur
-              ? differenceInDays(now, new Date(vache.derniereChaleur)) : null;
-            const joursAvantVelage = vache.dateVelagePrevue
-              ? differenceInDays(new Date(vache.dateVelagePrevue), now) : null;
+          <p aria-live="polite" className="sr-only">{filtered.length} femelles affichées</p>
+          {filtered.map((vache, index) => {
+            const showGroup = groupedPriorities && vache.priorite && filtered[index - 1]?.priorite !== vache.priorite;
+            const joursDepuisChaleur = vache.joursChaleur;
+            const joursAvantVelage = vache.joursTerme;
+            const retourPossible = vache.priorite === "CHALEUR" && joursDepuisChaleur !== null && joursDepuisChaleur >= 19;
             const carteEtat = reproductionCardStates[vache.etat];
             const gestationDays =
               vache.etat === "VERT" && vache.gestationEtat === "VERT" && vache.derniereSaillie
@@ -940,185 +982,224 @@ function ReproductionContent() {
             const terme = joursAvantVelage === null
               ? null
               : joursAvantVelage >= 0
-                ? `J-${joursAvantVelage}`
+                ? (joursAvantVelage === 0 ? "Aujourd’hui" : `J-${joursAvantVelage}`)
                 : `J+${Math.abs(joursAvantVelage)}`;
 
             return (
-              <article key={vache.id} className={`rounded-xl border-2 bg-white px-3 py-2.5 shadow-sm ${carteEtat.border}`}>
-                {/* Ligne 1 : identité et statut */}
-                <div className="flex min-w-0 items-center gap-2">
-                  {selectionMode && (
-                    <input
-                      type="checkbox"
-                      checked={selectedAnimalIds.includes(vache.id)}
-                      onChange={() => toggleSelection(vache.id)}
-                      aria-label={`Sélectionner ${vache.nutrav}`}
-                      className="h-5 w-5 shrink-0 accent-green-700"
-                    />
-                  )}
-                  <Link
-                    href={`/troupeau/${vache.nutrav}`}
-                    className="shrink-0 font-mono text-sm font-bold text-green-800 hover:underline"
-                  >
-                    {vache.nutrav}
-                  </Link>
-                  <span className="text-gray-300">—</span>
-                  <Link
-                    href={`/troupeau/${vache.nutrav}`}
-                    className="min-w-0 flex-1 truncate text-sm font-bold text-gray-900 hover:text-green-800"
-                  >
-                    {vache.nobovi ?? "Sans nom"}
-                  </Link>
-                  <div className="flex shrink-0 items-center">
-                    {vache.aEchographier && (
-                      <span
-                        className="mr-2 rounded-full bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-800"
-                        title={vache.echoRequestOrigine === "AUTOMATIQUE" ? "Demande automatique" : "Demande manuelle"}
-                      >
-                        Écho à faire · {vache.echoRequestOrigine === "AUTOMATIQUE" ? "Auto" : "Manuelle"}
-                      </span>
-                    )}
-                    {vache.etat === "VERT" ? (
-                      <ReproductionListBadge
-                        etat="VERT"
-                        fallbackLabel={carteEtat.label}
-                        gestationDays={gestationDays}
-                        className="max-w-32 text-[11px]"
+              <Fragment key={vache.id}>
+                {showGroup && vache.priorite && (
+                  <h2 className="px-1 pt-3 text-base font-extrabold text-emerald-950">{priorityLabels[vache.priorite]}</h2>
+                )}
+                <article className={`rounded-2xl border border-l-4 border-y-slate-200 border-r-slate-200 bg-white px-3 py-2 shadow-sm ${joursAvantVelage !== null && joursAvantVelage < 0 && vache.etat === "ROSE" ? "border-l-red-600" : carteEtat.border}`}>
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                    {selectionMode && (
+                      <input
+                        type="checkbox"
+                        checked={selectedAnimalIds.includes(vache.id)}
+                        onChange={() => toggleSelection(vache.id)}
+                        aria-label={`Sélectionner ${vache.nutrav}`}
+                        className="h-6 w-6 shrink-0 accent-green-700"
                       />
-                    ) : (
-                      <span className={`max-w-28 text-right text-[11px] font-bold leading-tight ${carteEtat.text}`}>
-                        {carteEtat.label}
-                      </span>
                     )}
-                    <ReproductionStatusEditor
-                      animalIds={[vache.id]}
-                      currentStatus={vache.etat as EtatGestationPartage}
-                      previousStatus={vache.reproductionEtatPrecedent as EtatGestationPartage | null}
-                      onChanged={()=>fetchData()}
-                    />
-                  </div>
-                </div>
-
-                {/* Ligne 2 : informations secondaires */}
-                <div className="mt-1 flex min-w-0 items-center gap-x-2 overflow-hidden text-[11px] leading-4 text-gray-500">
-                  {categorie && <span className="shrink-0">{categorie}</span>}
-                  {categorie && vache.derniereSaillie && <span className="text-gray-300">·</span>}
-                  <span className="truncate">
-                    {vache.derniereSaillie
-                      ? `Saillie : ${formatDateCompacte(new Date(vache.derniereSaillie))}`
-                      : "Pas de saillie"}
-                    {vache.taureauNom ? ` · Père : ${vache.taureauNom}` : ""}
-                  </span>
-                  {vache.derniereSaillie && new Date(vache.derniereSaillie) > now && (
-                    <span className="shrink-0 font-semibold text-red-600">Date future</span>
-                  )}
-                </div>
-
-                {/* Ligne 3 : terme, alertes et actions */}
-                <div className="mt-1.5 flex min-h-9 items-center gap-2">
-                  <div className="min-w-0 flex-1">
-                    {vache.dateVelagePrevue && (vache.etat === "VERT" || vache.etat === "ROSE") ? (
-                      <p className="truncate text-xs font-bold text-green-700">
-                        Terme : {formatDateCompacte(new Date(vache.dateVelagePrevue))} · {terme}
-                      </p>
-                    ) : vache.derniereChaleur ? (
-                      <p className="truncate text-[11px] text-pink-600">
-                        Chaleur : {formatDateCompacte(new Date(vache.derniereChaleur))} · J+{joursDepuisChaleur}
-                      </p>
-                    ) : (
-                      <span className="text-[11px] text-gray-400">Aucun terme calculé</span>
-                    )}
+                    <Link href={`/troupeau/${vache.nutrav}?onglet=reproduction`}
+                      className="flex min-h-10 min-w-0 flex-1 items-baseline gap-2 py-1 font-bold text-emerald-950 hover:underline">
+                      <span className="shrink-0 rounded-lg bg-emerald-50 px-2 py-0.5 font-mono text-lg">{vache.nutrav}</span>
+                      {vache.nobovi && <span className="truncate text-sm">{vache.nobovi}</span>}
+                    </Link>
+                    <div className="flex shrink-0 items-center">
+                      {vache.aEchographier && (
+                        <span
+                          className="mr-2 rounded-full bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-800"
+                          title={vache.echoRequestOrigine === "AUTOMATIQUE" ? "Demande automatique" : "Demande manuelle"}
+                        >
+                          Écho à faire · {vache.echoRequestOrigine === "AUTOMATIQUE" ? "Auto" : "Manuelle"}
+                        </span>
+                      )}
+                      {vache.etat === "VERT" ? (
+                        <ReproductionListBadge
+                          etat="VERT"
+                          fallbackLabel={carteEtat.label}
+                          gestationDays={gestationDays}
+                          className="max-w-36 text-xs"
+                        />
+                      ) : (
+                        <span className={`max-w-36 text-right text-xs font-bold leading-tight ${carteEtat.text}`}>
+                          {carteEtat.label}
+                        </span>
+                      )}
+                      <ReproductionStatusEditor
+                        animalIds={[vache.id]}
+                        currentStatus={vache.etat as EtatGestationPartage}
+                        previousStatus={vache.reproductionEtatPrecedent as EtatGestationPartage | null}
+                        onChanged={()=>fetchData()}
+                      />
+                    </div>
                   </div>
 
-                  {joursDepuisChaleur !== null && joursDepuisChaleur <= 2 && (
-                    <span className="shrink-0 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700">
-                      En chaleur
-                    </span>
-                  )}
-                  {joursDepuisChaleur !== null && joursDepuisChaleur >= 19 && joursDepuisChaleur <= 21 && (
-                    <span className="shrink-0 rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-700">
-                      Retour J+{joursDepuisChaleur} ?
-                    </span>
-                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                    <div className="min-w-0 flex-1 basis-44 py-1">
+                      {vache.dateVelagePrevue && (vache.etat === "VERT" || vache.etat === "ROSE") ? (
+                        <p className={`text-sm font-bold tabular-nums ${joursAvantVelage !== null && joursAvantVelage < 0 ? "text-red-800" : "text-emerald-950"}`}>
+                          {joursAvantVelage !== null && joursAvantVelage < 0 ? "Terme dépassé" : "Terme prévu"} · {formatDateCompacte(new Date(vache.dateVelagePrevue))} · {terme}
+                        </p>
+                      ) : vache.aEchographier ? (
+                        <p className="text-sm font-bold text-amber-900">
+                          {vache.echoDueDate ? `Écho · ${formatDateCompacte(new Date(vache.echoDueDate))}` : "Écho à planifier"}
+                          {vache.echoCountdown && ` · ${vache.echoCountdown}`}
+                        </p>
+                      ) : vache.priorite === "CHALEUR" && vache.derniereChaleur ? (
+                        <p className="text-sm font-bold text-amber-900">
+                          {retourPossible ? "Retour à surveiller" : "Chaleur observée"} · {formatDateCompacte(new Date(vache.derniereChaleur))} · J+{joursDepuisChaleur}
+                        </p>
+                      ) : vache.etat === "REPOS" && vache.dernierVelage ? (
+                        <p className="text-sm font-semibold text-slate-800">Vêlage · {formatDateCompacte(new Date(vache.dernierVelage))}</p>
+                      ) : vache.derniereSaillie ? (
+                        <p className="text-sm font-semibold text-slate-800">{vache.saillieType === "IA" ? "IA" : "Saillie"} · {formatDateCompacte(new Date(vache.derniereSaillie))}</p>
+                      ) : vache.derniereChaleur ? (
+                        <p className="text-sm font-semibold text-slate-800">Dernière chaleur · {formatDateCompacte(new Date(vache.derniereChaleur))}</p>
+                      ) : null}
+                      {(categorie || vache.taureauNom) && (
+                        <p className="text-sm text-slate-600">{[categorie, vache.taureauNom].filter(Boolean).join(" · ")}</p>
+                      )}
+                      {vache.derniereSaillie && new Date(vache.derniereSaillie) > now && (
+                        <p className="text-sm font-semibold text-red-700">Saillie datée dans le futur</p>
+                      )}
+                    </div>
 
-                  <div data-repro-menu className="relative shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setConfirmVideId(null);
-                        setConfirmDeleteSaillieId(null);
-                        setMenuVacheId((id) => id === vache.id ? null : vache.id);
-                      }}
-                      aria-label={`Actions pour ${vache.nutrav}`}
-                      aria-expanded={menuVacheId === vache.id}
-                      aria-haspopup="menu"
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 transition hover:bg-gray-50 hover:text-gray-800"
-                    >
-                      <MoreHorizontal size={20} />
-                    </button>
+                    {!selectionMode && (
+                      <div className="flex items-center gap-2">
+                        {vache.etat === "ROSE" && vache.dateVelagePrevue && (
+                          <Link href={`/velage?nouveau=1&mere=${encodeURIComponent(vache.nutrav)}`}
+                            className="inline-flex min-h-11 items-center rounded-xl bg-[#f0f995] px-3 text-sm font-bold text-emerald-950 hover:bg-lime-200">
+                            Saisir le vêlage
+                          </Link>
+                        )}
+                        {vache.aEchographier && (
+                          <button type="button" onClick={() => openEchoForm(vache)}
+                            className="min-h-11 rounded-xl bg-amber-100 px-3 text-sm font-bold text-amber-950 hover:bg-amber-200">
+                            Saisir l’écho
+                          </button>
+                        )}
+                        {vache.priorite === "CHALEUR" && !vache.aEchographier && (
+                          <button type="button" onClick={() => retourPossible ? openChaleurForm(vache) : openSaillieForm(vache)}
+                            className="min-h-11 rounded-xl bg-emerald-50 px-3 text-sm font-bold text-emerald-950 hover:bg-emerald-100">
+                            {retourPossible ? "Noter une chaleur" : "Saillie / IA"}
+                          </button>
+                        )}
+                      </div>
+                    )}
 
-                    {menuVacheId === vache.id && (
-                      <div
-                        role="menu"
-                        className="absolute right-0 top-full z-30 mt-1 w-56 overflow-hidden rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl"
+                    <div data-repro-menu className="relative shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmVideId(null);
+                          setConfirmDeleteSaillieId(null);
+                          setMenuVacheId((id) => id === vache.id ? null : vache.id);
+                        }}
+                        aria-label={`Actions pour ${vache.nutrav}`}
+                        aria-expanded={menuVacheId === vache.id}
+                        aria-haspopup="menu"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 transition hover:bg-gray-50 hover:text-gray-800"
                       >
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => { setMenuVacheId(null); openChaleurForm(vache); }}
-                          className="flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-pink-700 hover:bg-pink-50"
+                        <MoreHorizontal size={20} />
+                      </button>
+
+                      {menuVacheId === vache.id && (
+                        <div
+                          role="menu"
+                          className="absolute right-0 top-full z-30 mt-1 w-56 overflow-hidden rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl"
                         >
-                          <ChaleurIcon size={18} />
-                          Chaleur
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => { setMenuVacheId(null); openSaillieForm(vache); }}
-                          className="flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-fuchsia-700 hover:bg-fuchsia-50"
-                        >
-                          <SaillieIcon size={18} />
-                          Saillie / IA
-                        </button>
-                        {vache.aEchographier && vache.saillieId && (
                           <button
                             type="button"
                             role="menuitem"
-                            onClick={() => { setMenuVacheId(null); openEchoForm(vache); }}
-                            className="flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-blue-700 hover:bg-blue-50"
+                            onClick={() => { setMenuVacheId(null); openChaleurForm(vache); }}
+                            className="flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-pink-700 hover:bg-pink-50"
                           >
-                            <CheckCircle size={18} />
-                            Échographie
+                            <ChaleurIcon size={18} />
+                            Chaleur
                           </button>
-                        )}
-                        <Link
-                          role="menuitem"
-                          href={`/troupeau/${vache.nutrav}`}
-                          className="flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-                        >
-                          <Eye size={18} />
-                          Voir la fiche
-                        </Link>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => { setMenuVacheId(null); openSaillieForm(vache); }}
+                            className="flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-fuchsia-700 hover:bg-fuchsia-50"
+                          >
+                            <SaillieIcon size={18} />
+                            Saillie / IA
+                          </button>
+                          {vache.aEchographier && vache.saillieId && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => { setMenuVacheId(null); openEchoForm(vache); }}
+                              className="flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-blue-700 hover:bg-blue-50"
+                            >
+                              <CheckCircle size={18} />
+                              Échographie
+                            </button>
+                          )}
+                          <Link
+                            role="menuitem"
+                            href={`/troupeau/${vache.nutrav}`}
+                            className="flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                          >
+                            <Eye size={18} />
+                            Voir la fiche
+                          </Link>
 
-                        {vache.saillieId && (
-                          <>
-                            <div className="my-1 border-t border-gray-100" />
-                            {vache.etat !== "ROUGE" && vache.etat !== "REPOS" && (
-                              confirmVideId === vache.id ? (
-                                <div className="rounded-lg bg-blue-50 p-2.5">
-                                  <p className="mb-2 text-xs font-medium text-blue-800">Marquer cette vache vide ?</p>
+                          {vache.saillieId && (
+                            <>
+                              <div className="my-1 border-t border-gray-100" />
+                              {vache.etat !== "ROUGE" && vache.etat !== "REPOS" && (
+                                confirmVideId === vache.id ? (
+                                  <div className="rounded-lg bg-blue-50 p-2.5">
+                                    <p className="mb-2 text-xs font-medium text-blue-800">Marquer cette vache vide ?</p>
+                                    <div className="flex gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => marquerVide(vache)}
+                                        disabled={saving}
+                                        className="flex-1 rounded-lg bg-blue-600 px-2 py-1.5 text-xs font-semibold text-white"
+                                      >
+                                        Confirmer
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmVideId(null)}
+                                        className="rounded-lg px-2 py-1.5 text-xs text-gray-600"
+                                      >
+                                        Annuler
+                                      </button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => setConfirmVideId(vache.id)}
+                                    className="flex min-h-10 w-full items-center rounded-lg px-3 py-2 text-left text-sm text-gray-600 hover:bg-gray-50"
+                                  >
+                                    Marquer vide
+                                  </button>
+                                )
+                              )}
+
+                              {confirmDeleteSaillieId === vache.id ? (
+                                <div className="rounded-lg bg-red-50 p-2.5">
+                                  <p className="mb-2 text-xs font-medium text-red-800">Supprimer la saillie enregistrée ?</p>
                                   <div className="flex gap-2">
                                     <button
                                       type="button"
-                                      onClick={() => marquerVide(vache)}
+                                      onClick={() => deleteSaillie(vache)}
                                       disabled={saving}
-                                      className="flex-1 rounded-lg bg-blue-600 px-2 py-1.5 text-xs font-semibold text-white"
+                                      className="flex-1 rounded-lg bg-red-600 px-2 py-1.5 text-xs font-semibold text-white"
                                     >
-                                      Confirmer
+                                      Supprimer
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() => setConfirmVideId(null)}
+                                      onClick={() => setConfirmDeleteSaillieId(null)}
                                       className="rounded-lg px-2 py-1.5 text-xs text-gray-600"
                                     >
                                       Annuler
@@ -1129,56 +1210,28 @@ function ReproductionContent() {
                                 <button
                                   type="button"
                                   role="menuitem"
-                                  onClick={() => setConfirmVideId(vache.id)}
-                                  className="flex min-h-10 w-full items-center rounded-lg px-3 py-2 text-left text-sm text-gray-600 hover:bg-gray-50"
+                                  onClick={() => setConfirmDeleteSaillieId(vache.id)}
+                                  className="flex min-h-10 w-full items-center rounded-lg px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50"
                                 >
-                                  Marquer vide
+                                  Saillie incorrecte
                                 </button>
-                              )
-                            )}
-
-                            {confirmDeleteSaillieId === vache.id ? (
-                              <div className="rounded-lg bg-red-50 p-2.5">
-                                <p className="mb-2 text-xs font-medium text-red-800">Supprimer la saillie enregistrée ?</p>
-                                <div className="flex gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => deleteSaillie(vache)}
-                                    disabled={saving}
-                                    className="flex-1 rounded-lg bg-red-600 px-2 py-1.5 text-xs font-semibold text-white"
-                                  >
-                                    Supprimer
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setConfirmDeleteSaillieId(null)}
-                                    className="rounded-lg px-2 py-1.5 text-xs text-gray-600"
-                                  >
-                                    Annuler
-                                  </button>
-                                </div>
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => setConfirmDeleteSaillieId(vache.id)}
-                                className="flex min-h-10 w-full items-center rounded-lg px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50"
-                              >
-                                Saillie incorrecte
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    )}
+                              )}
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
-              </article>
+                  {!selectionMode && <CowReproTimeline vache={vache} />}
+                </article>
+              </Fragment>
             );
           })}
           {filtered.length === 0 && (
-            <div className="text-center text-gray-500 py-12 bg-white rounded-xl shadow">Aucune vache dans cette catégorie</div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600">
+              {normalizedQuery ? "Aucune femelle trouvée." : groupedPriorities ? "Aucune priorité pour le moment." : "Aucune femelle dans cette vue."}
+              {groupedPriorities && <button type="button" onClick={() => changeFilter("TOUS")} className="mx-auto mt-2 block min-h-11 font-bold text-emerald-900 underline">Voir toutes les femelles</button>}
+            </div>
           )}
         </div>
       )}
