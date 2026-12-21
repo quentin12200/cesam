@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Plus } from "lucide-react";
+import { Pin, Plus } from "lucide-react";
 import { getMomentActuel } from "@/lib/evenements-sanitaires";
 import { normaliserNutrav } from "@/lib/identification";
 import { useRouter } from "next/navigation";
@@ -60,6 +60,7 @@ export default function VelageFormWrapper({ initialOpen = false, initialMere = "
   const [creationPereEnCours, setCreationPereEnCours] = useState(false);
   const pereSaisi = useRef(false);
   const rechercheMere = useRef(0);
+  const [postItMere, setPostItMere] = useState<{ nutrav: string; texte: string } | null>(null);
 
   function reinitialiserPere() {
     pereSaisi.current = false;
@@ -129,13 +130,18 @@ export default function VelageFormWrapper({ initialOpen = false, initialMere = "
       const data = await res.json();
       if (rechercheMere.current !== recherche) return;
       setMereNom(data.nobovi);
+      setPostItMere(typeof data.postItVelage === "string" ? { nutrav, texte: data.postItVelage } : null);
+      if (editing) return;
       const nom = data.saillies?.[0]?.taureau?.nopere ?? data.saillies?.[0]?.pereNom ?? "";
       if (nom && !pereSaisi.current) { setPereNom(nom); setPereAuto(true); }
       const attribue = capteurs.find((c) => c.actif && c.animalNutrav === nutrav);
       if (attribue) setCapteur(String(attribue.numero));
     } catch {}
-  }, [capteurs]);
-  useEffect(() => { if (!editing && initialOpen && initialMere) void chargerMere(initialMere); }, [chargerMere, editing, initialMere, initialOpen]);
+  }, [capteurs, editing]);
+  useEffect(() => {
+    const nutrav = initialVelage?.vacheNutrav ?? (initialOpen ? initialMere : "");
+    if (nutrav) void chargerMere(nutrav);
+  }, [chargerMere, initialMere, initialOpen, initialVelage?.vacheNutrav]);
 
   function changerMere(value: string) {
     const n = value.toUpperCase();
@@ -143,12 +149,16 @@ export default function VelageFormWrapper({ initialOpen = false, initialMere = "
     reinitialiserPere();
     setMere(n);
     setMereNom(null);
+    setPostItMere(null);
     if (debounce.current) clearTimeout(debounce.current);
     debounce.current = setTimeout(() => void chargerMere(n), 500);
   }
   function selectionnerMere(suggestion: ProchaineAVeler) {
     if (debounce.current) clearTimeout(debounce.current);
-    if (suggestion.nutrav !== mere) reinitialiserPere();
+    if (suggestion.nutrav !== mere) {
+      reinitialiserPere();
+      setPostItMere(null);
+    }
     setMere(suggestion.nutrav);
     setMereNom(suggestion.nobovi);
     setSuggestionsOpen(false);
@@ -184,7 +194,7 @@ export default function VelageFormWrapper({ initialOpen = false, initialMere = "
       return qualificatif === "MORT_NEE" ? presents.map((veau) => ({ ...veau, statut: "VIVANT" as const })) : presents;
     });
   }
-  function reset() { rechercheMere.current++; if (debounce.current) clearTimeout(debounce.current); reinitialiserPere(); setMere(""); setMereNom(null); setDate(today); setVeaux([{ ...vide(), nutrav: numeroVeauPropose, nunati: numeroNationalPropose }]); setQualificatif("NORMAL"); setPrecision("SEULE"); setCapteur(""); setMoment(""); setNotes(""); setComplications(new Set()); }
+  function reset() { rechercheMere.current++; if (debounce.current) clearTimeout(debounce.current); reinitialiserPere(); setMere(""); setMereNom(null); setPostItMere(null); setDate(today); setVeaux([{ ...vide(), nutrav: numeroVeauPropose, nunati: numeroNationalPropose }]); setQualificatif("NORMAL"); setPrecision("SEULE"); setCapteur(""); setMoment(""); setNotes(""); setComplications(new Set()); }
   function fermer() {
     if (editing) {
       closeToOrigin("/velage");
@@ -237,6 +247,16 @@ export default function VelageFormWrapper({ initialOpen = false, initialMere = "
         {lotBoucles && lotBoucles.restantes <= Math.ceil(lotBoucles.quantite * 0.25) && <div className={`rounded-lg border px-3 py-2 text-sm ${lotBoucles.restantes === 0 ? "border-red-300 bg-red-50 text-red-800" : "border-amber-200 bg-amber-50 text-amber-800"}`}>{lotBoucles.restantes === 0 ? "Lot de boucles épuisé. Ajoutez un nouveau lot dans les Paramètres." : "Le lot de boucles arrive bientôt à sa fin. Pensez à commander un nouveau lot."}</div>}
         <div className="grid grid-cols-2 gap-3"><div className="relative"><label className="block text-sm font-medium mb-1">NUTRAV de la vache</label><input value={mere} onFocus={() => { if (!editing) setSuggestionsOpen(true); }} onKeyDown={(e) => { if (e.key === "Escape") setSuggestionsOpen(false); }} onChange={(e) => { changerMere(e.target.value); setSuggestionsOpen(true); }} readOnly={editing} required role="combobox" aria-autocomplete="list" aria-expanded={!editing && suggestionsOpen} aria-controls="prochaines-a-veler" autoComplete="off" className={`w-full border rounded-lg px-3 py-2.5 font-mono ${editing ? "bg-gray-100 text-gray-700" : ""}`} />{mereNom && <p className="text-xs text-emerald-600 mt-1">{mereNom}</p>}{!editing && suggestionsOpen && <div id="prochaines-a-veler" className="absolute left-0 right-0 z-30 mt-1 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg"><div className="flex items-center justify-between border-b border-gray-100 px-3 py-2"><p className="text-xs font-semibold text-gray-700">Prochaines à vêler</p><button type="button" onClick={() => setSuggestionsOpen(false)} className="min-h-8 px-2 text-xs font-medium text-gray-500">Fermer</button></div><div className="max-h-64 overflow-y-auto">{suggestionsMere.length > 0 ? suggestionsMere.map((suggestion) => <button key={suggestion.nutrav} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => selectionnerMere(suggestion)} className="flex min-h-12 w-full items-center justify-between gap-2 border-b border-gray-50 px-3 py-2 text-left last:border-0"><span className="min-w-0"><span className="block font-mono text-sm font-semibold text-gray-900">{suggestion.nutrav}</span>{suggestion.nobovi && <span className="block truncate text-xs text-gray-600">{suggestion.nobovi}</span>}</span><span className="shrink-0 text-xs text-gray-500">{new Date(suggestion.dateVelagePrevue).toLocaleDateString("fr-FR")}</span></button>) : <p className="px-3 py-3 text-xs text-gray-500">Aucune vache trouvée</p>}</div></div>}</div><div><label className="block text-sm font-medium mb-1">Date du vêlage</label><input type="date" value={date} onChange={(e) => setDate(e.target.value)} required className="w-full border rounded-lg px-3 py-2.5" /></div></div>
         {editing && <p className="rounded-lg bg-gray-50 px-3 py-2 text-xs leading-5 text-gray-600">La mère ne peut pas encore être modifiée sur un vêlage déjà enregistré, afin d’éviter des incohérences dans la reproduction, le tarissement et les événements associés.</p>}
+        {postItMere?.nutrav === mere && (
+          <section role="status" aria-label="Post-it de la mère"
+            className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-950">
+            <Pin size={18} aria-hidden="true" className="mt-0.5 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-sm font-bold">Post-it de la mère · {mere}</p>
+              <p className="whitespace-pre-wrap break-words text-base font-semibold">{postItMere.texte}</p>
+            </div>
+          </section>
+        )}
         <div><label className="block text-sm font-medium mb-1.5">Déroulement</label><div className="grid grid-cols-2 gap-2">{QUALIFICATIFS.map((q) => <button key={q.value} type="button" onClick={() => changerQualificatif(q.value)} className={`min-h-11 py-2.5 rounded-lg text-sm font-semibold border ${qualificatif === q.value ? `${q.color} text-white` : "border-gray-200 bg-white"}`}>{q.label}</button>)}</div></div>
         {!!PRECISIONS[qualificatif].length && <div><label className="block text-xs text-gray-500 mb-1.5">Précision</label><div className="grid grid-cols-2 gap-2">{PRECISIONS[qualificatif].map((p) => <button key={p.value} type="button" onClick={() => setPrecision(p.value)} className={`min-h-11 py-2 rounded-lg text-sm border ${precision === p.value ? "border-gray-500 bg-gray-100 font-semibold" : "border-gray-200"}`}>{p.label}</button>)}</div></div>}
         {qualificatif !== "AVORTEMENT" && <div className="space-y-2.5">
