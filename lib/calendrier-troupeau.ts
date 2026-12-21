@@ -68,7 +68,9 @@ export interface EvenementCalendrier {
   type: TypeEvenement;
   titre: string;
   detail?: string;
+  echeance?: string;
   animal?: { nutrav: string; nom: string | null };
+  numerosAnimaux?: string[];
   href: string;
   /** Vrai si la date d'origine est passée : la tâche attend toujours. */
   enAttente?: boolean;
@@ -117,14 +119,15 @@ export function evenementsGestations(gestations: GestationEnCours[], aujourdhui:
     const terme = gestation.dateVelagePrevue;
     const { jour, enAttente } = jourAffichage(terme, aujourdhui);
     const joursAvantTerme = Math.round((jourDe(terme).getTime() - jourDe(aujourdhui).getTime()) / JOUR_MS);
-    const capteur = !gestation.capteurPose && joursAvantTerme <= 23 ? " · capteur à poser" : "";
+    const capteur = !gestation.capteurPose && joursAvantTerme <= 23 ? "Capteur à poser" : undefined;
     evenements.push({
       id: `velage:${gestation.id}`,
       jour,
       categorie: "repro",
       type: "VELAGE",
       titre: "Vêlage prévu",
-      detail: (enAttente ? `Terme passé le ${formatDateCourte(terme)}` : `Terme le ${formatDateCourte(terme)}`) + capteur,
+      echeance: `${enAttente ? "Terme passé le" : "Terme le"} ${formatDateCourte(terme)}`,
+      detail: capteur,
       animal: gestation.animal,
       href: "/velage",
       enAttente,
@@ -140,7 +143,10 @@ export function evenementsGestations(gestations: GestationEnCours[], aujourdhui:
         categorie: "sante",
         type: "BOLUS",
         titre: "Bolus ou Métrabol avant vêlage",
-        detail: `À donner jusqu’au ${formatDateCourte(fermeture)} (J-45 à J-21)`,
+        echeance: bolus.enAttente
+          ? `À donner jusqu’au ${formatDateCourte(fermeture)}`
+          : `Du ${formatDateCourte(ouverture)} au ${formatDateCourte(fermeture)}`,
+        detail: "J-45 à J-21",
         animal: gestation.animal,
         href: "/sanitaire",
         enAttente: bolus.enAttente,
@@ -173,7 +179,8 @@ export function evenementsEchos(echos: EchoAFaire[], aujourdhui: Date): Evenemen
       categorie: "repro",
       type: "ECHO",
       titre: "Écho à faire",
-      detail: [libelleMotifEcho(echo.motif), echo.date && enAttente ? `prévue le ${formatDateCourte(echo.date)}` : null].filter(Boolean).join(" · ") || undefined,
+      echeance: echo.date ? `Prévue le ${formatDateCourte(echo.date)}` : undefined,
+      detail: libelleMotifEcho(echo.motif) ?? undefined,
       animal: echo.animal,
       href: "/reproduction",
       enAttente,
@@ -205,7 +212,8 @@ export function evenementsRetoursChaleur(
       categorie: "repro" as const,
       type: "RETOUR_CHALEUR" as const,
       titre: "Retour en chaleur à surveiller",
-      detail: `Jusqu’au ${formatDateCourte(fin)} (chaleur du ${formatDateCourte(chaleur.derniereChaleur)})`,
+      echeance: `Du ${formatDateCourte(debut)} au ${formatDateCourte(fin)}`,
+      detail: `Chaleur du ${formatDateCourte(chaleur.derniereChaleur)}`,
       animal: chaleur.animal,
       href: fiche(chaleur.animal.nutrav),
       enAttente,
@@ -219,17 +227,18 @@ export function evenementsRetoursChaleur(
 export function evenementsVaccins(actions: ActionAgenda[], aujourdhui: Date): EvenementCalendrier[] {
   return regrouperActionsAgenda(actions).map((groupe) => {
     const jour = dateAffichageActionAgenda(groupe, aujourdhui);
-    const animaux = groupe.actions.map((action) => action.nutrav);
+    const numerosAnimaux = [...new Set(groupe.actions.map((action) => action.nutrav))];
     const fenetre = groupe.dateMin === groupe.dateMax
-      ? `le ${formatDateCourte(new Date(groupe.dateMin))}`
-      : `du ${formatDateCourte(new Date(groupe.dateMin))} au ${formatDateCourte(new Date(groupe.dateMax))}`;
+      ? `Le ${formatDateCourte(new Date(groupe.dateMin))}`
+      : `Du ${formatDateCourte(new Date(groupe.dateMin))} au ${formatDateCourte(new Date(groupe.dateMax))}`;
     return {
       id: `vaccin:${groupe.cle}`,
       jour,
       categorie: "sante" as const,
       type: "VACCIN" as const,
       titre: `${groupe.medicamentNom} · ${groupe.etapeLabel}`,
-      detail: `${animaux.length > 1 ? `${animaux.length} animaux` : "1 animal"} (${animaux.slice(0, 6).join(", ")}${animaux.length > 6 ? "…" : ""}) · ${fenetre}`,
+      numerosAnimaux,
+      echeance: fenetre,
       href: "/sanitaire/vaccins",
       enAttente: groupe.statut === "EN_RETARD" || groupe.statut === "A_FAIRE",
     };
@@ -253,6 +262,7 @@ export function evenementsFinsAttente(fins: FinAttente[], aujourdhui: Date): Eve
       categorie: "sante" as const,
       type: "FIN_ATTENTE" as const,
       titre: "Fin du délai d’attente viande",
+      echeance: `Fin du délai le ${formatDateCourte(fin.dateFinViande)}`,
       detail: fin.medicamentNom,
       animal: fin.animal,
       href: fiche(fin.animal.nutrav),
@@ -276,7 +286,8 @@ export function evenementsBouclages(veaux: VeauABoucler[], aujourdhui: Date): Ev
       categorie: "veaux" as const,
       type: "BOUCLAGE" as const,
       titre: "Bouclage à faire",
-      detail: `Né le ${formatDateCourte(veau.naissance)} (${pluriel(age, "jour")})`,
+      echeance: `Né le ${formatDateCourte(veau.naissance)}`,
+      detail: pluriel(age, "jour"),
       animal: veau.animal,
       href: "/troupeau/identification",
       enAttente: age > 0,
@@ -301,7 +312,8 @@ export function evenementsSevrages(sevrages: SevrageAPrevoir[], aujourdhui: Date
       categorie: "veaux" as const,
       type: "SEVRAGE" as const,
       titre: sevrage.tarirLaMere ? "Sevrage et tarissement" : "Sevrage à prévoir",
-      detail: `Mère ${sevrage.mere.nutrav}${enAttente ? ` · âge atteint le ${formatDateCourte(sevrage.dateSeuil)}` : ""}`,
+      echeance: `${enAttente ? "Âge atteint" : "Âge de sevrage"} le ${formatDateCourte(sevrage.dateSeuil)}`,
+      detail: `Mère ${sevrage.mere.nutrav}`,
       animal: { nutrav: sevrage.veau.nutrav, nom: sevrage.veau.nom },
       href: "/troupeau/sevrage",
       enAttente,

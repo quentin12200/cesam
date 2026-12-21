@@ -39,26 +39,38 @@ function libelleJour(cle: string) {
 }
 
 function CarteEvenement({ evenement, date }: { evenement: EvenementCalendrier; date?: string }) {
+  const { animal, numerosAnimaux = [], echeance } = evenement;
+  const numeros = animal ? [animal.nutrav] : numerosAnimaux;
+
   return (
     <li
       className="flex items-start gap-3 rounded-2xl border border-l-4 border-gray-100 bg-white px-3 py-2.5 shadow-sm"
       style={{ borderLeftColor: COULEUR[evenement.categorie] }}
     >
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-bold text-gray-900">{evenement.titre}</p>
-        {evenement.animal && (
-          <Link
-            href={`/troupeau/${encodeURIComponent(evenement.animal.nutrav)}`}
-            className="mt-0.5 inline-flex min-h-8 items-center gap-1.5 text-sm text-green-800 underline-offset-2 hover:underline"
-          >
-            <span className="font-mono font-bold">{evenement.animal.nutrav}</span>
-            {evenement.animal.nom && <span className="text-gray-700">{evenement.animal.nom}</span>}
-          </Link>
+      <div className="min-w-0 flex-1 space-y-1">
+        {numeros.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {numeros.map((numero) => (
+              <Link
+                key={numero}
+                href={`/troupeau/${encodeURIComponent(numero)}`}
+                className="inline-flex min-h-9 items-center rounded-lg bg-green-50 px-2.5 font-mono text-lg leading-tight font-bold text-green-900 hover:bg-green-100"
+              >
+                {numero}
+              </Link>
+            ))}
+            {animal?.nom && <span className="text-xs font-medium text-gray-700">{animal.nom}</span>}
+          </div>
         )}
+        {echeance ? (
+          <p className="text-sm font-bold text-gray-900">{echeance}</p>
+        ) : date && (
+          <time dateTime={evenement.jour} className="block text-sm font-bold text-gray-900">{date}</time>
+        )}
+        <p className="text-xs font-medium text-gray-700">{evenement.titre}</p>
         {evenement.detail && <p className="text-xs text-gray-600">{evenement.detail}</p>}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
-        {date && <time dateTime={evenement.jour} className="text-right text-xs font-medium text-gray-600">{date}</time>}
         {evenement.enAttente && (
           <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">À faire</span>
         )}
@@ -255,7 +267,8 @@ export default function CalendrierClient({
                               className="truncate rounded border-l-[3px] bg-gray-50 pl-1 text-[11px] leading-5 text-gray-800"
                               style={{ borderLeftColor: COULEUR[evenement.categorie] }}
                             >
-                              {LIBELLE_COURT[evenement.type]}{evenement.animal ? ` ${evenement.animal.nutrav}` : ""}
+                              <span className="font-bold">{evenement.animal?.nutrav ?? evenement.numerosAnimaux?.[0]}</span>{" "}
+                              {LIBELLE_COURT[evenement.type]}
                             </span>
                           ))}
                           {liste.length > 2 && <span className="px-1 text-[11px] font-semibold text-gray-600">+{liste.length - 2}</span>}
