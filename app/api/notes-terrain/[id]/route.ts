@@ -1,3 +1,4 @@
+import { ANIMAL_POST_IT_PREFIX } from "@/lib/animal-post-it";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logAction } from "@/lib/action-log";
@@ -7,6 +8,9 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+  if (id.startsWith(ANIMAL_POST_IT_PREFIX)) {
+    return NextResponse.json({ error: "Note non trouvée" }, { status: 404 });
+  }
   const body = await request.json();
 
   const prev = await prisma.noteTerrain.findUnique({ where: { id } });
@@ -38,6 +42,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+  if (id.startsWith(ANIMAL_POST_IT_PREFIX)) {
+    return NextResponse.json({ error: "Note non trouvée" }, { status: 404 });
+  }
 
   const note = await prisma.noteTerrain.findUnique({ where: { id } });
   if (!note) return NextResponse.json({ error: "Note non trouvée" }, { status: 404 });

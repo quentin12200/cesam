@@ -1,3 +1,4 @@
+import { ANIMAL_POST_IT_PREFIX } from "@/lib/animal-post-it";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { webpush } from "@/lib/push";
@@ -8,7 +9,10 @@ export async function GET(request: NextRequest) {
   // ?historique=1 renvoie tout l'historique (notes traitées incluses).
   const historique = request.nextUrl.searchParams.get("historique") === "1";
   const notes = await prisma.noteTerrain.findMany({
-    where: historique ? undefined : { traitee: false },
+    where: {
+      NOT: { id: { startsWith: ANIMAL_POST_IT_PREFIX } },
+      ...(historique ? {} : { traitee: false }),
+    },
     orderBy: { createdAt: "desc" },
     take: historique ? 300 : undefined,
   });

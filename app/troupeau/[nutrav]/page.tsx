@@ -1,3 +1,5 @@
+import AnimalPostIt from "./AnimalPostIt";
+import { animalPostItId, lireAnimalPostIt } from "@/lib/animal-post-it";
 import CalvingIcon from "@/components/CalvingIcon";
 import MaternalPerformance from "./MaternalPerformance";
 import { deploymentEnvironment } from "@/lib/database-guard";
@@ -267,6 +269,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
   ]);
 
   if (!animal) notFound();
+  const noteEpinglee = await prisma.noteTerrain.findUnique({ where: { id: animalPostItId(animal.id) }, select: { texte: true } });
   // Read-only, using existing animal, weighing and exit records.
 
 
@@ -989,6 +992,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
         </div>
       </div>
       )}
+      <AnimalPostIt key={animal.id} nutrav={animal.nutrav} initial={lireAnimalPostIt(noteEpinglee?.texte)} isFemelle={isFemelle} />
       {/* Onglets */}
       <nav aria-label="Rubriques de la fiche" className="sticky top-0 z-30 bg-[#faf8f4] px-2 py-2 sm:px-3">
           <div className="flex gap-1 rounded-2xl border border-emerald-900/10 bg-white p-1 shadow-sm sm:gap-2">

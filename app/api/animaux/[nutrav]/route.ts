@@ -1,3 +1,4 @@
+import { animalPostItId, lireAnimalPostIt } from "@/lib/animal-post-it";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logAction } from "@/lib/action-log";
@@ -42,7 +43,9 @@ export async function GET(
     return NextResponse.json({ error: "Animal non trouvé" }, { status: 404 });
   }
 
-  return NextResponse.json(animal);
+  const note = await prisma.noteTerrain.findUnique({ where: { id: animalPostItId(animal.id) }, select: { texte: true } });
+  const postIt = lireAnimalPostIt(note?.texte);
+  return NextResponse.json({ ...animal, postItVelage: postIt?.rappelVelage ? postIt.texte : null });
 }
 
 export async function PATCH(
