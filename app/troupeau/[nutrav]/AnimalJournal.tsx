@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { tempsEcouleFrise } from "@/lib/animal-frise-age";
 import Link from "next/link";
 import { Activity, Baby, ChevronDown, HeartPulse, Scale, ChevronRight, Syringe, CalendarDays, Leaf } from "lucide-react";
 import CalvingIcon from "@/components/CalvingIcon";
@@ -19,7 +20,7 @@ export type JournalEntry = {
   title: string;
   detail?: string;
   link?: { href: string; label: string };
-  calves?: { href: string; label: string }[];
+  calves?: { key: string; href?: string; label: string; details: string }[];
   breedingId?: string;
   naissance?: boolean;
   ivv?: number;
@@ -30,8 +31,21 @@ const dateFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeZ
 const filters = ["all", "repro", "sante", "pesees"] as const;
 const pageSize = 8;
 
-export default function AnimalJournal({ entries, alerts, registryHref, frise, initialLimit = pageSize }: {
+function VeauxFrise({ calves }: { calves?: JournalEntry["calves"] }) {
+  if (!calves?.length) return null;
+  return <ul className="mb-1 ml-7 space-y-0.5 sm:ml-9">
+    {calves.map(veau => <li key={veau.key} className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-slate-600">
+      {veau.href
+        ? <Link className="inline-flex min-h-9 items-center break-words font-semibold text-emerald-800 underline" href={veau.href}>{veau.label}</Link>
+        : <span className="py-2 font-semibold">{veau.label}</span>}
+      {veau.details && <span className="min-w-0 break-words">{veau.details}</span>}
+    </li>)}
+  </ul>;
+}
+
+export default function AnimalJournal({ entries, alerts, registryHref, frise, dateReference, initialLimit = pageSize }: {
   entries: JournalEntry[];
+  dateReference: string;
   alerts: { key: string; label: string; date: string; late: boolean; href: string }[];
   registryHref?: string;
   initialLimit?: number;
@@ -77,7 +91,10 @@ export default function AnimalJournal({ entries, alerts, registryHref, frise, in
       <ol>
         {Array.from(jours).slice(0,limit).map(([jour,actes])=>(
           <li key={jour} className="relative grid grid-cols-[4.3rem_1fr] gap-x-3 sm:grid-cols-[7rem_1fr] sm:gap-x-5">
-            <time dateTime={actes[0].date} className="pt-3 text-right text-xs font-semibold tabular-nums text-slate-600 sm:text-sm">{jour}</time>
+            <div className="pt-3 text-right tabular-nums">
+              <time dateTime={actes[0].date} className="block text-xs font-semibold text-slate-600 sm:text-sm">{jour}</time>
+              <span className="block text-[11px] leading-tight text-slate-500">{tempsEcouleFrise(actes[0].date, dateReference)}</span>
+            </div>
             <div className="relative min-w-0 border-l-2 border-emerald-100 pb-2 pl-3 sm:pl-5">
               <span aria-hidden="true" className="absolute -left-[6px] top-[17px] size-2.5 rounded-full bg-emerald-700 ring-4 ring-white"/>
               {actes.map(acte=>{
@@ -96,7 +113,7 @@ export default function AnimalJournal({ entries, alerts, registryHref, frise, in
                 const style = "flex min-h-11 items-center gap-2 rounded-lg py-1.5 sm:px-2";
                 return <div key={acte.id} className="border-b border-slate-100 last:border-0">
                   {acte.link ? <a href={acte.link.href} title={acte.link.label} className={style+" hover:bg-emerald-50"}>{contenu}</a> : <div className={style}>{contenu}</div>}
-                  {acte.calves?.map(veau=><Link className="ml-6 inline-flex min-h-10 items-center text-xs font-semibold text-emerald-800 underline" key={veau.href} href={veau.href}>{veau.label}</Link>)}
+                  <VeauxFrise calves={acte.calves} />
                 </div>;
               })}
             </div>
@@ -161,7 +178,7 @@ export default function AnimalJournal({ entries, alerts, registryHref, frise, in
                   </summary>
                   <div className="ml-10 rounded-lg bg-slate-50 px-3 py-1 text-sm text-slate-700">
                     {entry.detail && <p className="pt-2">{entry.detail}</p>}
-                    {entry.calves?.map((calf) => <Link key={calf.href} href={calf.href} className="flex min-h-11 items-center font-semibold text-green-800 underline">{calf.label}</Link>)}
+                    <VeauxFrise calves={entry.calves} />
                     {entry.link && <Link href={entry.link.href} className="flex min-h-11 items-center font-semibold text-green-800 underline">{entry.link.label}</Link>}
                   </div>
                 </details>

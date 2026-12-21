@@ -163,8 +163,9 @@ async function getAnimal(nutrav: string, onglet: string) {
       velagesVache: {
         orderBy: { date: "desc" },
         include: {
-          veau: { select: { nutrav: true, nobovi: true, danais: true, sexbov: true, statut: true, sevreFait: true } },
-          veauxDetails: { include: { animal: { select: { nutrav: true, nobovi: true, danais: true, sexbov: true, statut: true, sevreFait: true } } } },
+          veau: { select: { nutrav: true, nobovi: true, danais: true, sexbov: true, statut: true, sevreFait: true, pereNomManuel: true, pereTravailManuel: true, taureau: { select: { nopere: true, nupere: true } } } },
+          gestation: { select: { saillie: { select: { taureau: { select: { nopere: true, nupere: true } } } } } },
+          veauxDetails: { include: { animal: { select: { nutrav: true, nobovi: true, danais: true, sexbov: true, statut: true, sevreFait: true, pereNomManuel: true, pereTravailManuel: true, taureau: { select: { nopere: true, nupere: true } } } } } },
         },
       },
       velageVeau: {
@@ -540,6 +541,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
       friseComplement.push({id:"soin-"+evt.id,date:evt.date.toISOString(),category:"sante",title,detail:[evt.temperature!=null ? evt.temperature+" °C" : null,evt.description].filter(Boolean).join(" · "),link:{href:soinHref("evt-"+evt.id),label:"Voir le soin"}});
     }
   }
+  const dateFrise = new Date();
   const journalEntries: JournalEntry[] = onglet === "identite" ? [
     ...friseComplement,
     ...animal.saillies.flatMap((saillie): JournalEntry[] => {
@@ -581,15 +583,37 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
     }),
     ...animal.velagesVache.map((velage, index): JournalEntry => {
       const calves = velage.veauxDetails.length
-        ? velage.veauxDetails.flatMap((veau) => veau.animal ? [veau.animal] : [])
-        : velage.veau ? [velage.veau] : [];
+        ? velage.veauxDetails.map(v => ({
+            key: v.id, calf: v.animal ?? (velage.veau?.nutrav === v.nutrav ? velage.veau : null),
+            number: v.nutrav, name: v.nom, sex: v.sexe, stillborn: v.statut === "MORT_NE",
+          }))
+        : velage.veau ? [{
+            key: velage.veau.nutrav, calf: velage.veau, number: null, name: null,
+            sex: null, stillborn: ["MORT_NEE", "MORT_NE"].includes(velage.qualificatif),
+          }] : [];
       return {
         id: `velage-${velage.id}`,
         ivv: ivvList[index]?.ivv,
         date: velage.date.toISOString(),
         category: "repro",
-        title: ["Vêlage", ...calves.map((calf) => [calf.nutrav, calf.nobovi].filter(Boolean).join(" "))].join(" · "),
-        calves: calves.map((calf) => ({ href: `/troupeau/${calf.nutrav}`, label: `Fiche du veau ${calf.nutrav}` })),
+        title: "Vêlage",
+        calves: calves.map(({key, calf, number, name, sex, stillborn}) => {
+          const sexe = calf?.sexbov ?? sex;
+          const label = [calf?.nutrav ?? number, calf?.nobovi?.trim() || name?.trim()].filter(Boolean).join(" ");
+          const father = calf?.taureau?.nopere?.trim() || calf?.taureau?.nupere?.trim()
+            || calf?.pereNomManuel?.trim() || calf?.pereTravailManuel?.trim()
+            || velage.pereNom?.trim() || velage.pereNunati?.trim()
+            || velage.gestation?.saillie?.taureau?.nopere?.trim()
+            || velage.gestation?.saillie?.taureau?.nupere?.trim();
+          return {
+            key,
+            href: calf ? withReturnTo(`/troupeau/${encodeURIComponent(calf.nutrav)}`, tabHref("identite") + "#titre-frise") : undefined,
+            label: label || "Veau sans numéro",
+            details: [sexe === "M" || sexe === "F" ? sexe : null,
+              stillborn ? "Mort-né" : calf && calf.danais <= dateFrise ? formatAgeTerrain(calf.danais, dateFrise) : null,
+              father ? `Père : ${father}` : null].filter(Boolean).join(" · "),
+          };
+        }),
         link: { href: `${tabHref("reproduction")}#velage-${velage.id}`, label: "Voir le vêlage" },
       };
     }),
@@ -1094,7 +1118,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
               {vaccinChoisi && <p>{formatDate(vaccinChoisi.date)} · {vaccinChoisi.etape}</p>}
               {(evenementsSante.length > 0 || traitementsOrphelinsSante.length > 0) ? soinsDetails : !vaccinChoisi && <p>Soin introuvable.</p>}
             </section>}
-            <AnimalJournal entries={journalEntries} alerts={ficheTerrainEssai ? [] : journalAlerts} registryHref={isFemelle ? registryHref : undefined} frise={ficheTerrainEssai} initialLimit={ficheTerrainEssai ? 5 : undefined} />
+            <AnimalJournal dateReference={dateFrise.toISOString()} entries={journalEntries} alerts={ficheTerrainEssai ? [] : journalAlerts} registryHref={isFemelle ? registryHref : undefined} frise={ficheTerrainEssai} initialLimit={ficheTerrainEssai ? 5 : undefined} />
             <Liste>
             <div className={ficheTerrainEssai ? "border-t border-emerald-950/10 pt-3" : "bg-white rounded-xl shadow overflow-hidden"}>
               {ficheTerrainEssai ? <>
