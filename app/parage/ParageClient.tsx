@@ -124,13 +124,15 @@ export default function ParageClient({
   aFaire,
   historique,
   groupes,
+  ouvrirSaisie = false,
 }: {
   aFaire: LigneParage[];
   historique: LigneParage[];
   groupes: Groupe[];
+  ouvrirSaisie?: boolean;
 }) {
   const router = useRouter();
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(ouvrirSaisie);
   const [showPicker, setShowPicker] = useState(false);
   const [animaux, setAnimaux] = useState<AnimalOption[]>([]);
   const [date, setDate] = useState(today);
@@ -141,6 +143,8 @@ export default function ParageClient({
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [voiceDraft, setVoiceDraft] = useState<VoiceParageDraft | null>(null);
+
+  useEffect(() => { if (ouvrirSaisie) setShowForm(true); }, [ouvrirSaisie]);
 
   useEffect(() => {
     const raw = sessionStorage.getItem(VOICE_PARAGE_STORAGE_KEY);
@@ -175,6 +179,15 @@ export default function ParageClient({
     }
   }, []);
 
+  function fermerSaisie() {
+    setShowForm(false);
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("ajouter") === "1") {
+      url.searchParams.delete("ajouter");
+      router.replace(url.pathname + url.search + url.hash, { scroll: false });
+    }
+  }
+
   async function ajouter() {
     setError("");
     if (animaux.length === 0) { setError("Sélectionne une vache"); return; }
@@ -191,7 +204,7 @@ export default function ParageClient({
       setAnimaux([]);
       setPattes([]);
       setNote("");
-      setShowForm(false);
+      fermerSaisie();
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "L'ajout a échoué");
@@ -251,7 +264,7 @@ export default function ParageClient({
         </div>
         <button
           type="button"
-          onClick={() => setShowForm((value) => !value)}
+          onClick={() => showForm ? fermerSaisie() : setShowForm(true)}
           className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-green-700 px-3 text-sm font-semibold text-white hover:bg-green-800"
         >
           {showForm ? <X size={17} /> : <Plus size={17} />}
@@ -271,7 +284,11 @@ export default function ParageClient({
       )}
 
       {showForm && (
-        <section className="space-y-4 rounded-lg border border-green-200 bg-white p-4 shadow-sm">
+        <section aria-label="Ajouter au parage" className="space-y-4 rounded-lg border border-green-200 bg-white p-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-x-3">
+            <h2 className="text-sm font-bold text-emerald-950">Ajouter une vache</h2>
+            <a href="#liste-parage" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-emerald-800 underline">Voir la liste complète <ChevronDown size={16} aria-hidden="true" /></a>
+          </div>
           {voiceDraft && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
               <p className="font-semibold">Brouillon vocal à vérifier</p>
@@ -327,7 +344,7 @@ export default function ParageClient({
 
       {!showForm && error && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
-      <section className="space-y-2">
+      <section id="liste-parage" aria-label="Liste de parage" className="scroll-mt-24 space-y-2">
         <h2 className="flex items-center justify-between text-base font-bold text-gray-900">
           <span>À faire</span>
           <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800">{aFaire.length}</span>

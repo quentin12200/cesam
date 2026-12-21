@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import PatteSelector from "@/components/PatteSelector";
 import type { PatteParage } from "@/lib/parage";
 import { Plus, X, Flame, Dna, Weight, ClipboardPlus } from "lucide-react";
@@ -158,6 +159,7 @@ export default function QuickActionsBar({
               <div className="flex items-center justify-between"><strong>Ajouter au parage · {nutrav}</strong>
                 <button type="button" disabled={busy} aria-label="Fermer la saisie" className="p-2" onClick={()=>{setParageOuvert(false);setRetour("");}}><X size={18}/></button>
               </div>
+                <Link href={hrefWithOrigin("/parage#liste-parage")} className="mb-1 inline-flex min-h-9 items-center font-semibold text-emerald-800 underline">Voir la liste complète</Link>
                 <p className="mb-2">Pattes concernées</p>
                 <PatteSelector value={pattes} onChange={setPattes}/>
                 <input aria-label="Note pour le pareur" placeholder="Note pour le pareur (facultatif)" className="mt-2 w-full rounded-xl border p-2" value={note} onChange={e=>setNote(e.target.value)}/>

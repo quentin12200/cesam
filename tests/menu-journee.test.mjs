@@ -58,7 +58,7 @@ test("le résumé du jour reste calme",()=>{
 
 test("le + ouvre cinq actions en éventail sans supprimer les raccourcis d'accueil", () => {
   const nav = read("components/TopNav.tsx");
-  const actions = nav.slice(nav.indexOf("const NOTER_ACTIONS"), nav.indexOf("const PLUS_GROUPS"));
+  const actions = nav.slice(nav.indexOf("const NOTER_ACTIONS"), nav.indexOf("const COLLER_ORDONNANCE"));
   assert.deepEqual([...actions.matchAll(/label: "([^"]+)"/g)].map(([,label]) => label),
     ["Vêlage", "Saillie / IA", "Chaleur", "Pesée", "Événement"]);
   assert.match(nav, /<FanQuickActions anchor=\{fanAnchor\} corner=\{desktopFan\}/);
@@ -87,7 +87,19 @@ test("ordinateur : une colonne dans l'ordre des actions ; mobile : l'éventail r
   assert.match(nav, /const NOTER_ORDRE_MOBILE = \["chaleur", "saillie", "velage", "evenement", "pesee"\]/);
   assert.match(nav, /desktopFan\s*\? Object.values\(NOTER_ACTIONS\)\s*:\s*NOTER_ORDRE_MOBILE.map/);
   const component = read("components/FanQuickActions.tsx");
-  assert.match(component, /place && corner && \([\s\S]*<ul[\s\S]*flex-col[\s\S]*actions.map/);
+  assert.match(component, /place && corner && \([\s\S]*<ul[\s\S]*flex-col[\s\S]*\[\.\.\.actions, \.\.\.raccourcisSecondaires\]\.map/);
   assert.match(component, /place && !corner && actions.map[\s\S]*fanSpread\[index\]/);
   assert.doesNotMatch(component, /cornerSpread/);
+});
+
+
+test("l’ajout au parage et la liste sont accessibles de trois endroits", () => {
+  const nav = read("components/TopNav.tsx");
+  assert.match(nav, /href: "\/parage\?ajouter=1", label: "Parage"/);
+  assert.match(nav, /raccourcisSecondaires=\{raccourcisSecondaires\}/);
+  assert.match(read("app/parage/page.tsx"), /ouvrirSaisie=\{ajouter === "1"\}/);
+  const formulaire = read("app/parage/ParageClient.tsx");
+  assert.match(formulaire, /Voir la liste complète/);
+  assert.match(formulaire, /id="liste-parage"/);
+  assert.match(read("app/sanitaire/page.tsx"), /href="\/parage\?returnTo=%2Fsanitaire#liste-parage"[\s\S]*?Liste de parage/);
 });

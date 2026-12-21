@@ -9,6 +9,7 @@ import { Settings, Printer, Building2, BookOpen, Plus, Syringe, ChevronRight } f
 import type { EvenementItem } from "./SanitaireClient";
 import EvenementsTab, { type TraitementItem } from "./EvenementsTab";
 import SanitaireTabs from "@/components/SanitaireTabs";
+import HoofPrintIcon from "@/components/HoofPrintIcon";
 
 async function getSanitaireData() {
   const now = new Date();
@@ -125,6 +126,13 @@ export default async function SanitairePage() {
           </span>
         )}
         <ChevronRight size={18} aria-hidden="true" className="shrink-0" />
+      </Link>
+
+      <Link href="/parage?returnTo=%2Fsanitaire#liste-parage"
+        className="flex min-h-12 items-center gap-3 rounded-xl border border-emerald-200 bg-white px-4 py-2 font-semibold text-emerald-900 hover:bg-emerald-50">
+        <HoofPrintIcon size={20} className="shrink-0" />
+        <span className="flex-1">Liste de parage</span>
+        <ChevronRight size={18} aria-hidden="true" />
       </Link>
 
       <Link

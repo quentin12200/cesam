@@ -12,15 +12,15 @@ const fanSpread = [
   [-0.96, 0.31], [-0.66, 0.79], [0, 1], [0.66, 0.79], [0.96, 0.31],
 ] as const;
 
-export default function FanQuickActions({ anchor, corner = false, actions, raccourciSecondaire, onClose, onAction }: {
+export default function FanQuickActions({ anchor, corner = false, actions, raccourcisSecondaires = [], onClose, onAction }: {
   anchor: HTMLElement;
   corner?: boolean;
   actions: readonly FanAction[];
-  raccourciSecondaire?: FanAction;
+  raccourcisSecondaires?: readonly FanAction[];
   onClose: () => void;
   onAction: (action: ActionRapide) => void;
 }) {
-  const aRaccourci = Boolean(raccourciSecondaire);
+  const aRaccourci = raccourcisSecondaires.length > 0;
   const panel = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const [place, setPlace] = useState<{ x: number; y: number; radius: number; sign: number } | null>(null);
@@ -69,7 +69,7 @@ export default function FanQuickActions({ anchor, corner = false, actions, racco
       {place && corner && (
         <ul aria-label="Raccourcis" className={`${styles.column} absolute flex w-48 flex-col gap-2 overflow-auto px-1 py-1`}
           style={{ right: `calc(100% - ${place.x + 32}px)`, bottom: `calc(100% - ${place.y - 40}px)`, maxHeight: Math.max(72, place.y - 52) }}>
-          {(raccourciSecondaire ? [...actions, raccourciSecondaire] : actions).map(item => (
+          {[...actions, ...raccourcisSecondaires].map(item => (
             <li key={item.label}>
               {control(item, "flex min-h-12 w-full items-center justify-between gap-2 rounded-full bg-white py-1 pl-4 pr-1 text-left text-sm font-bold text-green-950 shadow-sm hover:bg-green-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-800", <>
                 <span>{item.label}</span>
@@ -100,14 +100,16 @@ export default function FanQuickActions({ anchor, corner = false, actions, racco
           {control(item, cls, content)}
         </div>;
       })}
-      {place && !corner && raccourciSecondaire && (
-        <div className={styles.spot} style={{ left: place.x, top: place.y + place.sign * (place.radius + 84) }}>
-          {control(raccourciSecondaire, "flex min-h-[72px] min-w-[72px] touch-manipulation flex-col items-center justify-center gap-1 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white", <>
-            <span className={`grid h-12 w-12 place-items-center rounded-full shadow-md ring-1 ring-black/5 ${raccourciSecondaire.colors}`}><raccourciSecondaire.icon size={23} /></span>
+      {place && !corner && aRaccourci && (
+        <div className={`${styles.spot} flex items-start justify-center gap-3`} style={{ left: place.x, top: place.y + place.sign * (place.radius + 84) }}>
+          {raccourcisSecondaires.map(item => <div key={item.label}>
+          {control(item, "flex min-h-[72px] min-w-[72px] touch-manipulation flex-col items-center justify-center gap-1 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white", <>
+            <span className={`grid h-12 w-12 place-items-center rounded-full shadow-md ring-1 ring-black/5 ${item.colors}`}><item.icon size={23} /></span>
             <span className="whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-[11px] font-bold leading-tight text-green-950 shadow-sm">
-              {raccourciSecondaire.label}
+              {item.label}
             </span>
           </>)}
+          </div>)}
         </div>
       )}
       <button
