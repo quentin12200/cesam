@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Home, RefreshCw, Stethoscope, Euro } from "lucide-react";
-import BullHeadIcon from "@/components/BullHeadIcon";
+import { Home, Stethoscope, Euro } from "lucide-react";
+import { CowHeadIcon, ReproductionIcon } from "@/components/TroupeauIcons";
 import CalvingIcon from "@/components/CalvingIcon";
 
 const navItems = [
   { href: "/", label: "Accueil", icon: Home },
-  { href: "/troupeau", label: "Troupeau", icon: BullHeadIcon, restore: true },
-  { href: "/reproduction", label: "Repro", icon: RefreshCw },
+  { href: "/troupeau", label: "Troupeau", icon: CowHeadIcon, restore: true },
+  { href: "/reproduction", label: "Repro", icon: ReproductionIcon },
   { href: "/sanitaire", label: "Sanitaire", icon: Stethoscope },
   { href: "/velage", label: "Vélage", icon: CalvingIcon },
   { href: "/finances", label: "Finances", icon: Euro },
