@@ -29,7 +29,7 @@ test("vêlage prévu à son terme, capteur signalé sous 23 jours, bolus seuleme
   const proche = evenementsGestations([{ id: "g1", animal: lilas, dateVelagePrevue: dans(10), capteurPose: false }], aujourdhui);
   assert.equal(proche.length, 1, "fenêtre bolus déjà fermée à J-10");
   assert.equal(proche[0].jour, "2026-12-10");
-  assert.match(proche[0].detail ?? "", /capteur à poser/);
+  assert.match(proche[0].detail ?? "", /capteur à poser/i);
 
   const loin = evenementsGestations([{ id: "g2", animal: lilas, dateVelagePrevue: dans(40), capteurPose: true }], aujourdhui);
   const bolus = loin.find((evenement) => evenement.type === "BOLUS");
@@ -54,7 +54,7 @@ test("retour en chaleur : fenêtre du réglage, rien si la fenêtre est passée 
   const regle = { enabled: true, startDay: 18, endDay: 24 };
   const [retour] = evenementsRetoursChaleur([{ animalId: "a", animal: lilas, derniereChaleur: dans(-2) }], regle, aujourdhui);
   assert.equal(retour.jour, "2026-12-16");
-  assert.match(retour.detail ?? "", /Jusqu’au/);
+  assert.equal(retour.echeance, "Du 16 déc. au 22 déc.");
   assert.equal(evenementsRetoursChaleur([{ animalId: "a", animal: lilas, derniereChaleur: dans(-30) }], regle, aujourdhui).length, 0);
   assert.equal(evenementsRetoursChaleur([{ animalId: "a", animal: lilas, derniereChaleur: dans(-2) }], { ...regle, enabled: false }, aujourdhui).length, 0);
 });
@@ -64,10 +64,12 @@ test("vaccins : mêmes groupes que l'agenda vaccinal, en retard affiché aujourd
     animalId, nutrav, nom: null, medicamentId: "m1", medicamentNom: "BOVILIS", protocoleId: "p1", etapeId: "e1",
     etapeLabel: "Rappel", typeEtape: "ENTRETIEN", statut, dateMin: dans(-10).toISOString(), dateMax: dans(-5).toISOString(), dateVelageReference: null,
   });
-  const [groupe] = evenementsVaccins([action("a", "0001", "EN_RETARD"), action("b", "0002", "EN_RETARD")], aujourdhui);
+  const numeros = ["0001", "0002", "0003", "0004", "0005", "0006", "0007"];
+  const [groupe] = evenementsVaccins(numeros.map((numero) => action(numero, numero, "EN_RETARD")), aujourdhui);
   assert.equal(groupe.jour, "2026-11-30");
   assert.equal(groupe.enAttente, true);
-  assert.match(groupe.detail ?? "", /^2 animaux \(0001, 0002\)/);
+  assert.deepEqual(groupe.numerosAnimaux, numeros);
+  assert.equal(groupe.echeance, "Du 20 nov. au 25 nov.");
 });
 
 test("fin de délai d'attente : seulement à venir ; bouclage : aujourd'hui avec l'âge", () => {
