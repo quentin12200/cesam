@@ -3,12 +3,12 @@ type IconProps = { size?: number; className?: string };
 export function CowHeadIcon({ size = 24, className }: IconProps) {
   return (
     <svg
-      width={size}
+      width={size + 8}
       height={size}
-      viewBox="0 0 48 48"
+      viewBox="0 7 48 35"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.45"
+      strokeWidth="2.4"
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}
@@ -17,9 +17,9 @@ export function CowHeadIcon({ size = 24, className }: IconProps) {
       <path d="M16 11.5c2.4-3 5.2-3.1 8-1.6 2.8-1.5 5.6-1.4 8 1.6" />
       <path d="M16 13.4c-4.1 4.7-5.3-3.7-13.6 2.4-1.2.9 1.4 4 3.2 5 2.9 1.8 5.9 1.6 8.5-.6-.4 3.7 3.4 5.2 3.1 11.5" />
       <path d="M32 13.4c4.1 4.7 5.3-3.7 13.6 2.4 1.2.9-1.4 4-3.2 5-2.9 1.8-5.9 1.6-8.5-.6.4 3.7-3.4 5.2-3.1 11.5" />
-      <path d="M20.2 39.4c-5.1-1.5-3.8-7.9.4-7.9h6.8c4.2 0 5.5 6.4.4 7.9M20.1 35l1 1m6.8-1-1 1" />
-      <circle cx="18.3" cy="22.4" r="1.25" fill="currentColor" stroke="none" />
-      <circle cx="29.7" cy="22.4" r="1.25" fill="currentColor" stroke="none" />
+      <path d="M19.2 39.4c-5.6-1.5-4.9-8.5.4-8.5h8.8c5.3 0 6 7 .4 8.5M20 35l.9.8m7.1-.8-.9.8" />
+      <ellipse cx="18.1" cy="23.3" rx="1.8" ry="1.4" fill="currentColor" stroke="none" />
+      <ellipse cx="29.9" cy="23.3" rx="1.8" ry="1.4" fill="currentColor" stroke="none" />
     </svg>
   );
 }
