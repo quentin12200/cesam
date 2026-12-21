@@ -1,3 +1,4 @@
+import CalvingIcon from "@/components/CalvingIcon";
 import { delaisInconnus } from "@/lib/withdrawal";
 import { prisma } from "@/lib/prisma";
 import { effectiveManualReproduction } from "@/lib/calving-reproduction-reset";
@@ -27,7 +28,6 @@ import { animalTabHref } from "@/lib/origin-navigation";
 import { notFound } from "next/navigation";
 import {
   Scale,
-  Baby,
   AlertCircle,
   Euro,
   LogOut,
@@ -1086,7 +1086,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               <div id="historique-velages" className="scroll-mt-24 bg-white rounded-xl shadow p-4">
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="font-semibold text-gray-800 flex items-center gap-2">
-                    <Baby size={16} className="text-pink-500" />
+                    <CalvingIcon size={16} className="text-pink-500" />
                     Historique vélages ({animal.velagesVache.length})
                   </h3>
                   {ivvMoyen && (

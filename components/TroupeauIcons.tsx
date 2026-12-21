@@ -1,24 +1,32 @@
 type IconProps = { size?: number; className?: string };
 
+export function CowHeadShape({ compact = false }: { compact?: boolean }) {
+  return (
+    <>
+      <path d="M14 9.5C18 4.5 22 2 28 5.4c3.4-.8 5.6 1.1 7.3 4.4 1 1.9 2.4 2.7 4 2.1 2.6-1.6 5.5-.9 7.4 1.1-1 3.8-3.1 5.5-6.1 5.1-.6 5.2 1.1 10.4 4.3 14.5 2.5 3.2 1.1 7.2-2.7 8.3-3.8 1.1-9 1.7-12.1-.9-4.1-3.3-8.3 1.5-13.2 5.5C8 39.9 2.5 30 10.8 20.5 6.1 20.5 3.3 16.8 2 12.1c4.3-3.1 8.7-3.2 12-1.1 1.3.8 2.4 1.9 3.2 3.1" />
+      <path d="M9 13c2.4.4 3.7 2.6 7.3 3.7-1.1 2.1-2.9 3.7-5.5 3.8M36.1 11c2.8 2.1 4.6 4.3 4.5 7.1M15.1 30c1.7 4.4 5.5 5.6 10 7.1 2 .7 3.1 1.5 5 2.9" />
+      <path d="M21.3 18.5c2.4-1.5 4.7.1 5 2.5-1.9-.5-3.5-.4-5-2.5Z" fill="currentColor" stroke="none" />
+      <path d="m36.6 36.3 1.1 1.1" />
+      {!compact && <path d="m43.6 35.8-.6 1" />}
+    </>
+  );
+}
+
 export function CowHeadIcon({ size = 24, className }: IconProps) {
   return (
     <svg
-      width={size + 8}
+      width={size + 4}
       height={size}
-      viewBox="0 7 48 35"
+      viewBox="0 2 48 46"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2.4"
+      strokeWidth="2.3"
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}
       aria-hidden="true"
     >
-      <path d="M18 31.3c-.1-4.5-3-7.5-3.8-10.7-3.3 2.4-7.2 2-10.2-.8-1.6-1.5-2.3-3-1.2-3.8 4.4-3.5 8.3-3.2 11.6-1.9 2 .8 1.8-5 5.8-5 1.4 0 2.7.4 3.8 1.1 1.1-.7 2.4-1.1 3.8-1.1 4 0 3.8 5.8 5.8 5 3.3-1.3 7.2-1.6 11.6 1.9 1.1.8.4 2.3-1.2 3.8-3 2.8-6.9 3.2-10.2.8-.8 3.2-3.7 6.2-3.8 10.7" />
-      <rect x="15" y="30.6" width="18" height="9.5" rx="4.75" />
-      <path d="m20 35 .9.8m7.1-.8-.9.8" />
-      <ellipse cx="19" cy="23.3" rx="1.8" ry="1.4" fill="currentColor" stroke="none" />
-      <ellipse cx="29" cy="23.3" rx="1.8" ry="1.4" fill="currentColor" stroke="none" />
+      <CowHeadShape />
     </svg>
   );
 }

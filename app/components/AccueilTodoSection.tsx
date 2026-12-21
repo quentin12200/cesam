@@ -1,6 +1,7 @@
+import CalvingIcon from "@/components/CalvingIcon";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Baby, HeartPulse, ScanSearch, Tags } from "lucide-react";
+import { HeartPulse, ScanSearch, Tags } from "lucide-react";
 
 export type AccueilTodoGroup = {
   id: "identification" | "sante" | "reproduction" | "velages";
@@ -15,7 +16,7 @@ const visuals = {
   identification: { icon: Tags, iconClass: "text-violet-600", accent: "border-l-violet-400" },
   sante: { icon: HeartPulse, iconClass: "text-blue-600", accent: "border-l-blue-500" },
   reproduction: { icon: ScanSearch, iconClass: "text-fuchsia-600", accent: "border-l-fuchsia-500" },
-  velages: { icon: Baby, iconClass: "text-pink-600", accent: "border-l-pink-500" },
+  velages: { icon: CalvingIcon, iconClass: "text-pink-600", accent: "border-l-pink-500" },
 };
 
 const priorityText = {

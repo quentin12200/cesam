@@ -1,5 +1,6 @@
 "use client";
 
+import CalvingIcon from "@/components/CalvingIcon";
 import type { EchoHistoryDay } from "@/lib/echo-history";
 import { effectiveManualReproduction } from "@/lib/calving-reproduction-reset";
 
@@ -10,7 +11,7 @@ import { getEtatGestation, getBadgeClass, getEtatLabel, formatDate, VELAGE_IMMIN
 import Link from "next/link";
 import {
   RefreshCw, CheckCircle,
-  Settings, Printer, Users, Baby, MoreHorizontal, Eye,
+  Settings, Printer, Users, MoreHorizontal, Eye,
 } from "lucide-react";
 import ReproductionStatusEditor from "@/components/ReproductionStatusEditor";
 import type { EtatGestation as EtatGestationPartage } from "@/lib/utils";
@@ -808,7 +809,7 @@ function ReproductionContent() {
         href="/velage"
         className="flex items-center gap-2 bg-white rounded-xl shadow px-4 py-3 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
       >
-        <Baby size={18} className="text-pink-500" />
+        <CalvingIcon size={18} className="text-pink-500" />
         <span className="flex-1 font-medium">Voir le calendrier de gestation et enregistrer un vélage</span>
         <span className="text-gray-400">→</span>
       </Link>
