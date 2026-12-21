@@ -1035,7 +1035,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
                                     >
                                       <span className="font-mono font-semibold">{veau.nutrav}</span>
                                       {veau.nobovi && <span className="min-w-0 break-words">{veau.nobovi}</span>}
-                                      <span className="ml-auto text-xs text-slate-600">{formatAgeTerrain(veau.danais)} · né le {formatDate(veau.danais)}</span>
+                                      <span className="ml-auto text-xs text-slate-600">{(veau.sexbov === "M" || veau.sexbov === "F") && `${veau.sexbov} · `}{formatAgeTerrain(veau.danais)} · né le {formatDate(veau.danais)}</span>
                                     </Link>
                                   </li>
                                 ))}
@@ -1052,7 +1052,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
                       className="inline-flex group-open/veaux:hidden min-h-10 max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-xl bg-white px-2.5 text-emerald-950 hover:bg-lime-100">
                       <strong>{veau.nutrav}</strong>
                       {veau.nobovi && <span className="break-all font-semibold">{veau.nobovi}</span>}
-                      <span className="whitespace-nowrap text-xs font-medium text-slate-600">{formatAgeTerrain(veau.danais)}</span>
+                      <span className="whitespace-nowrap text-xs font-medium text-slate-600">{(veau.sexbov === "M" || veau.sexbov === "F") && `${veau.sexbov} · `}{formatAgeTerrain(veau.danais)}</span>
                       <ChevronRight size={15} aria-hidden="true"/>
                     </Link>
                   ))}
