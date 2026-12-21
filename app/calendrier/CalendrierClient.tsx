@@ -9,6 +9,7 @@ import {
   grouperParJour,
   type CategorieCalendrier,
   type EvenementCalendrier,
+  type TypeEvenement,
 } from "@/lib/calendrier-troupeau";
 
 type Jour = { cle: string; numero: number; dansMois: boolean };
@@ -19,13 +20,25 @@ const JOURS_SEMAINE = [
 
 const COULEUR = Object.fromEntries(CATEGORIES_CALENDRIER.map((categorie) => [categorie.id, categorie.couleur])) as Record<CategorieCalendrier, string>;
 
+const LIBELLES_TYPES: Record<TypeEvenement, string> = {
+  VELAGE: "Vêlages",
+  ECHO: "Échographies",
+  RETOUR_CHALEUR: "Retours en chaleur",
+  BOLUS: "Bolus avant vêlage",
+  VACCIN: "Vaccins",
+  FIN_ATTENTE: "Fins de délai d’attente viande",
+  BOUCLAGE: "Bouclages",
+  SEVRAGE: "Sevrages et tarissements",
+  NOTE: "Notes terrain",
+};
+
 const titreJour = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 function libelleJour(cle: string) {
   const texte = titreJour.format(new Date(`${cle}T12:00:00Z`));
   return texte.charAt(0).toUpperCase() + texte.slice(1);
 }
 
-function CarteEvenement({ evenement }: { evenement: EvenementCalendrier }) {
+function CarteEvenement({ evenement, date }: { evenement: EvenementCalendrier; date?: string }) {
   return (
     <li
       className="flex items-start gap-3 rounded-2xl border border-l-4 border-gray-100 bg-white px-3 py-2.5 shadow-sm"
@@ -45,6 +58,7 @@ function CarteEvenement({ evenement }: { evenement: EvenementCalendrier }) {
         {evenement.detail && <p className="text-xs text-gray-600">{evenement.detail}</p>}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
+        {date && <time dateTime={evenement.jour} className="text-right text-xs font-medium text-gray-600">{date}</time>}
         {evenement.enAttente && (
           <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">À faire</span>
         )}
@@ -53,6 +67,39 @@ function CarteEvenement({ evenement }: { evenement: EvenementCalendrier }) {
         </Link>
       </div>
     </li>
+  );
+}
+
+function ListeParType({ evenements, aujourdhui }: { evenements: EvenementCalendrier[]; aujourdhui?: string }) {
+  const groupes = new Map<TypeEvenement, EvenementCalendrier[]>();
+  for (const evenement of evenements) {
+    const groupe = groupes.get(evenement.type);
+    if (groupe) groupe.push(evenement);
+    else groupes.set(evenement.type, [evenement]);
+  }
+
+  const Titre = aujourdhui ? "h3" : "h4";
+  return (
+    <div className="space-y-4">
+      {[...groupes].map(([type, groupe]) => (
+        <div key={type} className="space-y-2">
+          <Titre className="flex items-center gap-2 rounded-xl bg-gray-100 px-3 py-2 text-sm font-bold text-gray-800">
+            <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: COULEUR[groupe[0].categorie] }} />
+            {LIBELLES_TYPES[type]}
+            <span className="ml-auto rounded-full bg-white px-2 py-0.5 text-xs tabular-nums text-gray-700">{groupe.length}</span>
+          </Titre>
+          <ul className="space-y-2">
+            {groupe.map((evenement) => (
+              <CarteEvenement
+                key={evenement.id}
+                evenement={evenement}
+                date={aujourdhui && (evenement.jour === aujourdhui ? "Aujourd’hui" : libelleJour(evenement.jour))}
+              />
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -102,8 +149,8 @@ export default function CalendrierClient({
 
   const evenementsSelection = parJour.get(selection) ?? [];
   // Mois en cours : d'aujourd'hui jusqu'à la fin de la grille (début du mois suivant compris).
-  const joursListe = (moisAffiche === moisCourant ? jours.filter((jour) => jour.cle >= aujourdhui) : joursDuMois)
-    .filter((jour) => (parJour.get(jour.cle)?.length ?? 0) > 0);
+  const joursListe = moisAffiche === moisCourant ? jours.filter((jour) => jour.cle >= aujourdhui) : joursDuMois;
+  const evenementsListe = joursListe.flatMap((jour) => parJour.get(jour.cle) ?? []);
 
   return (
     <div className="mx-auto max-w-6xl space-y-4 p-4">
@@ -231,29 +278,19 @@ export default function CalendrierClient({
                 <CircleCheck size={20} className="shrink-0 text-green-600" /> Rien de prévu ce jour-là.
               </p>
             ) : (
-              <ul className="space-y-2">
-                {evenementsSelection.map((evenement) => <CarteEvenement key={evenement.id} evenement={evenement} />)}
-              </ul>
+              <ListeParType evenements={evenementsSelection} />
             )}
           </section>
         </div>
       ) : (
         <section aria-label={`Liste de ${titre}`} className="space-y-4">
-          {joursListe.length === 0 ? (
+          {evenementsListe.length === 0 ? (
             <p className="flex min-h-14 items-center gap-2 rounded-2xl bg-green-50 px-4 py-3 text-sm font-medium text-green-900">
               <CircleCheck size={20} className="shrink-0 text-green-600" /> Rien de prévu sur ce mois.
             </p>
-          ) : joursListe.map((jour) => (
-            <div key={jour.cle} className="space-y-2">
-              <h3 className="flex items-center gap-2 px-1 text-sm font-bold text-gray-800">
-                {libelleJour(jour.cle)}
-                {jour.cle === aujourdhui && <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-800">Aujourd’hui</span>}
-              </h3>
-              <ul className="space-y-2">
-                {(parJour.get(jour.cle) ?? []).map((evenement) => <CarteEvenement key={evenement.id} evenement={evenement} />)}
-              </ul>
-            </div>
-          ))}
+          ) : (
+            <ListeParType evenements={evenementsListe} aujourdhui={aujourdhui} />
+          )}
         </section>
       )}
     </div>
