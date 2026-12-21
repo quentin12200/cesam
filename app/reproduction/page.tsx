@@ -16,6 +16,7 @@ import type { EtatGestation as EtatGestationPartage } from "@/lib/utils";
 import ReproScrollRestorer from "./ReproScrollRestorer";
 import { ACTION_VISUALS } from "@/components/action-visuals";
 import TroupeauTabs from "@/components/TroupeauTabs";
+import { buildSaillieFollowUp } from "@/lib/saillie-follow-up";
 import {
   VOICE_REPRODUCTION_STORAGE_KEY,
   type VoiceReproductionDraft,
@@ -414,6 +415,7 @@ function ReproductionContent() {
   const [postCalvingRestDays, setPostCalvingRestDays] = useState(60);
   const [taureaux, setTaureaux] = useState<Taureau[]>([]);
   const [loading, setLoading] = useState(true);
+  const [reproLoadFailed, setReproLoadFailed] = useState(false);
   const searchParams = useSearchParams();
   const initialFiltre = searchParams.get("filtre");
   const [filterEtat, setFilterEtat] = useState<FilterEtat>(
@@ -549,13 +551,19 @@ function ReproductionContent() {
     if(!quiet)setLoading(true);
     try {
       const [repro, taureauData] = await Promise.all([
-        fetch("/api/reproduction", { cache: "no-store" }).then((r) => r.json()),
+        fetch("/api/reproduction", { cache: "no-store" }).then((r) => {
+          if (!r.ok) throw new Error("Chargement de la reproduction");
+          return r.json();
+        }),
         fetch("/api/taureaux", { cache: "no-store" }).then((r) => r.json()),
       ]);
-      setVaches(repro.vaches ?? []);
+      if (!Array.isArray(repro.vaches)) throw new Error("Réponse de reproduction invalide");
+      setVaches(repro.vaches);
+      setReproLoadFailed(false);
       setPostCalvingRestDays(repro.postCalvingRestDays ?? 60);
       setTaureaux(taureauData.taureaux ?? []);
     } catch {
+      setReproLoadFailed(true);
       setMessage("Erreur de chargement");
     } finally {
       setLoading(false);
@@ -629,6 +637,8 @@ function ReproductionContent() {
     };
   });
 
+  const saillieFollowUp = buildSaillieFollowUp(vachesAvecEtat, now, postCalvingRestDays);
+  const overdueIds = new Set(saillieFollowUp.late.map(({ animal }) => animal.id));
   const counts: Record<FilterEtat, number> = {
     A_FAIRE: 0, PRIORITES: 0, TOUS: vachesAvecEtat.length, GRIS: 0, JAUNE: 0, VERT: 0, ROUGE: 0, ROSE: 0, REPOS: 0,
   };
@@ -636,7 +646,7 @@ function ReproductionContent() {
     if (v.etat !== "JAUNE") counts[v.etat]++;
     if (v.aEchographier) counts.JAUNE++;
     if (v.priorite) counts.PRIORITES++;
-    if (v.actionRepro) counts.A_FAIRE++;
+    if (v.actionRepro || overdueIds.has(v.id)) counts.A_FAIRE++;
   });
 
   const normalizedQuery = normalizeSearch(herdQuery);
@@ -954,6 +964,60 @@ function ReproductionContent() {
           </div>
         )}
       </section>
+
+      {actionView && (
+        <section aria-labelledby="saillies-en-retard" className="overflow-hidden rounded-2xl border border-slate-200 bg-white print:hidden">
+          <div className="flex items-center justify-between gap-3 bg-[#e6f3ed] px-4 py-3">
+            <h2 id="saillies-en-retard" className="text-lg font-extrabold text-emerald-950">Saillies en retard</h2>
+            <span className="rounded-full bg-white px-2.5 py-0.5 text-sm font-bold tabular-nums text-emerald-950">
+              {loading ? "…" : reproLoadFailed ? "–" : saillieFollowUp.late.length}
+            </span>
+          </div>
+          {loading && <p className="px-4 py-3 text-sm text-slate-600">Chargement du suivi des saillies…</p>}
+          {reproLoadFailed && !loading && <p role="alert" className="px-4 py-3 text-sm text-slate-700">Impossible de charger le suivi des saillies.</p>}
+          {!loading && !reproLoadFailed && (
+            <>
+              <p className="px-4 py-2 text-sm text-slate-600">
+                {saillieFollowUp.objective !== null
+                  ? `Sans saillie ni IA enregistrée après le vêlage, au-delà du délai réglé de ${saillieFollowUp.objective} jours.`
+                  : "Le délai après vêlage n’est pas renseigné."}
+              </p>
+              {saillieFollowUp.late.length ? (
+                <ul className="divide-y divide-slate-100 border-y border-slate-100">
+                  {saillieFollowUp.late.map(({ animal, daysLate, calved }) => (
+                    <li key={animal.id} className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 px-4 py-2 text-sm">
+                      <Link href={`/troupeau/${animal.nutrav}`} className="font-extrabold text-emerald-900 underline decoration-emerald-300 underline-offset-2">{animal.nutrav}</Link>
+                      <span className="text-slate-600"><span className="block text-xs">Dernier vêlage</span><ReproEventDate date={calved} now={now} /></span>
+                      <span className="whitespace-nowrap rounded-lg bg-amber-100 px-2 py-1 font-bold tabular-nums text-amber-950">+{daysLate} j</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="px-4 pb-3 text-sm font-semibold text-slate-700">Aucun retard repéré d’après les saisies.</p>}
+              {saillieFollowUp.review.length > 0 && (
+                <details className="border-t border-slate-100 px-4 py-2.5 text-sm">
+                  <summary className="cursor-pointer font-bold text-slate-800">À vérifier ({saillieFollowUp.review.length})</summary>
+                  <ul className="mt-2 space-y-2 text-slate-600">
+                    {saillieFollowUp.review.map(({ animal, reason }) => (
+                      <li key={animal.id}><Link href={`/troupeau/${animal.nutrav}`} className="mr-2 font-bold text-emerald-900 underline">{animal.nutrav}</Link>{reason}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              {saillieFollowUp.heifers.length > 0 && (
+                <details className="border-t border-slate-100 px-4 py-2.5 text-sm">
+                  <summary className="cursor-pointer font-bold text-slate-800">Génisses sans saillie enregistrée ({saillieFollowUp.heifers.length})</summary>
+                  <p className="mt-2 text-slate-600">À regarder selon leur lot, sans appliquer le délai après vêlage.</p>
+                  <ul className="mt-2 flex flex-wrap gap-3">
+                    {saillieFollowUp.heifers.map((animal) => (
+                      <li key={animal.id}><Link href={`/troupeau/${animal.nutrav}`} className="font-bold text-emerald-900 underline">{animal.nutrav}</Link></li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </>
+          )}
+        </section>
+      )}
 
       {/* Sélection multiple */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 print:hidden">
@@ -1281,7 +1345,7 @@ function ReproductionContent() {
           })}
           {filtered.length === 0 && (
             <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600">
-              {normalizedQuery ? "Aucune femelle trouvée." : actionView || groupedPriorities ? "Aucune action de reproduction pour le moment." : "Aucune femelle dans cette vue."}
+              {normalizedQuery ? "Aucune femelle trouvée." : actionView ? "Pas d’échographie ni de chaleur à suivre." : groupedPriorities ? "Aucune action de reproduction pour le moment." : "Aucune femelle dans cette vue."}
               {groupedPriorities && <button type="button" onClick={() => changeFilter("TOUS")} className="mx-auto mt-2 block min-h-11 font-bold text-emerald-900 underline">Voir toutes les femelles</button>}
             </div>
           )}
