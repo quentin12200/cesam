@@ -1667,6 +1667,11 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
                           <div className="text-xs text-gray-500 mt-1">Père: {velage.pereNom}</div>
                         )}
                         {velage.capteur && <div className="text-xs text-gray-500 mt-1">Capteur utilisé : {velage.capteur}</div>}
+                        {velage.notes?.trim() && (
+                          <p className="mt-2 whitespace-pre-wrap break-words text-sm text-gray-700">
+                            <span className="font-medium">Précisions : </span>{velage.notes}
+                          </p>
+                        )}
                         <div className="mt-3 flex justify-end">
                           <VelageActions
                             velageId={velage.id}

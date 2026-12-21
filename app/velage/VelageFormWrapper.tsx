@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getMomentActuel } from "@/lib/evenements-sanitaires";
 import { normaliserNutrav } from "@/lib/identification";
 import { useRouter } from "next/navigation";
+import { precisionsPassees, type NoteVelage } from "@/lib/notes-velage";
 import { useOriginNavigation } from "@/lib/use-origin-navigation";
 
 type Qualificatif = "NORMAL" | "DIFFICILE" | "AVORTEMENT" | "MORT_NEE";
@@ -102,6 +103,9 @@ export default function VelageFormWrapper({ initialOpen = false, initialMere = "
     }
   }
   const [moment, setMoment] = useState(initialVelage?.moment ?? ""), [notes, setNotes] = useState(initialVelage?.notes ?? "");
+  const [historiqueMere, setHistoriqueMere] = useState<{ nutrav: string; velages: NoteVelage[] } | null>(null);
+  const antecedents = !editing && historiqueMere?.nutrav === mere
+    ? precisionsPassees(historiqueMere.velages, date) : [];
   const [complications, setComplications] = useState<Set<string>>(new Set()), [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
@@ -129,6 +133,7 @@ export default function VelageFormWrapper({ initialOpen = false, initialMere = "
       const data = await res.json();
       if (rechercheMere.current !== recherche) return;
       setMereNom(data.nobovi);
+      setHistoriqueMere({ nutrav, velages: data.velagesVache ?? [] });
       const nom = data.saillies?.[0]?.taureau?.nopere ?? data.saillies?.[0]?.pereNom ?? "";
       if (nom && !pereSaisi.current) { setPereNom(nom); setPereAuto(true); }
       const attribue = capteurs.find((c) => c.actif && c.animalNutrav === nutrav);
@@ -142,13 +147,14 @@ export default function VelageFormWrapper({ initialOpen = false, initialMere = "
     rechercheMere.current++;
     reinitialiserPere();
     setMere(n);
+    setHistoriqueMere(null);
     setMereNom(null);
     if (debounce.current) clearTimeout(debounce.current);
     debounce.current = setTimeout(() => void chargerMere(n), 500);
   }
   function selectionnerMere(suggestion: ProchaineAVeler) {
     if (debounce.current) clearTimeout(debounce.current);
-    if (suggestion.nutrav !== mere) reinitialiserPere();
+    if (suggestion.nutrav !== mere) { reinitialiserPere(); setHistoriqueMere(null); }
     setMere(suggestion.nutrav);
     setMereNom(suggestion.nobovi);
     setSuggestionsOpen(false);
@@ -184,7 +190,7 @@ export default function VelageFormWrapper({ initialOpen = false, initialMere = "
       return qualificatif === "MORT_NEE" ? presents.map((veau) => ({ ...veau, statut: "VIVANT" as const })) : presents;
     });
   }
-  function reset() { rechercheMere.current++; if (debounce.current) clearTimeout(debounce.current); reinitialiserPere(); setMere(""); setMereNom(null); setDate(today); setVeaux([{ ...vide(), nutrav: numeroVeauPropose, nunati: numeroNationalPropose }]); setQualificatif("NORMAL"); setPrecision("SEULE"); setCapteur(""); setMoment(""); setNotes(""); setComplications(new Set()); }
+  function reset() { rechercheMere.current++; if (debounce.current) clearTimeout(debounce.current); reinitialiserPere(); setMere(""); setMereNom(null); setDate(today); setVeaux([{ ...vide(), nutrav: numeroVeauPropose, nunati: numeroNationalPropose }]); setQualificatif("NORMAL"); setPrecision("SEULE"); setCapteur(""); setMoment(""); setNotes(""); setHistoriqueMere(null); setComplications(new Set()); }
   function fermer() {
     if (editing) {
       closeToOrigin("/velage");
@@ -205,7 +211,7 @@ export default function VelageFormWrapper({ initialOpen = false, initialMere = "
       if (veaux.some((veau) => veau.nutrav && !/^\d{4}$/.test(veau.nutrav))) throw new Error("Le numéro de travail doit contenir 4 chiffres");
       if (veaux.some((veau) => veau.nunati && veau.nutrav !== veau.nunati.slice(-4))) throw new Error("Le numéro de travail doit correspondre aux 4 derniers chiffres du numéro national");
       const endpoint = editing ? `/api/velages/${initialVelage.id}` : "/api/velages";
-      const res = await fetch(endpoint, { method: editing ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ vacheNutrav: mere, date, moment: moment || undefined, qualificatif, sousType: precision || undefined, capteur: capteur ? Number(capteur) : undefined, pereNom: pereNom || undefined, pereTaureauId: pereTaureauId || undefined, notes: notes || undefined, veaux }) });
+      const res = await fetch(endpoint, { method: editing ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ vacheNutrav: mere, date, moment: moment || undefined, qualificatif, sousType: precision || undefined, capteur: capteur ? Number(capteur) : undefined, pereNom: pereNom || undefined, pereTaureauId: pereTaureauId || undefined, notes: notes.trim() || null, veaux }) });
       const data = await res.json(); if (!res.ok) throw new Error(data.error ?? "Erreur");
       if (!editing && qualificatif === "DIFFICILE") { const types = new Set(complications); if (precision === "CESARIENNE") types.add("Césarienne"); await Promise.all(Array.from(types).map((type) => fetch("/api/evenements/batch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ animalIds: [data.vacheId], date, moment: getMomentActuel(), categorie: "INTERVENTION", type, description: `Suite au vêlage du ${new Date(date).toLocaleDateString("fr-FR")}` }) }).catch(() => {}))); }
       setOpen(false); reset();
@@ -239,6 +245,23 @@ export default function VelageFormWrapper({ initialOpen = false, initialMere = "
         {editing && <p className="rounded-lg bg-gray-50 px-3 py-2 text-xs leading-5 text-gray-600">La mère ne peut pas encore être modifiée sur un vêlage déjà enregistré, afin d’éviter des incohérences dans la reproduction, le tarissement et les événements associés.</p>}
         <div><label className="block text-sm font-medium mb-1.5">Déroulement</label><div className="grid grid-cols-2 gap-2">{QUALIFICATIFS.map((q) => <button key={q.value} type="button" onClick={() => changerQualificatif(q.value)} className={`min-h-11 py-2.5 rounded-lg text-sm font-semibold border ${qualificatif === q.value ? `${q.color} text-white` : "border-gray-200 bg-white"}`}>{q.label}</button>)}</div></div>
         {!!PRECISIONS[qualificatif].length && <div><label className="block text-xs text-gray-500 mb-1.5">Précision</label><div className="grid grid-cols-2 gap-2">{PRECISIONS[qualificatif].map((p) => <button key={p.value} type="button" onClick={() => setPrecision(p.value)} className={`min-h-11 py-2 rounded-lg text-sm border ${precision === p.value ? "border-gray-500 bg-gray-100 font-semibold" : "border-gray-200"}`}>{p.label}</button>)}</div></div>}
+        {qualificatif === "DIFFICILE" && <label className="block text-sm font-medium">
+          Précisions sur le vêlage <span className="font-normal text-gray-500">(facultatif)</span>
+          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2}
+            placeholder="Ex. : veau présenté par l’arrière"
+            className="mt-1 w-full rounded-lg border px-3 py-2.5 text-base font-normal" />
+        </label>}
+        {antecedents.length > 0 && <details key={mere} className="rounded-lg border border-amber-200 bg-amber-50 px-3">
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-amber-900">
+            Précisions des vêlages précédents ({antecedents.length})
+          </summary>
+          <ul className="space-y-2 pb-3 text-sm text-gray-800">
+            {antecedents.map((velage) => <li key={velage.id}>
+              <span className="font-medium">{new Date(velage.date).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" })}</span>
+              <p className="whitespace-pre-wrap break-words">{velage.notes}</p>
+            </li>)}
+          </ul>
+        </details>}
         {qualificatif !== "AVORTEMENT" && <div className="space-y-2.5">
           {veaux.map((veau, i) => {
             const doublon = veau.nutrav !== "" && veaux.some((autre, j) => j !== i && autre.nutrav === veau.nutrav);
@@ -258,7 +281,7 @@ export default function VelageFormWrapper({ initialOpen = false, initialMere = "
         {qualificatif === "DIFFICILE" && !editing && <div className="bg-red-50 rounded-xl p-3"><label className="block text-sm font-semibold text-red-800 mb-2">Complications sanitaires (optionnel)</label><div className="grid grid-cols-2 gap-2">{COMPLICATIONS.map((c) => <button key={c} type="button" onClick={() => setComplications((p) => { const n = new Set(p); n.has(c) ? n.delete(c) : n.add(c); return n; })} className={`min-h-11 py-2 rounded-lg text-sm border ${complications.has(c) ? "border-red-500 bg-red-100" : "border-gray-200 bg-white"}`}>{c}</button>)}</div></div>}
         {editing && qualificatif === "DIFFICILE" && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">Les anciens événements sanitaires liés aux complications ne sont ni déplacés, ni supprimés, ni recréés pendant cette modification. Cela évite tout doublon.</p>}
         <div className="grid grid-cols-2 gap-3"><div><label className="block text-sm font-medium mb-1">Père (nom ou numéro)</label><input value={pereNom} onChange={(e) => { pereSaisi.current = true; setPereNom(e.target.value); setPereTaureauId(""); setPereAuto(false); }} className="w-full border rounded-lg px-3 py-2.5" placeholder="Ex. PEP" />{pereTaureauId ? <p className="text-xs text-emerald-700">Père relié à sa fiche</p> : pereNom && <p className="text-xs text-amber-700">Sélectionnez une fiche pour enregistrer la filiation.</p>}{pereNom && !pereTaureauId && <div className="max-h-40 overflow-auto border rounded-lg">{candidatsPere.map(t => <button key={t.id} type="button" className="block min-h-11 w-full text-left px-3 py-3 text-sm border-b active:bg-green-50" onClick={() => choisirPere(t)}>{t.nopere || "Sans nom"} · {t.nupere}</button>)}</div>}{!pereTaureauId && <button type="button" className="min-h-11 text-xs underline mt-1" onClick={() => setNouveauPere(v => !v)}>+ Nouveau taureau</button>}{nouveauPere && <div className="space-y-1"><input aria-label="Numéro national du nouveau père" placeholder="Numéro national (facultatif)" value={nouveauNumero} onChange={e => setNouveauNumero(e.target.value)} className="w-full border rounded p-2 text-sm" /><button type="button" disabled={creationPereEnCours} onClick={() => void creerPere()} className="min-h-11 text-sm bg-green-700 text-white rounded px-3 py-2">Créer, compléter plus tard si besoin</button></div>}{pereErreur && <p className="text-xs text-red-600">{pereErreur}</p>}{pereAuto && <p className="text-xs text-emerald-500">Prérempli — vérifier la fiche</p>}</div><div><label className="block text-sm font-medium mb-1">Capteur (optionnel)</label><select value={capteur} onChange={(e) => setCapteur(e.target.value)} className="w-full border rounded-lg px-3 py-2.5"><option value="">Aucun</option>{capteurs.map((c) => <option key={c.numero} value={c.numero}>Capteur {c.numero}{c.actif && c.animalNutrav ? ` — ${c.animalNutrav}` : ""}</option>)}</select></div></div>
-        <div className="grid grid-cols-2 gap-3"><div><label className="block text-sm font-medium mb-1">Moment (optionnel)</label><select value={moment} onChange={(e) => setMoment(e.target.value)} className="w-full border rounded-lg px-3 py-2.5"><option value="">Non renseigné</option><option value="Matin">Matin</option><option value="Soir">Soir</option></select></div><div><label className="block text-sm font-medium mb-1">Remarques</label><textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="w-full border rounded-lg px-3 py-2.5" /></div></div>
+        <div className="grid grid-cols-2 gap-3"><div><label className="block text-sm font-medium mb-1">Moment (optionnel)</label><select value={moment} onChange={(e) => setMoment(e.target.value)} className="w-full border rounded-lg px-3 py-2.5"><option value="">Non renseigné</option><option value="Matin">Matin</option><option value="Soir">Soir</option></select></div>{qualificatif !== "DIFFICILE" && <label className="block text-sm font-medium">Remarques<textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="mt-1 w-full rounded-lg border px-3 py-2.5 font-normal" /></label>}</div>
         {editing && changementsSensibles.length > 0 && <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2"><p className="text-sm font-semibold text-amber-950">Vous allez modifier :</p><ul className="mt-1 list-disc pl-5 text-xs leading-5 text-amber-900">{[...new Set(changementsSensibles)].map((changement) => <li key={changement}>{changement}</li>)}</ul></div>}
         <button disabled={saving} className="w-full bg-pink-500 text-white py-3 rounded-xl font-semibold disabled:opacity-50">{saving ? "Enregistrement…" : editing ? "Enregistrer les modifications" : "Enregistrer le vêlage"}</button>
       </form></div></div>}
