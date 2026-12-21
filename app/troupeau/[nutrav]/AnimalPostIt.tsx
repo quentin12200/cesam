@@ -3,7 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Plus } from "lucide-react";
-import { ANIMAL_POST_IT_MAX_LENGTH, type AnimalPostIt as PostIt } from "@/lib/animal-post-it";
+import { ANIMAL_POST_IT_MAX_LENGTH, RAPPEL_VELAGE_JOURS, type AnimalPostIt as PostIt } from "@/lib/animal-post-it";
 
 const papier = "relative block rounded-tl-sm rounded-tr-sm rounded-bl-sm bg-linear-to-b from-[#ffe98c] to-[#fff3ae] text-[#3a2a12] shadow-[0_4px_8px_#0004]";
 const coinReplie = <span aria-hidden="true" className="pointer-events-none absolute right-0 bottom-0 size-3 bg-[#d8b958] [clip-path:polygon(0_0,100%_0,0_100%)]" />;
@@ -67,16 +67,16 @@ export default function AnimalPostIt({ nutrav, initial, isFemelle }: {
         {coinReplie}
         {postIt ? (
           <>
-            <span className="flex items-start gap-3">
-              <span className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere] text-base font-semibold leading-snug">{postIt.texte}</span>
+            <span className="flex items-start gap-1.5 sm:gap-3">
+              <span className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere] text-sm font-semibold leading-snug sm:text-base">{postIt.texte}</span>
               <Pencil size={15} aria-hidden="true" className="mt-1 shrink-0" />
               <span className="sr-only">Modifier le post-it</span>
             </span>
-            {postIt.rappelVelage && <span className="mt-1 block text-xs font-semibold">Rappel au vêlage</span>}
+            {postIt.rappelVelage && <span className="mt-1 block text-xs font-semibold">Rappel à J−{RAPPEL_VELAGE_JOURS}</span>}
           </>
         ) : (
-          <span className="flex items-center gap-1.5 pr-2 text-sm font-bold">
-            <Plus size={16} aria-hidden="true" /> Ajouter un post-it
+          <span className="flex items-center gap-1.5 text-xs font-bold sm:pr-2 sm:text-sm">
+            <Plus size={16} aria-hidden="true" className="shrink-0" /> Ajouter un post-it
           </span>
         )}
       </button>
@@ -99,7 +99,7 @@ export default function AnimalPostIt({ nutrav, initial, isFemelle }: {
           <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
             <input type="checkbox" checked={rappelVelage} disabled={saving} onChange={(event) => setRappelVelage(event.target.checked)}
               className="size-5 shrink-0 accent-amber-800" />
-            Rappeler à la saisie du vêlage
+            Rappeler {RAPPEL_VELAGE_JOURS} jours avant le terme prévu
           </label>
         )}
         {error && <p role="alert" className="text-sm font-bold text-red-800">{error}</p>}

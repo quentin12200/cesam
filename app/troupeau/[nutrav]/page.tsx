@@ -901,10 +901,10 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               <path fill="url(#val)" d="M640 180Q870 69 1100 180Z"/>
             </svg>
           </div>
-          <div className="flex items-center gap-2 sm:gap-4 sm:pr-48">
-            <BackButton className="shrink-0 rounded-full border border-white/80 p-1.5 text-white hover:bg-white/20" />
-            <h2 className="flex min-w-0 items-center gap-3 sm:gap-5">
-              <svg viewBox="0 0 120 108" role="img" aria-label={animal.numeroNational || animal.nutrav} className="w-[clamp(72px,23vw,100px)] shrink-0 -rotate-6 drop-shadow-sm sm:w-28">
+          <div className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,36%)] items-center gap-2 max-md:has-[form]:grid-cols-[auto_minmax(0,1fr)] sm:gap-4 md:grid-cols-[auto_minmax(0,1fr)_minmax(0,45%)] md:pr-44">
+            <BackButton className="justify-self-start rounded-full border border-white/80 p-1.5 text-white hover:bg-white/20" />
+            <h2 className="flex min-w-0 items-center gap-2 sm:gap-5">
+              <svg viewBox="0 0 120 108" role="img" aria-label={animal.numeroNational || animal.nutrav} className="w-[clamp(50px,15vw,80px)] shrink-0 -rotate-6 drop-shadow-sm sm:w-28">
                 <path fill="#edfa83" fillRule="evenodd" d="M45 15Q48 3 60 3T75 15Q78 29 106 35Q118 37 118 50V93Q118 105 106 105H14Q2 105 2 93V50Q2 37 14 35Q42 29 45 15ZM55 17a5 5 0 1 0 10 0a5 5 0 1 0-10 0"/>
                 <g textAnchor="middle" fill="#062f29" fontWeight="800">
                   {animal.numeroNational && <text x="60" y="52" fontSize="15" textLength="87" lengthAdjust="spacingAndGlyphs">{(animal.numeroNational.endsWith(animal.nutrav) ? animal.numeroNational.slice(0,-animal.nutrav.length) : animal.numeroNational).replace(/^FR/,"FR ")}</text>}
@@ -912,8 +912,8 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                 </g>
               </svg>
               <span className="flex min-w-0 flex-col items-start gap-1">
-                {animal.nobovi?.trim() && <span className="break-all text-2xl font-extrabold tracking-tight first-letter:uppercase sm:text-4xl">{animal.nobovi.trim().toLocaleLowerCase("fr")}</span>}
-                <span className="text-sm font-medium sm:text-base">{getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie)} · {formatAge(animal.danais)}</span>
+                {animal.nobovi?.trim() && <span className="[overflow-wrap:anywhere] text-xl font-extrabold tracking-tight first-letter:uppercase sm:text-4xl">{animal.nobovi.trim().toLocaleLowerCase("fr")}</span>}
+                <span className="text-xs font-medium sm:text-base">{getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie)} · {formatAge(animal.danais)}</span>
                 {isFemelle && etat && (
                 <Link href={tabHref("reproduction")} className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs sm:text-sm font-semibold leading-5 hover:underline underline-offset-2 ${
                   retard > 0 ? "bg-red-900 text-white" :
@@ -927,14 +927,15 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               )}
               </span>
             </h2>
+            <div className="min-w-0 max-md:has-[form]:col-span-full">{postItFiche}</div>
           </div>
-          <div className="relative mt-2 flex flex-wrap items-center justify-end gap-2 pt-11 sm:static sm:mt-0 sm:pt-0">
+          <div className="relative mt-2 flex flex-wrap items-center justify-end gap-2 pt-11 md:static md:mt-0 md:pt-0">
             {animal.statut === "ACTIF" && <details className="group/saisie open:w-full">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-xl bg-[#edfa83] px-4 text-sm font-bold text-emerald-950 hover:bg-lime-100 absolute right-12 top-0 sm:right-16 sm:top-12 [&::-webkit-details-marker]:hidden"><Plus size={18} className="group-open/saisie:rotate-45"/>Saisir</summary>
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-xl bg-[#edfa83] px-4 text-sm font-bold text-emerald-950 hover:bg-lime-100 absolute right-12 top-0 md:right-16 md:top-12 [&::-webkit-details-marker]:hidden"><Plus size={18} className="group-open/saisie:rotate-45"/>Saisir</summary>
               <div className="mt-2 rounded-xl bg-[#00443b] p-2">{saisiesAnimal}</div>
             </details>}
             <details className="open:w-full">
-              <summary aria-label="Options de la fiche" title="Options de la fiche" className="flex size-11 cursor-pointer list-none items-center justify-center rounded-full bg-emerald-950/30 hover:bg-emerald-950/60 absolute right-0 top-0 sm:right-3 sm:top-12 [&::-webkit-details-marker]:hidden"><Ellipsis size={26}/></summary>
+              <summary aria-label="Options de la fiche" title="Options de la fiche" className="flex size-11 cursor-pointer list-none items-center justify-center rounded-full bg-emerald-950/30 hover:bg-emerald-950/60 absolute right-0 top-0 md:right-3 md:top-12 [&::-webkit-details-marker]:hidden"><Ellipsis size={26}/></summary>
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white p-3 text-emerald-950">
                 <span className="text-sm">N° national · {animal.numeroNational ?? "à compléter"}</span>
                 {outilsFiche}
@@ -953,11 +954,10 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               )}
             
           </div>
-          <div className="mt-3 sm:ml-11">{postItFiche}</div>
         </header>
       ) : (
       <div className="px-3 pt-3">
-        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-2xl border border-gray-100 bg-white p-3 shadow-sm sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,36%)] items-start gap-3 rounded-2xl border border-gray-100 bg-white p-3 shadow-sm max-lg:has-[form]:grid-cols-[auto_minmax(0,1fr)] lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,30%)_auto]">
           <BackButton />
           <div className="min-w-0">
             <div className="flex min-w-0 items-baseline gap-2">
@@ -989,11 +989,11 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               N° national : {animal.numeroNational ?? "à compléter"}
             </p>
           </div>
-          <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-2 sm:col-span-1 sm:col-start-3 sm:row-start-1 sm:justify-end sm:border-0 sm:pt-0">
+          <div className="min-w-0 self-center max-lg:has-[form]:col-span-full">{postItFiche}</div>
+          <div className="col-span-full flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-2 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:justify-end lg:border-0 lg:pt-0">
             {saisiesAnimal}
             {outilsFiche}
           </div>
-          <div className="col-span-full">{postItFiche}</div>
         </div>
       </div>
       )}

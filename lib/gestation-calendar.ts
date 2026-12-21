@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { getEtatGestation, type EtatGestation } from "@/lib/utils";
 import { subMonths } from "date-fns";
+import { ANIMAL_POST_IT_PREFIX, animalPostItId, joursAvantTermePourRappel, lireAnimalPostIt } from "@/lib/animal-post-it";
 
 export interface GestationCalendarRow {
   id: string;
@@ -14,13 +15,14 @@ export interface GestationCalendarRow {
   saillieDate: Date | null;
 }
 
-export async function getGestationCalendar(): Promise<GestationCalendarRow[]> {
+export async function getGestationCalendar(ids?: string[]): Promise<GestationCalendarRow[]> {
   const now = new Date();
   const dateMin24Mois = subMonths(now, 24);
 
   const [vaches, reproductionConfig] = await Promise.all([
     prisma.animal.findMany({
     where: {
+      ...(ids ? { id: { in: ids } } : {}),
       statut: "ACTIF",
       sexbov: "F",
       AND: [
@@ -89,4 +91,26 @@ export async function getGestationCalendar(): Promise<GestationCalendarRow[]> {
       }];
     })
     .sort((a, b) => a.dateVelagePrevue.getTime() - b.dateVelagePrevue.getTime());
+}
+
+export async function getRappelsVelage(now: Date, calendrier?: GestationCalendarRow[]) {
+  const notes = await prisma.noteTerrain.findMany({
+    where: { id: { startsWith: ANIMAL_POST_IT_PREFIX } },
+    select: { id: true, texte: true },
+  });
+  const textes = new Map<string, string>();
+  for (const note of notes) {
+    const postIt = lireAnimalPostIt(note.texte);
+    if (postIt?.rappelVelage) textes.set(note.id, postIt.texte);
+  }
+  if (!textes.size) return [];
+
+  const rows = calendrier ?? await getGestationCalendar(
+    Array.from(textes.keys(), (id) => id.slice(ANIMAL_POST_IT_PREFIX.length)),
+  );
+  return rows.flatMap(({ id, nutrav, nobovi, dateVelagePrevue }) => {
+    const texte = textes.get(animalPostItId(id));
+    const jours = joursAvantTermePourRappel(dateVelagePrevue, now);
+    return texte && jours !== null ? [{ id, nutrav, nobovi, jours, texte }] : [];
+  });
 }

@@ -6,8 +6,9 @@ import { CalendarDays, Pencil } from "lucide-react";
 import Link from "next/link";
 import VelageFormWrapper, { type EditableVelage } from "./VelageFormWrapper";
 import CapteurManager from "./CapteurManager";
-import { getGestationCalendar } from "@/lib/gestation-calendar";
+import { getGestationCalendar, getRappelsVelage } from "@/lib/gestation-calendar";
 import GestationCalendarSection from "@/app/components/GestationCalendarSection";
+import RappelsVelage from "@/app/components/RappelsVelage";
 import TroupeauTabs from "@/components/TroupeauTabs";
 import { genererNumerosLibresDuLot } from "@/lib/identification";
 import { obtenirLotBouclesActif } from "@/lib/lot-boucles";
@@ -70,6 +71,7 @@ export default async function VelagePage({ searchParams }: { searchParams: Promi
   const params = await searchParams;
   const { capteurs, gestationCalendar, velagesRecents, numerosUtilises, numerosNationauxUtilises, proposition, identificationsProposees, lotActif, initialVelage } = await getVelageData(params.modifier);
   const now = new Date();
+  const rappelsVelage = await getRappelsVelage(now, gestationCalendar);
 
   return (
     <div className="p-4 space-y-4 max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto">
@@ -78,6 +80,8 @@ export default async function VelagePage({ searchParams }: { searchParams: Promi
         <h2 className="text-xl font-bold text-gray-800">Vêlages</h2>
         <p className="text-xs text-gray-500">Préparer, suivre et enregistrer les vêlages</p>
       </div>
+
+      <RappelsVelage rappels={rappelsVelage} />
 
       {/* Action principale */}
       <VelageFormWrapper
