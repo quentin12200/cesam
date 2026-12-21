@@ -74,12 +74,6 @@ export default async function VelagePage({ searchParams }: { searchParams: Promi
   return (
     <div className="p-4 space-y-4 max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto">
       <TroupeauTabs />
-      <div className="mt-2">
-        <h2 className="text-xl font-bold text-gray-800">Vêlages</h2>
-        <p className="text-xs text-gray-500">Préparer, suivre et enregistrer les vêlages</p>
-      </div>
-
-      {/* Action principale */}
       <VelageFormWrapper
         key={params.modifier ?? "nouveau"}
         initialOpen={params.nouveau === "1"}
@@ -120,16 +114,16 @@ export default async function VelagePage({ searchParams }: { searchParams: Promi
         }))}
       />
 
-      {/* Vélages récents */}
+      {/* Vêlages récents */}
       {velagesRecents.length > 0 && (
         <div className="bg-white rounded-xl shadow p-4">
-          <h3 className="font-semibold text-gray-800 mb-3">Vélages récents (14 derniers jours)</h3>
+          <h3 className="font-semibold text-gray-800 mb-3">Vêlages récents (14 derniers jours)</h3>
           <div className="space-y-2">
             {velagesRecents.map((velage) => (
               <div key={velage.id} className="flex flex-col gap-2 py-2 border-b border-gray-50 text-sm sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs bg-gray-100 px-1.5 py-0.5 rounded">{velage.vache.nutrav}</span>
+                    <span className="rounded bg-green-50 px-1.5 py-0.5 font-mono text-sm font-bold text-green-800">{velage.vache.nutrav}</span>
                     <span className="font-medium text-gray-800">{velage.vache.nobovi ?? "Sans nom"}</span>
                   </div>
                   <div className="text-xs text-gray-500 mt-0.5">
@@ -140,7 +134,7 @@ export default async function VelagePage({ searchParams }: { searchParams: Promi
                   </div>
                 </div>
                 <div className="w-full text-left sm:w-auto sm:text-right">
-                  <div className="text-xs text-gray-500">{formatDate(velage.date)}</div>
+                  <div className="text-sm font-semibold tabular-nums text-gray-800">{formatDate(velage.date)}</div>
                   <span className={`text-xs px-1.5 py-0.5 rounded-full ${velage.qualificatif === "NORMAL" ? "bg-green-100 text-green-700" : "bg-yellow-100 text-yellow-700"}`}>
                     {velage.qualificatif}
                   </span>
