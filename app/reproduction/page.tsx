@@ -4,7 +4,7 @@ import { effectiveManualReproduction } from "@/lib/calving-reproduction-reset";
 
 import { Fragment, useEffect, useRef, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { differenceInCalendarDays, differenceInDays, addDays } from "date-fns";
+import { addDays, addMonths, differenceInCalendarDays, differenceInCalendarMonths, differenceInDays } from "date-fns";
 import { getEtatGestation, getBadgeClass, getEtatLabel, formatDate, VELAGE_IMMINENT_COLORS } from "@/lib/utils";
 import Link from "next/link";
 import {
@@ -107,7 +107,36 @@ function echoGroup(vache: VacheRepro) {
   return vache.echoDueDate ? "Échos à préparer" : "Échos sans date";
 }
 
-function CowReproTimeline({ vache }: { vache: VacheRepro & { etat: EtatGestation } }) {
+function formatReproRelativeDate(date: Date, now: Date): string {
+  const ecart = differenceInCalendarDays(date, now);
+  if (ecart === 0) return "Aujourd’hui";
+
+  const [debut, fin] = ecart < 0 ? [date, now] : [now, date];
+  let mois = differenceInCalendarMonths(fin, debut);
+  if (differenceInCalendarDays(fin, addMonths(debut, mois)) < 0) mois--;
+  const jours = differenceInCalendarDays(fin, addMonths(debut, mois));
+  const duree = [
+    mois > 0 ? `${mois} mois` : null,
+    jours > 0 ? `${jours} jour${jours > 1 ? "s" : ""}` : null,
+  ].filter(Boolean).join(" et ");
+
+  return `${ecart < 0 ? "Il y a" : "Dans"} ${duree}`;
+}
+
+function ReproEventDate({ date, now }: { date: string; now: Date }) {
+  const eventDate = new Date(date);
+  if (!Number.isFinite(eventDate.getTime())) return null;
+
+  return (
+    <>
+      <span className="font-bold text-emerald-950">{formatReproRelativeDate(eventDate, now)}</span>
+      {" "}
+      <time className="whitespace-nowrap text-xs font-medium text-slate-600" dateTime={date}>{formatDateCompacte(eventDate)}</time>
+    </>
+  );
+}
+
+function CowReproTimeline({ vache, now }: { vache: VacheRepro & { etat: EtatGestation }; now: Date }) {
   const etapes = [
     { label: "Dernier vêlage", date: vache.dernierVelage },
     { label: "Chaleur observée", date: vache.derniereChaleur },
@@ -127,7 +156,9 @@ function CowReproTimeline({ vache }: { vache: VacheRepro & { etat: EtatGestation
         {etapes.map((step) => (
           <li key={step.label} className="border-l-2 border-emerald-200 pl-2.5">
             <p className="text-sm font-medium text-slate-600">{step.label}</p>
-            <time className="text-sm font-bold text-emerald-950" dateTime={step.date}>{formatDateCompacte(new Date(step.date))}</time>
+            <div className="flex flex-col text-sm">
+              <ReproEventDate date={step.date} now={now} />
+            </div>
             {step.detail && <p className="text-sm text-slate-600">{step.detail}</p>}
           </li>
         ))}
@@ -1049,20 +1080,20 @@ function ReproductionContent() {
                           {joursAvantVelage !== null && joursAvantVelage < 0 ? "Terme dépassé" : "Terme prévu"} · {formatDateCompacte(new Date(vache.dateVelagePrevue))} · {terme}
                         </p>
                       ) : vache.priorite === "CHALEUR" && vache.derniereChaleur ? (
-                        <>
-                          <time className="font-extrabold tabular-nums text-emerald-950" dateTime={vache.derniereChaleur}>
-                            {formatDateCompacte(new Date(vache.derniereChaleur))}
-                          </time>
-                          <p className="text-xs font-medium text-slate-600">{retourPossible ? "Retour à surveiller" : "Chaleur observée"} · J+{joursDepuisChaleur}</p>
-                        </>
+                        <p>{retourPossible ? "Retour à surveiller" : "Chaleur observée"} · <ReproEventDate date={vache.derniereChaleur} now={now} /></p>
                       ) : vache.etat === "REPOS" && vache.dernierVelage ? (
-                        <p className="font-semibold text-slate-800">Vêlage · {formatDateCompacte(new Date(vache.dernierVelage))}</p>
+                        <p>Dernier vêlage · <ReproEventDate date={vache.dernierVelage} now={now} /></p>
                       ) : vache.etat === "ROUGE" && vache.reproductionEtatModifieAt ? (
-                        <p className="font-semibold text-slate-800">Statut modifié le {formatDateCompacte(new Date(vache.reproductionEtatModifieAt))}</p>
+                        <p>Statut modifié · <ReproEventDate date={vache.reproductionEtatModifieAt} now={now} /></p>
                       ) : vache.derniereSaillie ? (
-                        <p className="font-semibold text-slate-800">{vache.saillieType === "IA" ? "IA" : "Saillie"} · {formatDateCompacte(new Date(vache.derniereSaillie))}</p>
-                      ) : vache.derniereChaleur && (
-                        <p className="font-semibold text-slate-800">Dernière chaleur · {formatDateCompacte(new Date(vache.derniereChaleur))}</p>
+                        <p>{vache.saillieType === "IA" ? "IA" : "Saillie"} · <ReproEventDate date={vache.derniereSaillie} now={now} /></p>
+                      ) : vache.derniereChaleur ? (
+                        <p>Dernière chaleur · <ReproEventDate date={vache.derniereChaleur} now={now} /></p>
+                      ) : vache.dernierVelage && vache.etat !== "ROUGE" && (
+                        <p>Dernier vêlage · <ReproEventDate date={vache.dernierVelage} now={now} /></p>
+                      )}
+                      {vache.etat === "ROUGE" && vache.dernierVelage && !vache.aEchographier && (
+                        <p>Dernier vêlage · <ReproEventDate date={vache.dernierVelage} now={now} /></p>
                       )}
                       {(!vache.aEchographier || (!actionView && !echoSelection)) && (
                         vache.etat === "VERT" ? (
@@ -1243,7 +1274,7 @@ function ReproductionContent() {
                       </div>
                     </div>
                   </div>
-                  {!selectionMode && <CowReproTimeline vache={vache} />}
+                  {!selectionMode && <CowReproTimeline vache={vache} now={now} />}
                 </article>
               </Fragment>
             );
