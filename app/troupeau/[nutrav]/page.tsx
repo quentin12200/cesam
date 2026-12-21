@@ -880,6 +880,9 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               className={ficheTerrainEssai ? "mt-2" : "p-0"}
             />
   );
+  const postItFiche = (
+    <AnimalPostIt key={animal.id} nutrav={animal.nutrav} initial={lireAnimalPostIt(noteEpinglee?.texte)} isFemelle={isFemelle} />
+  );
   return (
     <div className={ficheTerrainEssai && onglet !== "sante" ? "mx-auto min-h-screen max-w-5xl bg-[#faf8f4]" : ficheTerrainEssai && onglet === "sante" ? "mx-auto min-h-screen max-w-6xl bg-gray-50" : "max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto min-h-screen bg-gray-50"}>
       {/* Header */}
@@ -950,6 +953,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               )}
             
           </div>
+          <div className="mt-3 sm:ml-11">{postItFiche}</div>
         </header>
       ) : (
       <div className="px-3 pt-3">
@@ -989,10 +993,10 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
             {saisiesAnimal}
             {outilsFiche}
           </div>
+          <div className="col-span-full">{postItFiche}</div>
         </div>
       </div>
       )}
-      <AnimalPostIt key={animal.id} nutrav={animal.nutrav} initial={lireAnimalPostIt(noteEpinglee?.texte)} isFemelle={isFemelle} />
       {/* Onglets */}
       <nav aria-label="Rubriques de la fiche" className="sticky top-0 z-30 bg-[#faf8f4] px-2 py-2 sm:px-3">
           <div className="flex gap-1 rounded-2xl border border-emerald-900/10 bg-white p-1 shadow-sm sm:gap-2">
