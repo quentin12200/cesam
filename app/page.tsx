@@ -18,7 +18,6 @@ import Collapsible from "@/app/components/Collapsible";
 import ChecklistSection, {
   type ChecklistItem,
 } from "@/app/components/ChecklistSection";
-import AccueilQuickActions from "@/app/components/AccueilQuickActions";
 import HomeActiveWeighingNews from "@/app/components/HomeActiveWeighingNews";
 import { obtenirLotBouclesActif } from "@/lib/lot-boucles";
 import { syncAutomaticEchoRequests } from "@/lib/echo-requests";
@@ -47,7 +46,6 @@ import {
   Tag,
   Tags,
   Activity,
-  HeartHandshake,
   Scale,
   ArrowUpRight,
   ChevronDown,
@@ -806,7 +804,7 @@ export default async function Dashboard({ searchParams }: PageProps) {
     timeZone: "Europe/Paris",
   }).format(new Date());
   const aUneSession = showActiveWeighingNews || data.aEchographier > 0;
-  const aDuSuivi = data.evenementsSanitairesUrgents > 0 || data.weaningDryOff.candidates.length > 0 || notesTerrain.length > 0 || Boolean(vaccinsAccueil?.actions.length);
+  const aDuSuivi = data.evenementsSanitairesUrgents > 0 || data.weaningDryOff.candidates.length > 0 || notesTerrain.length > 0 || Boolean(vaccinsAccueil?.actions.length) || data.vachesVidesEnRetard > 0;
 
   const lotBouclesBas = Boolean(lotBoucles && lotBoucles.prochainIndex >= Math.ceil(lotBoucles.quantite * 0.75));
   const lotBouclesEpuise = Boolean(lotBoucles && lotBoucles.prochainIndex >= lotBoucles.quantite);
@@ -957,27 +955,6 @@ export default async function Dashboard({ searchParams }: PageProps) {
         <section data-layout-section="accueil-suivi-troupeau" data-layout-label="Suivi du troupeau" className="min-w-0">
           <h2 className="mb-2.5 text-lg font-semibold tracking-tight text-[#173c32]">Suivi du troupeau</h2>
           <div className="divide-y divide-stone-200/80 overflow-hidden rounded-[1.4rem] border border-stone-200 bg-white shadow-sm">
-            {data.evenementsSanitairesUrgents > 0 && (
-              <section aria-label="Santé à suivre" className="px-3 pb-2 sm:px-4">
-                <Link href="/sanitaire" className="flex min-h-12 items-center justify-between gap-2 text-sm font-semibold text-[#193e33] hover:underline">
-                  <span className="flex items-center gap-2"><Stethoscope size={17} aria-hidden="true" /> Santé à suivre</span>
-                  <span className="flex shrink-0 items-center gap-1 text-xs">Voir le suivi <ChevronRight size={15} aria-hidden="true" /></span>
-                </Link>
-                {suivisSante.length > 0 && (
-                  <ul className="divide-y divide-stone-200/80 rounded-xl bg-[#f5f6f1] px-2.5">
-                    {suivisSante.slice(0, 3).map((intervention) => (
-                      <li key={intervention.id} className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 py-1.5 text-sm">
-                        <Link href={`/troupeau/${intervention.animal.nutrav}`} className="inline-flex min-h-8 items-center font-semibold tabular-nums text-[#193e33] hover:underline">{intervention.animal.nutrav}</Link>
-                        <span className="min-w-0 font-medium text-[#283c33]">{intervention.type}</span>
-                        <span className={`rounded-md px-1.5 py-0.5 text-xs font-bold tabular-nums ${differenceInCalendarDays(intervention.date, new Date()) < 0 ? "bg-[#fce6d6] text-[#913c21]" : "bg-white text-[#275a43]"}`}>{dateCourte.format(intervention.date)}</span>
-                      </li>
-                    ))}
-                    {suivisSante.length > 3 && <li className="py-2"><Link href="/sanitaire" className="text-xs font-semibold text-[#275a43] underline">Voir les {suivisSante.length - 3} autres suivis</Link></li>}
-                  </ul>
-                )}
-              </section>
-            )}
-            {vaccinsAccueil && vaccinsAccueil.actions.length > 0 && <VaccinsAccueil {...vaccinsAccueil} />}
             {data.weaningDryOff.candidates.length > 0 && (
               <details className="group">
                 <summary className="flex min-h-14 cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm text-[#193e33] hover:bg-[#f5f6f1] sm:px-4 [&::-webkit-details-marker]:hidden">
@@ -1015,6 +992,40 @@ export default async function Dashboard({ searchParams }: PageProps) {
                 </div>
               </details>
             )}
+            {data.vachesVidesEnRetard > 0 && (
+              <Link href="/reproduction?filtre=ROUGE" className="flex min-h-14 items-center gap-2 px-3 py-2 text-sm text-[#193e33] hover:bg-[#f5f6f1] sm:px-4">
+                <Leaf size={17} className="shrink-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">À suivre, sans urgence</span>
+                  <span className="block text-xs text-[#4d655b]">
+                    <b className="tabular-nums">{data.vachesVidesEnRetard}</b>{" "}
+                    {data.vachesVidesEnRetard === 1 ? "vache vide" : "vaches vides"} depuis longtemps
+                  </span>
+                </span>
+                <ChevronRight size={16} className="shrink-0" aria-hidden="true" />
+              </Link>
+            )}
+            {data.evenementsSanitairesUrgents > 0 && (
+              <section aria-label="Santé à suivre" className="px-3 pb-2 sm:px-4">
+                <Link href="/sanitaire" className="flex min-h-12 items-center justify-between gap-2 text-sm font-semibold text-[#193e33] hover:underline">
+                  <span className="flex items-center gap-2"><Stethoscope size={17} aria-hidden="true" /> Santé à suivre</span>
+                  <span className="flex shrink-0 items-center gap-1 text-xs">Voir le suivi <ChevronRight size={15} aria-hidden="true" /></span>
+                </Link>
+                {suivisSante.length > 0 && (
+                  <ul className="divide-y divide-stone-200/80 rounded-xl bg-[#f5f6f1] px-2.5">
+                    {suivisSante.slice(0, 3).map((intervention) => (
+                      <li key={intervention.id} className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 py-1.5 text-sm">
+                        <Link href={`/troupeau/${intervention.animal.nutrav}`} className="inline-flex min-h-8 items-center font-semibold tabular-nums text-[#193e33] hover:underline">{intervention.animal.nutrav}</Link>
+                        <span className="min-w-0 font-medium text-[#283c33]">{intervention.type}</span>
+                        <span className={`rounded-md px-1.5 py-0.5 text-xs font-bold tabular-nums ${differenceInCalendarDays(intervention.date, new Date()) < 0 ? "bg-[#fce6d6] text-[#913c21]" : "bg-white text-[#275a43]"}`}>{dateCourte.format(intervention.date)}</span>
+                      </li>
+                    ))}
+                    {suivisSante.length > 3 && <li className="py-2"><Link href="/sanitaire" className="text-xs font-semibold text-[#275a43] underline">Voir les {suivisSante.length - 3} autres suivis</Link></li>}
+                  </ul>
+                )}
+              </section>
+            )}
+            {vaccinsAccueil && vaccinsAccueil.actions.length > 0 && <VaccinsAccueil {...vaccinsAccueil} />}
           </div>
         </section>
       )}
@@ -1099,33 +1110,6 @@ export default async function Dashboard({ searchParams }: PageProps) {
         )}
       </section>
 
-      {data.vachesVidesEnRetard > 0 && (
-        <details
-          data-layout-section="accueil-a-suivre"
-          data-layout-label="À suivre, sans urgence"
-          className="group rounded-2xl border border-stone-200 bg-white"
-        >
-          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3">
-            <span className="min-w-0">
-              <span className="flex items-center gap-2 text-base font-bold text-gray-900">
-                <Leaf size={18} className="text-green-700" />
-                À suivre, sans urgence
-              </span>
-            </span>
-            <span className="text-sm font-bold text-gray-400 transition-transform group-open:rotate-180" aria-hidden="true">⌄</span>
-          </summary>
-          <div className="space-y-2 border-t border-gray-100 p-3">
-            <JourneeCarte
-              icon={Activity}
-              titre="Vaches vides depuis longtemps"
-              nombre={data.vachesVidesEnRetard}
-              detail="À revoir au prochain point reproduction"
-              href="/reproduction?filtre=ROUGE"
-            />
-          </div>
-        </details>
-      )}
-
       <details data-layout-section="accueil-troupeau-bref" data-layout-label="Le troupeau en bref" className="rounded-2xl border border-stone-200 bg-white p-2">
         <summary className="flex min-h-10 cursor-pointer items-center justify-between px-2 text-sm font-bold text-gray-900">
           <span className="flex items-center gap-2"><CowIcon size={18} className="text-green-700" /> Le troupeau en bref</span>
@@ -1151,28 +1135,6 @@ export default async function Dashboard({ searchParams }: PageProps) {
           </Link>
         </div>
       </details>
-
-      <details className="rounded-2xl border border-stone-200 bg-white p-2">
-        <summary className="flex min-h-10 cursor-pointer items-center justify-between px-2 text-sm font-bold text-gray-900">
-          Raccourcis personnalisés
-          <span aria-hidden="true">⌄</span>
-        </summary>
-        <AccueilQuickActions />
-      </details>
-
-      <Link
-        href="/soutien"
-        data-layout-section="accueil-soutien"
-        data-layout-label="Soutien et ressources"
-        className="flex min-h-14 items-center gap-3 rounded-2xl bg-white/70 px-4 py-3 ring-1 ring-gray-200 transition hover:bg-white"
-      >
-        <HeartHandshake size={22} className="shrink-0 text-green-700" />
-        <span className="min-w-0 flex-1">
-          <strong className="block text-sm text-gray-900">Soutien &amp; ressources</strong>
-          <span className="block text-xs text-gray-500">Écoute, aides et contacts utiles près de chez vous</span>
-        </span>
-        <span className="text-lg text-gray-300" aria-hidden="true">›</span>
-      </Link>
     </div>
   );
 }
