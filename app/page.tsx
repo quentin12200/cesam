@@ -36,7 +36,7 @@ import { parseReproductionRules } from "@/lib/reproduction-rules";
 import { getWeaningDryOffCandidates } from "@/lib/weaning-dry-off-data";
 import WeaningDryOffPanel from "@/app/components/WeaningDryOffPanel";
 import { neverWeighedAnimalWhere, shouldShowActiveWeighingNews } from "@/lib/weighing-news";
-import { getRappelsVelage } from "@/lib/gestation-calendar";
+import { getGestationCalendar, getRappelsVelage } from "@/lib/gestation-calendar";
 import RappelsVelage from "@/app/components/RappelsVelage";
 import {
   Baby,
@@ -403,7 +403,7 @@ interface PageProps {
 export default async function Dashboard({ searchParams }: PageProps) {
   const { imprimer } = await searchParams;
   const printMode = Boolean(imprimer);
-  const [data, notesTerrain, lotBoucles, rappelsVelage, vaccinsAccueil] = await Promise.all([
+  const [data, notesTerrain, lotBoucles, rappelsVelage, vaccinsAccueil, calendrierAccueil] = await Promise.all([
     getDashboardData(),
     getNotesTerrain(),
     obtenirLotBouclesActif(),
@@ -412,6 +412,7 @@ export default async function Dashboard({ searchParams }: PageProps) {
       console.error("Chargement des échéances vaccinales sur l’accueil", error);
       return null;
     }),
+    printMode ? [] : getGestationCalendar(),
   ]);
   const capteursActifs = data.capteurs.filter((c) => c.actif);
   const capteursActifsNutravs = new Set(capteursActifs.map((c) => c.animalNutrav).filter(Boolean));
@@ -780,24 +781,24 @@ export default async function Dashboard({ searchParams }: PageProps) {
   const suivisSante = data.interventionsSanitairesUrgentes.filter((intervention) =>
     intervention.categorie === ECHO_ACTION_CATEGORY ||
     ["Métrite", "Metrabol à prévoir", "Métrabole à prévoir", "Estrumate à prévoir", "À revérifier", "Bolus à prévoir"].includes(intervention.type)
-  );
+  ).sort((a,b) => a.date.getTime() - b.date.getTime());
   const dateCourte = new Intl.DateTimeFormat("fr-FR", {
     day: "2-digit",
     month: "2-digit",
     timeZone: "Europe/Paris",
   });
 
-  const premierVelage = data.velagesASurveiller[0];
-  const joursAvantTerme = premierVelage?.dateVelagePrevue
-    ? differenceInCalendarDays(premierVelage.dateVelagePrevue, new Date())
-    : 0;
-  let velageSummary = "Terme aujourd’hui";
-  if (joursAvantTerme < 0) {
-    const retard = Math.abs(joursAvantTerme);
-    velageSummary = `Terme dépassé de ${retard} jour${retard > 1 ? "s" : ""}`;
-  } else if (joursAvantTerme > 0) {
-    velageSummary = `Terme dans ${joursAvantTerme} jour${joursAvantTerme > 1 ? "s" : ""}`;
+  // Même calendrier que la page Vêlages, y compris les termes dépassés.
+  const velagesAccueil = calendrierAccueil.filter((row) => differenceInCalendarDays(row.dateVelagePrevue, new Date()) <= 7);
+  const premierVelage = velagesAccueil[0];
+  const joursAvantTerme = premierVelage ? differenceInCalendarDays(premierVelage.dateVelagePrevue, new Date()) : 0;
+  function texteTerme(jours: number) {
+    if (jours < 0) return `Terme dépassé de ${-jours} j`;
+    if (jours === 0) return "Terme aujourd’hui";
+    return `Terme dans ${jours} j`;
   }
+  const velageSummary = texteTerme(joursAvantTerme);
+
   const dateAccueil = new Intl.DateTimeFormat("fr-FR", {
     weekday: "long",
     day: "numeric",
@@ -865,13 +866,22 @@ export default async function Dashboard({ searchParams }: PageProps) {
                   <ArrowUpRight size={18} aria-hidden="true" className="shrink-0 text-[#dfeae3] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                 </div>
                 <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                  <strong className="text-[2.5rem] font-semibold leading-none tracking-[-0.075em] tabular-nums sm:text-[3.25rem]">{premierVelage.saillie.animal.nutrav}</strong>
-                  {premierVelage.saillie.animal.nobovi && <span className="text-sm text-[#dfeae3]">{premierVelage.saillie.animal.nobovi}</span>}
+                  <strong className="text-[2.5rem] font-semibold leading-none tracking-[-0.075em] tabular-nums sm:text-[3.25rem]">{premierVelage.nutrav}</strong>
+                  {premierVelage.nobovi && <span className="text-sm text-[#dfeae3]">{premierVelage.nobovi}</span>}
                 </div>
                 <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pt-2">
                   <p className={joursAvantTerme < 0 ? "text-sm font-semibold text-[#ffd4b0]" : "text-sm font-semibold text-white"}>{velageSummary}</p>
-                  <span className="text-xs text-[#d0e0d6]">{data.velagesSemaine} à surveiller</span>
+                  <span className="text-xs text-[#d0e0d6]">{velagesAccueil.length} à surveiller</span>
                 </div>
+                {velagesAccueil.length > 1 && (
+                  <div className="mt-3 flex flex-wrap gap-1.5 border-t border-white/15 pt-2">
+                    {velagesAccueil.slice(1, 3).map((row) => {
+                      const jours = differenceInCalendarDays(row.dateVelagePrevue, new Date());
+                      return <span key={row.id} className="rounded-lg bg-white/10 px-2 py-1 text-xs"><b className="tabular-nums">{row.nutrav}</b>{row.nobovi ? ` · ${row.nobovi}` : ""} <span className={jours < 0 ? "font-bold text-[#ffd4b0]" : "text-[#dfeae3]"}>{jours < 0 ? `+${-jours} j` : jours === 0 ? "Aujourd’hui" : `J-${jours}`}</span></span>;
+                    })}
+                    {velagesAccueil.length > 3 && <span className="rounded-lg bg-white/10 px-2 py-1 text-xs font-semibold">+{velagesAccueil.length - 3} autres</span>}
+                  </div>
+                )}
               </Link>
             )}
             {identificationEnRetard > 0 && (
@@ -956,12 +966,13 @@ export default async function Dashboard({ searchParams }: PageProps) {
                 {suivisSante.length > 0 && (
                   <ul className="divide-y divide-stone-200/80 rounded-xl bg-[#f5f6f1] px-2.5">
                     {suivisSante.slice(0, 3).map((intervention) => (
-                      <li key={intervention.id} className="grid min-h-9 grid-cols-[auto_1fr_auto] items-center gap-x-2 py-1 text-sm sm:gap-x-4">
+                      <li key={intervention.id} className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 py-1.5 text-sm">
                         <Link href={`/troupeau/${intervention.animal.nutrav}`} className="inline-flex min-h-8 items-center font-semibold tabular-nums text-[#193e33] hover:underline">{intervention.animal.nutrav}</Link>
-                        <span className="min-w-0 text-[#283c33]">{intervention.type}</span>
-                        <span className="text-xs tabular-nums text-[#4d655b]">{dateCourte.format(intervention.date)}</span>
+                        <span className="min-w-0 font-medium text-[#283c33]">{intervention.type}</span>
+                        <span className={`rounded-md px-1.5 py-0.5 text-xs font-bold tabular-nums ${differenceInCalendarDays(intervention.date, new Date()) < 0 ? "bg-[#fce6d6] text-[#913c21]" : "bg-white text-[#275a43]"}`}>{dateCourte.format(intervention.date)}</span>
                       </li>
                     ))}
+                    {suivisSante.length > 3 && <li className="py-2"><Link href="/sanitaire" className="text-xs font-semibold text-[#275a43] underline">Voir les {suivisSante.length - 3} autres suivis</Link></li>}
                   </ul>
                 )}
               </section>
