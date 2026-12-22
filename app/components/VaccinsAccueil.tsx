@@ -1,17 +1,28 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronRight, Settings2, Syringe, TriangleAlert, X } from "lucide-react";
+import { ChevronRight, Settings2, Syringe, X } from "lucide-react";
 import { lireDecisionsVaccinales } from "@/lib/vaccine-agenda-decisions";
 import { resumerVaccinsAccueil, type ActionVaccinAccueil, type LigneVaccinAccueil } from "@/lib/vaccine-home-summary";
 
 const stockage = "cesam.accueil.vaccins.masques.v1";
+const stockageNoms = "cesam.accueil.vaccins.noms-courts.v1";
+const longueurNomCourt = 20;
+
+function nomCourtParDefaut(nom: string): string {
+  if (/^hepizovac\b/i.test(nom)) return "MHE";
+  if (/^rotavec\b/i.test(nom)) return "Rotavec";
+  if (/^bovilis\s+bovigrip\b/i.test(nom)) return "Bovigrip";
+  if (/^bultavo\s+3\b/i.test(nom)) return "Bultavo 3";
+  if (/^bovilis\s+cryptium\b/i.test(nom)) return "Cryptium";
+  return nom;
+}
 
 function delai(jours: number): string {
   if (jours === 0) return "aujourd’hui";
   if (jours === 1) return "demain";
-  return `dans ${jours} j`;
+  return `dans ${jours} jours`;
 }
 
 function urgence(l: LigneVaccinAccueil) {
@@ -48,14 +59,35 @@ export default function VaccinsAccueil({ actions, aujourdHui, lireDecisions }: {
 }) {
   const [decisions, setDecisions] = useState<Record<string, string> | null>(null);
   const [masques, setMasques] = useState<string[]>([]);
+  const [nomsCourts, setNomsCourts] = useState<Record<string, string>>({});
   const [personnaliser, setPersonnaliser] = useState(false);
   const [ouvert, setOuvert] = useState<string | null>(null);
+  const [charge, setCharge] = useState(false);
+  const detailsId = useId();
+  const detailsRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     try {
       const sauvegarde: unknown = JSON.parse(localStorage.getItem(stockage) ?? "[]");
       if (Array.isArray(sauvegarde)) setMasques(sauvegarde.filter((v): v is string => typeof v === "string"));
-    } catch { /* affichage par défaut */ }
+    } catch {
+      // Un stockage indisponible laisse les vaccins visibles.
+    }
+    try {
+      const sauvegarde: unknown = JSON.parse(localStorage.getItem(stockageNoms) ?? "{}");
+      if (sauvegarde && typeof sauvegarde === "object" && !Array.isArray(sauvegarde)) {
+        const noms = Object.entries(sauvegarde)
+          .filter((entree): entree is [string, string] => typeof entree[1] === "string")
+          .map(([nom, court]) => [nom, court.slice(0, longueurNomCourt)]);
+        setNomsCourts(Object.fromEntries(noms));
+      }
+    } catch {
+      // Les noms courts par défaut restent disponibles.
+    }
+    setCharge(true);
   }, []);
+  useEffect(() => {
+    if (ouvert) detailsRef.current?.scrollIntoView({ block: "nearest" });
+  }, [ouvert]);
   useEffect(() => {
     if (!lireDecisions) return;
     function actualiser() {
@@ -84,7 +116,15 @@ export default function VaccinsAccueil({ actions, aujourdHui, lireDecisions }: {
     try { localStorage.removeItem(stockage); } catch {}
   }
 
-  if (lireDecisions && !decisions) return null;
+  function modifierNom(nom: string, valeur: string) {
+    const suivants = { ...nomsCourts };
+    if (valeur) suivants[nom] = valeur;
+    else delete suivants[nom];
+    setNomsCourts(suivants);
+    try { localStorage.setItem(stockageNoms, JSON.stringify(suivants)); } catch {}
+  }
+
+  if (!charge || (lireDecisions && !decisions)) return null;
   const lignes = resumerVaccinsAccueil(actions, aujourdHui, decisions ?? {});
   if (!lignes.length) return null;
   const groupes = new Map<string, LigneVaccinAccueil[]>();
@@ -94,8 +134,10 @@ export default function VaccinsAccueil({ actions, aujourdHui, lireDecisions }: {
     groupes.set(ligne.vaccin, groupe);
   }
   const vaccins = Array.from(groupes, ([nom, details]) => ({
-    nom, details: details.sort((a,b) => urgence(a) - urgence(b) || a.jours - b.jours),
-  })).sort((a,b) => urgence(a.details[0]) - urgence(b.details[0]) || a.details[0].jours - b.details[0].jours || a.nom.localeCompare(b.nom, "fr"));
+    nom,
+    court: nomsCourts[nom]?.trim() || nomCourtParDefaut(nom),
+    details: details.sort((a, b) => urgence(a) - urgence(b) || a.jours - b.jours),
+  })).sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
   const visibles = vaccins.filter(({ nom }) => !masques.includes(nom));
   const caches = vaccins.length - visibles.length;
   const selection = visibles.find(({ nom }) => nom === ouvert);
@@ -108,40 +150,77 @@ export default function VaccinsAccueil({ actions, aujourdHui, lireDecisions }: {
           <Settings2 size={17} aria-hidden="true" /> Choisir{caches > 0 ? ` (${caches} masqué${caches > 1 ? "s" : ""})` : ""}
         </button>
       </div>
-      {personnaliser && <div className="mb-3 rounded-2xl border border-[#d6e2d9] bg-[#f8faf7] p-3">
-        <div className="mb-2 flex items-center justify-between"><p className="text-sm font-bold text-[#193e33]">Afficher sur mon accueil</p><button aria-label="Fermer la sélection" type="button" onClick={() => setPersonnaliser(false)} className="p-2"><X size={18}/></button></div>
-        <div className="flex flex-wrap gap-2">
-          {vaccins.map(({ nom }) => {
-            const actif = !masques.includes(nom);
-            return <button type="button" key={nom} aria-pressed={actif} onClick={() => changer(nom)} className={`min-h-10 rounded-full border px-3 text-xs font-semibold ${actif ? "border-[#356b52] bg-[#356b52] text-white" : "border-[#d2dcd4] bg-white text-[#52665a]"}`}>{actif ? "✓ " : "+ "}{nom}</button>;
-          })}
+      {personnaliser && (
+        <div className="mb-3 rounded-2xl border border-[#d6e2d9] bg-[#f8faf7] p-3">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="text-sm font-bold text-[#193e33]">Afficher sur mon accueil</p>
+            <button aria-label="Fermer la sélection" type="button" onClick={() => setPersonnaliser(false)} className="grid size-11 shrink-0 place-items-center rounded-lg hover:bg-[#eff3ef]"><X size={18} aria-hidden="true" /></button>
+          </div>
+          <div className="divide-y divide-[#e3ebe3]">
+            {vaccins.map(({ nom }) => {
+              const actif = !masques.includes(nom);
+              return (
+                <div key={nom} className="grid gap-1 py-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,11rem)] sm:items-center sm:gap-3">
+                  <label className="flex min-h-11 items-center gap-2 text-sm font-medium text-[#193e33]">
+                    <input type="checkbox" checked={actif} onChange={() => changer(nom)} className="size-4 shrink-0 accent-[#275a43]" />
+                    <span className="min-w-0 break-words">{nom}</span>
+                  </label>
+                  <label className="flex min-w-0 items-center gap-2 text-xs text-[#52665a]">
+                    <span className="shrink-0">Nom court</span>
+                    <input
+                      type="text"
+                      aria-label={`Nom court pour ${nom}`}
+                      value={nomsCourts[nom] ?? ""}
+                      maxLength={longueurNomCourt}
+                      placeholder={nomCourtParDefaut(nom)}
+                      onChange={(event) => modifierNom(nom, event.target.value)}
+                      className="min-h-11 min-w-0 flex-1 rounded-lg border border-[#d2dcd4] bg-white px-2 text-sm text-[#193e33]"
+                    />
+                  </label>
+                </div>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-xs text-[#52665a]">Tes choix et noms courts sont mémorisés sur cet appareil.</p>
+          <button type="button" onClick={toutAfficher} className="min-h-11 text-xs font-semibold text-[#275a43] underline">Tout afficher</button>
         </div>
-        <p className="mt-2 text-xs text-[#52665a]">Masquer ne modifie ni n’annule les échéances. Choix mémorisé sur cet appareil.</p>
-        <button type="button" onClick={toutAfficher} className="mt-2 text-xs font-semibold underline text-[#275a43]">Tout afficher</button>
-      </div>}
-      <div className="grid grid-cols-2 items-start gap-2 sm:grid-cols-3">
-        {visibles.map(({ nom, details }) => {
+      )}
+      <div className="grid grid-cols-2 gap-x-2 gap-y-3 pt-2 sm:grid-cols-3">
+        {visibles.map(({ nom, court, details }) => {
           const prioritaire = details[0];
           const niveau = urgence(prioritaire);
-          const critique = niveau <= 1;
           const active = ouvert === nom;
+          const quantite = `${prioritaire.nombre} ${prioritaire.nombre === 1 ? "animal" : "animaux"}`;
+          const statut = prioritaire.type === "FIN_PROCHE"
+            ? `${prioritaire.proches} en fin de fenêtre · dès ${delai(prioritaire.jours)}`
+            : etiquette(prioritaire);
           return (
-            <button type="button" key={nom} aria-expanded={active} onClick={() => setOuvert(active ? null : nom)}
-              className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-[1.65rem] border px-2 py-3 text-center transition hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${styles[niveau]} ${critique ? "min-h-[122px]" : "min-h-[104px]"} ${active ? "ring-2 ring-current ring-offset-2" : ""}`}>
-              <span className="w-full break-words text-xs font-bold leading-tight">{nom}</span>
-              <span className={`flex items-center gap-1.5 font-black leading-none tabular-nums ${critique ? "text-3xl" : niveau === 2 ? "text-2xl" : "text-xl"}`}>{critique && <TriangleAlert size={16} aria-hidden="true"/>}{nombre(prioritaire)}</span>
-              <span className="text-[11px] font-semibold leading-tight">{etiquette(prioritaire)}</span>
-              {prioritaire.type === "FIN_PROCHE" && <span className="text-[10px] leading-tight">{prioritaire.nombre} prêts au total</span>}
-              {details.length > 1 && <span className="text-[10px] opacity-80">+ {details.length - 1} échéance{details.length > 2 ? "s" : ""}</span>}
+            <button
+              type="button"
+              key={nom}
+              title={nom}
+              aria-label={`${nom} · ${quantite} · ${statut}`}
+              aria-expanded={active}
+              aria-controls={active ? detailsId : undefined}
+              onClick={() => setOuvert(active ? null : nom)}
+              className={`relative flex min-h-24 min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl border border-[#dce4d5] bg-[#edf1e8] px-2 pb-2.5 pt-4 text-center text-[#193e33] transition hover:bg-[#e3ebdb] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${active ? "ring-2 ring-[#275a43]" : ""}`}
+            >
+              <span className="absolute -right-0.5 -top-2 inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-[#275a43] px-1.5 text-xs font-bold tabular-nums text-white ring-2 ring-white">
+                {prioritaire.nombre}
+              </span>
+              <span className="line-clamp-2 max-w-full break-words text-sm font-bold leading-tight">{court}</span>
+              <span className={`text-[11px] font-semibold leading-tight ${niveau <= 1 ? "rounded-md bg-[#ffebca] px-1.5 py-0.5 text-[#743a12]" : "text-[#49645a]"}`}>
+                {prioritaire.type === "FIN_PROCHE" ? `${prioritaire.proches} à échéance · dès ${delai(prioritaire.jours)}` : statut}
+              </span>
             </button>
           );
         })}
       </div>
       {visibles.length === 0 && <p className="p-3 text-center text-xs text-[#52665a]">Aucun vaccin sélectionné. Choisis ceux que tu souhaites suivre ici.</p>}
-      {selection && <div className="mt-3 rounded-2xl border border-[#d6e2d9] bg-white p-3 text-[#193e33]">
+      {selection && <div id={detailsId} ref={detailsRef} className="mt-3 rounded-2xl border border-[#d6e2d9] bg-white p-3 text-[#193e33]">
         <div className="mb-2 flex items-center justify-between gap-2"><h4 className="text-sm font-bold">{selection.nom}</h4><button type="button" aria-label="Fermer les échéances" onClick={() => setOuvert(null)} className="p-2"><X size={16}/></button></div>
         <div className="flex flex-wrap gap-2">
-          {selection.details.map((l) => <div key={l.cle} className={`flex-1 rounded-xl border p-2 text-xs ${styles[urgence(l)]}`}><b className="block text-lg tabular-nums">{nombre(l)} <span className="text-xs font-medium">{nombre(l) === 1 ? "animal" : "animaux"}</span></b>{etiquette(l)}{l.type === "FIN_PROCHE" && <span className="block">{l.nombre} prêts au total</span>}</div>)}
+          {selection.details.map((l) => <div key={l.cle} className={`flex-1 rounded-xl border p-2 text-xs ${styles[urgence(l)]}`}><b className="block text-lg tabular-nums">{nombreDetail(l)} <span className="text-xs font-medium">{nombreDetail(l) === 1 ? "animal" : "animaux"}</span></b>{etiquette(l)}{l.type === "FIN_PROCHE" && <span className="block">{l.nombre} prêts au total</span>}</div>)}
         </div>
       </div>}
       <Link href="/sanitaire/vaccins" className="mt-2 flex min-h-10 items-center justify-end gap-1 text-xs font-semibold text-[#275a43] hover:underline">Tableau vaccinal <ChevronRight size={15} aria-hidden="true" /></Link>
