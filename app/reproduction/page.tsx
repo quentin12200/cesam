@@ -455,6 +455,12 @@ function ReproductionContent() {
 
   // ── Séance d’échographies ──
   const [echoSessionCows, setEchoSessionCows] = useState<EchoSessionCow[]>([]);
+  const echoSessionOpenedFromLink = useRef(false);
+  useEffect(() => {
+    if (loading || reproLoadFailed || searchParams.get("action") !== "echo" || echoSessionOpenedFromLink.current) return;
+    echoSessionOpenedFromLink.current = true;
+    setEchoSessionCows(vaches.filter((vache) => vache.aEchographier));
+  }, [loading, reproLoadFailed, searchParams, vaches]);
 
   // ── Groupage form state ──
   const [showGroupageForm, setShowGroupageForm] = useState(false);

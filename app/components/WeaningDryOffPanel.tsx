@@ -172,62 +172,27 @@ function CandidateLine({
       >
         <div className="min-w-0 flex-1">
           {compact ? (
-            <>
-              <div className="grid grid-cols-2 gap-2">
-                <Link
-                  href={`/troupeau/${candidate.calf.nutrav}`}
-                  className="min-w-0 rounded-lg border border-green-200 bg-green-50 px-2.5 py-2 hover:border-green-300"
-                >
-                  <span className="block text-[10px] font-extrabold uppercase tracking-[0.12em] text-green-700">
-                    Veau
-                  </span>
-                  <span
-                    className={`block truncate font-mono text-base font-black leading-tight ${
-                      candidate.recentlyWeaned
-                        ? "text-slate-700"
-                        : "text-green-950"
-                    }`}
-                  >
-                    {candidate.calf.nutrav}
-                  </span>
-                  {candidate.calf.nobovi && (
-                    <span className="block truncate text-[11px] font-semibold text-slate-600">
-                      {candidate.calf.nobovi}
-                    </span>
-                  )}
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-slate-700">
+              <Link href={`/troupeau/${candidate.calf.nutrav}`} className="font-mono text-base font-black text-green-950 hover:underline">
+                {candidate.calf.nutrav}
+              </Link>
+              <span>{formatAge(new Date(candidate.calf.birthDate))}</span>
+              <span className="whitespace-nowrap">
+                Mère{" "}
+                <Link href={`/troupeau/${candidate.mother.nutrav}`} className="font-mono font-bold text-amber-900 hover:underline">
+                  {candidate.mother.nutrav}
                 </Link>
-                <Link
-                  href={`/troupeau/${candidate.mother.nutrav}`}
-                  className="min-w-0 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 hover:border-amber-300"
-                >
-                  <span className="block text-[10px] font-extrabold uppercase tracking-[0.12em] text-amber-700">
-                    Mère
-                  </span>
-                  <span className="block truncate font-mono text-base font-black leading-tight text-amber-950">
-                    {candidate.mother.nutrav}
-                  </span>
-                  {candidate.mother.nobovi && (
-                    <span className="block truncate text-[11px] font-semibold text-slate-600">
-                      {candidate.mother.nobovi}
-                    </span>
-                  )}
-                </Link>
-              </div>
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <span className="rounded-full bg-slate-100 px-2 py-1 text-[11px] font-bold text-slate-700">
-                  Âge du veau · {formatAge(new Date(candidate.calf.birthDate))}
-                </span>
-                {motherReproductionStatus && (
-                  <ReproductionListBadge
-                    etat={motherReproductionStatus}
-                    fallbackLabel={getEtatLabel(motherReproductionStatus)}
-                    gestationDays={null}
-                    prefix="Mère · "
-                    className="py-1 text-[11px]"
-                  />
-                )}
-              </div>
-            </>
+              </span>
+              {motherReproductionStatus && (
+                <ReproductionListBadge
+                  etat={motherReproductionStatus}
+                  fallbackLabel={getEtatLabel(motherReproductionStatus)}
+                  gestationDays={null}
+                  prefix="Mère · "
+                  className="py-1 text-[11px]"
+                />
+              )}
+            </div>
           ) : (
             <>
               <Link
