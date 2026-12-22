@@ -243,11 +243,11 @@ export async function GET(request: NextRequest) {
       const [gestations, requests] = await Promise.all([
         prisma.gestation.findMany({
           where: { dateEcho: { not: null }, resultatEcho: { in: ["PLEINE", "VIDE"] } },
-          select: { dateEcho: true, resultatEcho: true, saillie: { select: { animalId: true } } },
+          select: { dateEcho: true, resultatEcho: true, saillie: { select: { animalId: true, animal: { select: { nutrav: true, nobovi: true } } } } },
         }),
         prisma.demandeEchographie.findMany({
           where: { etat: "REALISEE", clotureeAt: { not: null } },
-          select: { clotureeAt: true, saillieId: true, animal: { select: { id: true, reproductionEtatManuel: true, reproductionEtatModifieAt: true } } },
+          select: { clotureeAt: true, saillieId: true, animal: { select: { id: true, nutrav: true, nobovi: true, reproductionEtatManuel: true, reproductionEtatModifieAt: true } } },
         }),
       ]);
       return NextResponse.json({ jours: buildEchoHistoryDays(gestations, requests) });

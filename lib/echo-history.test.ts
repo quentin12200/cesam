@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildEchoHistoryDays, isStandaloneEchoRequestOnDay } from "./echo-history.ts";
+import { buildEchoHistoryDays, filterEchoHistoryDays, matchesEchoAnimal, isStandaloneEchoRequestOnDay } from "./echo-history.ts";
 import { buildEchoRecap } from "./echo-recap.ts";
 
 const date = (day: string) => new Date(day + "T08:30:00Z");
@@ -25,9 +25,9 @@ test("l'historique ne liste que les dates réelles, dans l'ordre décroissant", 
   ];
   const days = buildEchoHistoryDays(gestations, requests);
   assert.deepEqual(days, [
-    { date: "2026-12-01", total: 1, pleines: 0, vides: 1 },
-    { date: "2026-11-02", total: 2, pleines: 0, vides: 2 },
-    { date: "2026-10-01", total: 1, pleines: 1, vides: 0 },
+    { date: "2026-12-01", total: 1, pleines: 0, vides: 1, animals: [{number:"6",name:null,result:"VIDE"}] },
+    { date: "2026-11-02", total: 2, pleines: 0, vides: 2, animals: [{number:"2",name:null,result:"VIDE"},{number:"5",name:null,result:"VIDE"}] },
+    { date: "2026-10-01", total: 1, pleines: 1, vides: 0, animals: [{number:"1",name:null,result:"PLEINE"}] },
   ]);
   for (const day of days) {
     const recap = buildEchoRecap(
@@ -42,4 +42,22 @@ test("l'historique ne liste que les dates réelles, dans l'ordre décroissant", 
 
 test("pas de dates artificielles si aucun résultat", () => {
   assert.deepEqual(buildEchoHistoryDays([], []), []);
+});
+
+test("recherche par nom sans accent et par numéro, sur toutes les dates, sans changer le compte rendu", () => {
+  const selected = {...animal("0555"), nobovi:"Étoile"};
+  const other = {...animal("0777"), nobovi:"Marelle"};
+  const days = buildEchoHistoryDays([
+    {dateEcho:date("2026-12-01"),resultatEcho:"PLEINE",saillie:{animalId:selected.id,animal:selected}},
+    {dateEcho:date("2026-12-01"),resultatEcho:"VIDE",saillie:{animalId:other.id,animal:other}},
+    {dateEcho:date("2026-10-03"),resultatEcho:"VIDE",saillie:{animalId:other.id,animal:other}},
+  ],[{clotureeAt:date("2026-09-01"),saillieId:null,animal:selected}]);
+  for (const query of ["555", "  ETOILE "]) {
+    const filtered=filterEchoHistoryDays(days,query);
+    assert.deepEqual(filtered.map(day=>day.date),["2026-12-01","2026-09-01"]);
+    assert.equal(filtered[0].total,2);
+    assert.deepEqual(filtered[0].animals.filter(a=>matchesEchoAnimal(a,query)),[{number:"0555",name:"Étoile",result:"PLEINE"}]);
+  }
+  assert.equal(filterEchoHistoryDays(days,"introuvable").length,0);
+  assert.deepEqual(filterEchoHistoryDays(days,""),days);
 });
