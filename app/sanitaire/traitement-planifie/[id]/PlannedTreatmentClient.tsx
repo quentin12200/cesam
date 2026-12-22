@@ -1,9 +1,6 @@
 "use client";
-import { useRouter } from "next/navigation";
-import TraitementForm from "@/app/troupeau/[nutrav]/TraitementForm";
+import NouvelEvenementForm from "@/app/sanitaire/nouvel-evenement/NouvelEvenementForm";
 
-export default function PlannedTreatmentClient({animalId, eventId, medicamentId, returnTo}:{animalId:string;eventId:string;medicamentId?:string;returnTo:string}) {
-  const router = useRouter();
-  return <TraitementForm animalId={animalId} evenementId={eventId} initialMedicamentId={medicamentId}
-    plannedAction onClose={() => router.replace(returnTo)} />;
+export default function PlannedTreatmentClient({animalId, nutrav, nom, eventId, label, medicamentId, returnTo}:{animalId:string;nutrav:string;nom:string|null;eventId:string;label:string;medicamentId?:string;returnTo:string}) {
+  return <NouvelEvenementForm presetPlannedAction={{eventId, animal:{id:animalId,nutrav,nom}, label, medicamentId, returnTo}} />;
 }

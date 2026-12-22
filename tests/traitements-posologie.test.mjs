@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const form = readFileSync(new URL("../app/sanitaire/nouvel-evenement/TraitementDraftRow.tsx", import.meta.url), "utf8");
 test("selecting a medicine clears administered dose rather than copying dosage per kg", () => {
-  const selection = form.slice(form.indexOf("function choisirMedicament"), form.indexOf("  return (",form.indexOf("function choisirMedicament")));
+  const selection = form.slice(form.indexOf("function draftAvecMedicament"), form.indexOf("export default function TraitementDraftRow"));
   assert.match(selection, /dose: ""/);
   assert.doesNotMatch(selection, /String\(preconisation\.dose\)|String\(m\.dosagePourKg\)/);
 });

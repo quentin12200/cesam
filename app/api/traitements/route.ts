@@ -6,6 +6,7 @@ import type { PrismaClient } from "@prisma/client";
 import { isPlannedEchoAction } from "@/lib/animal-planned-echo-actions";
 import { matchPlannedMedication } from "@/lib/planned-action-medication";
 import { validEchoDate } from "@/lib/echo-session-extras";
+import { normaliserUniteDose } from "@/lib/dose-units";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -62,6 +63,10 @@ export async function POST(request: NextRequest) {
     if (evenement.resolu || !isPlannedEchoAction(evenement)) return NextResponse.json({error:"Cette action a déjà été réalisée ou n’est plus planifiée."},{status:409});
     if (product?.id !== medicamentId || !validEchoDate(dateDebut) || dateDebut > todayParis) {
       return NextResponse.json({error:"Le médicament et la date doivent correspondre à une action effectivement réalisée."},{status:400});
+    }
+    if (typeof dose !== "number" || !Number.isFinite(dose) || dose <= 0 ||
+        typeof uniteDosage !== "string" || !normaliserUniteDose(uniteDosage)) {
+      return NextResponse.json({error:"Indique la dose réellement administrée et son unité."},{status:400});
     }
   }
 

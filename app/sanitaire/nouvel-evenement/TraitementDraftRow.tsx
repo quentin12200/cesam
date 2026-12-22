@@ -36,6 +36,31 @@ interface Props {
   createSimulation?: (nom:string)=>MedicamentOption;
 }
 
+export function draftAvecMedicament(draft: TraitementDraft, m: MedicamentOption): TraitementDraft {
+    const rang: Record<string, number> = { VALIDE: 0, A_VERIFIER: 1, IMPORTE: 2 };
+    const preconisation = [...(m.preconisations ?? [])]
+      .sort((a, b) => (rang[a.statut] ?? 9) - (rang[b.statut] ?? 9))[0];
+
+    const voieProposee = preconisation?.voie ?? m.voie ?? "";
+    const voieNormalisee = VOIES_ADMINISTRATION.find(
+      (voie) => voie.code === voieProposee.toUpperCase()
+    )?.code ?? voieProposee;
+
+    return {
+      ...draft,
+      medicament: m,
+      voie: voieNormalisee,
+      delaiViande: m.delaiAttenteViandeJ == null ? "" : String(m.delaiAttenteViandeJ),
+      delaiLait: m.delaiAttenteLaitJ == null ? "" : String(m.delaiAttenteLaitJ),
+      // Une préconisation par kg ou par 100 kg n'est pas une dose administrée.
+      // Ne jamais recopier une valeur de référence dans la dose réelle.
+      dose: "",
+      uniteDosage: normaliserUniteDose(preconisation?.unite ?? m.uniteDosage),
+      motif: preconisation?.indicationMotif ?? draft.motif,
+    };
+
+}
+
 export default function TraitementDraftRow({ draft, medicaments, intervenants, onChange, onRemove, onIntervenantAdded, removable, simulation = false, createSimulation }: Props) {
   function set<K extends keyof TraitementDraft>(field: K, value: TraitementDraft[K]) {
     onChange({ ...draft, [field]: value });
@@ -47,27 +72,7 @@ export default function TraitementDraftRow({ draft, medicaments, intervenants, o
       return;
     }
 
-    const rang: Record<string, number> = { VALIDE: 0, A_VERIFIER: 1, IMPORTE: 2 };
-    const preconisation = [...(m.preconisations ?? [])]
-      .sort((a, b) => (rang[a.statut] ?? 9) - (rang[b.statut] ?? 9))[0];
-
-    const voieProposee = preconisation?.voie ?? m.voie ?? "";
-    const voieNormalisee = VOIES_ADMINISTRATION.find(
-      (voie) => voie.code === voieProposee.toUpperCase()
-    )?.code ?? voieProposee;
-
-    onChange({
-      ...draft,
-      medicament: m,
-      voie: voieNormalisee,
-      delaiViande: m.delaiAttenteViandeJ == null ? "" : String(m.delaiAttenteViandeJ),
-      delaiLait: m.delaiAttenteLaitJ == null ? "" : String(m.delaiAttenteLaitJ),
-      // Une préconisation par kg ou par 100 kg n'est pas une dose administrée.
-      // Ne jamais recopier une valeur de référence dans la dose réelle.
-      dose: "",
-      uniteDosage: normaliserUniteDose(preconisation?.unite ?? m.uniteDosage),
-      motif: preconisation?.indicationMotif ?? draft.motif,
-    });
+    onChange(draftAvecMedicament(draft, m));
   }
 
   return (
@@ -94,7 +99,7 @@ export default function TraitementDraftRow({ draft, medicaments, intervenants, o
               <thead><tr className="text-gray-500"><th className="w-1/4">Voie</th><th className="w-1/2">Dose réf.</th><th>Durée</th></tr></thead>
               <tbody>{draft.medicament.preconisations.map(p => <tr key={p.id} className="border-t align-top">
                 <td className="py-1">{p.voie || "—"}<span className="block text-gray-600">{p.statut === "VALIDE" ? "Validée" : p.statut === "A_VERIFIER" ? "À vérifier" : "Non validée"}</span></td>
-                <td className="py-1 font-medium">{p.dose != null ? `${p.dose} ${p.unite ?? "unité ?" } ${p.doseBase ?? "(base ?)"}` : "—"}</td>
+                <td className="py-1 font-medium">{p.dose != null ? `${p.dose} ${p.unite ?? "unité ?" } ${p.doseBase === "ANIMAL" ? "par animal" : p.doseBase === "KG" ? "par kg" : p.doseBase === "100KG" ? "par 100 kg" : p.doseBase === "QUARTIER" ? "par quartier" : p.doseBase ?? "(base ?)"}` : "—"}</td>
                 <td className="py-1">{p.dureeValeur != null ? `${p.dureeValeur} ${p.dureeUnite || "unité ?"}` : "—"}</td>
               </tr>)}</tbody>
             </table>

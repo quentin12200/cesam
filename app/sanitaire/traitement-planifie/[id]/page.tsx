@@ -23,14 +23,13 @@ export default async function PlannedTreatmentPage({params,searchParams}:{params
   return <main className="mx-auto max-w-2xl space-y-3 p-4 pb-24">
     <Link href={returnTo} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 text-sm font-semibold text-green-800"><ArrowLeft size={18}/> Retour à la fiche</Link>
     <header>
-      <h1 className="text-xl font-bold text-green-950">Enregistrer un médicament</h1>
-      <p className="font-semibold">{event.animal.nutrav}{event.animal.nobovi ? " · " + event.animal.nobovi : ""}</p>
-      <p className="text-sm text-gray-600">{event.type} · échéance du {event.date.toLocaleDateString("fr-FR",{timeZone:"Europe/Paris"})}</p>
+      <h1 className="text-xl font-bold text-green-950">Nouvel événement sanitaire</h1>
+
     </header>
     {canRecord ? <>
       {event._count.traitements > 0 && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Un traitement est déjà lié à cette action. Vérifie avant d’en enregistrer un autre.</p>}
       {!medicine && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Choisis le médicament dans la pharmacie : aucun produit unique n’a été identifié.</p>}
-      <PlannedTreatmentClient animalId={event.animal.id} eventId={event.id} medicamentId={medicine?.id} returnTo={returnTo}/>
+      <PlannedTreatmentClient animalId={event.animal.id} nutrav={event.animal.nutrav} nom={event.animal.nobovi} eventId={event.id} label={event.type + " · échéance du " + event.date.toLocaleDateString("fr-FR",{timeZone:"Europe/Paris"})} medicamentId={medicine?.id} returnTo={returnTo}/>
     </> : <p className="rounded-xl border bg-white p-3 text-sm">{event.resolu ? "Cette action est déjà réalisée." : "Cet animal n’est plus présent."}</p>}
   </main>;
 }
