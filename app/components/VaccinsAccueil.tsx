@@ -267,8 +267,8 @@ export default function VaccinsAccueil({ actions, aujourdHui, lireDecisions }: {
   }
 
   return (
-    <section aria-label="Vaccins à faire" className="px-3 pb-3 sm:px-4">
-      <div className="flex min-h-12 items-center justify-between gap-2 text-[#193e33]">
+    <section aria-label="Vaccins à faire" className="@container min-w-0 rounded-[1.4rem] border border-stone-200 bg-white px-3 pb-2 shadow-sm sm:px-4">
+      <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-2 text-[#193e33]">
         <h3 className="flex items-center gap-2 text-sm font-bold"><Syringe size={17} aria-hidden="true" /> Vaccins à faire</h3>
         <div className="flex items-center gap-1">
         <button type="button" onClick={() => { setOrganiser(!organiser); setPersonnaliser(false); setOuvert(null); }} aria-pressed={organiser} className={`inline-flex min-h-11 items-center gap-1 rounded-xl px-2 text-xs font-semibold ${organiser ? "bg-[#275a43] text-white" : "hover:bg-[#eff3ef]"}`}>
@@ -289,7 +289,7 @@ export default function VaccinsAccueil({ actions, aujourdHui, lireDecisions }: {
             {vaccins.map(({ nom, groupe }) => {
               const actif = !masques.includes(nom);
               return (
-                <div key={nom} className="grid gap-1 py-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,11rem)] sm:items-center sm:gap-3">
+                <div key={nom} className="grid gap-1 py-2 @lg:grid-cols-[minmax(0,1fr)_minmax(0,11rem)] @lg:items-center @lg:gap-3">
                   <label className="flex min-h-11 items-center gap-2 text-sm font-medium text-[#193e33]">
                     <input type="checkbox" checked={actif} onChange={() => changer(nom)} className="size-4 shrink-0 accent-[#275a43]" />
                     <span className="min-w-0 break-words">{nom}</span>
@@ -306,7 +306,7 @@ export default function VaccinsAccueil({ actions, aujourdHui, lireDecisions }: {
                       className="min-h-11 min-w-0 flex-1 rounded-lg border border-[#d2dcd4] bg-white px-2 text-sm text-[#193e33]"
                     />
                   </label>
-                  <label className="flex min-w-0 items-center gap-2 text-xs text-[#52665a] sm:col-span-2"><span>Groupe</span><select aria-label={`Groupe pour ${nom}`} value={groupe} onChange={event => { if (estGroupe(event.target.value)) deplacer(nom, event.target.value); }} className="min-h-9 rounded-lg border border-[#d2dcd4] bg-white px-2 text-xs text-[#193e33]">{categories.map(c => <option key={c}>{c}</option>)}</select></label>
+                  <label className="flex min-w-0 items-center gap-2 text-xs text-[#52665a] @lg:col-span-2"><span>Groupe</span><select aria-label={`Groupe pour ${nom}`} value={groupe} onChange={event => { if (estGroupe(event.target.value)) deplacer(nom, event.target.value); }} className="min-h-9 rounded-lg border border-[#d2dcd4] bg-white px-2 text-xs text-[#193e33]">{categories.map(c => <option key={c}>{c}</option>)}</select></label>
                 </div>
               );
             })}
@@ -322,7 +322,7 @@ export default function VaccinsAccueil({ actions, aujourdHui, lireDecisions }: {
         if (!membres.length && !organiser) return null;
         return <section key={groupe} data-vaccin-groupe={groupe} className={`rounded-xl ${organiser ? "border border-dashed p-2 " + (survol === groupe ? "border-[#275a43] bg-[#edf3ec]" : "border-[#c9d8cb]") : "border-t border-[#edf0eb] pt-2"}`}>
           <h4 className="mb-1.5 px-1 text-[11px] font-bold uppercase tracking-[.12em] text-[#52665a]">{groupe}</h4>
-          <div className="grid min-h-12 grid-cols-3 gap-x-1 gap-y-2 sm:grid-cols-4 xl:grid-cols-5">
+          <div className="grid min-h-12 grid-cols-3 gap-x-1 gap-y-2 @xs:grid-cols-4 @lg:grid-cols-5">
             {membres.map(({ nom, court, details }, index) => {
           const prioritaire = details[0];
           const rang = rangAccueil(prioritaire);
@@ -351,7 +351,7 @@ export default function VaccinsAccueil({ actions, aujourdHui, lireDecisions }: {
               onClick={() => { if (!organiser) setOuvert(active ? null : nom); }}
               onPointerDown={e => debutGlisse(e, nom)} onPointerMove={pendantGlisse} onPointerUp={finGlisse} onPointerCancel={annulerGlisse}
               className={`group flex w-full min-w-0 flex-col items-center rounded-2xl px-1 pb-1.5 pt-1 text-center transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${organiser ? "touch-none cursor-grab active:cursor-grabbing" : active ? "bg-[#f0f3ee]" : "hover:bg-[#f7f8f5]"}`}>
-              <span className={`relative mb-1.5 grid size-[3.55rem] shrink-0 place-items-center rounded-[1.05rem] border text-[1.15rem] font-black tracking-[-0.06em] shadow-[0_3px_8px_rgba(27,54,43,.07)] transition group-hover:-translate-y-0.5 sm:size-16 ${critique ? "border-[#fac9ca] bg-[#fee2e2] text-[#a51e29]" : proche ? "border-[#f9dd85] bg-[#fff4cc] text-[#945500]" : "border-[#dbe4d9] bg-[#edf2e9] text-[#275a43]"}`}>
+              <span className={`relative mb-1.5 grid size-[3.55rem] shrink-0 place-items-center rounded-[1.05rem] border text-[1.15rem] font-black tracking-[-0.06em] shadow-[0_3px_8px_rgba(27,54,43,.07)] transition group-hover:-translate-y-0.5 @sm:size-16 ${critique ? "border-[#fac9ca] bg-[#fee2e2] text-[#a51e29]" : proche ? "border-[#f9dd85] bg-[#fff4cc] text-[#945500]" : "border-[#dbe4d9] bg-[#edf2e9] text-[#275a43]"}`}>
                 <span className={monogramme(nom, court).length >= 4 ? "text-sm" : ""}>{monogramme(nom, court)}</span>
                 <span className={`absolute -right-2 -top-1.5 inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-bold tracking-normal tabular-nums ring-2 ring-white ${badge}`}>{prioritaire.nombre}</span>
               </span>

@@ -772,8 +772,7 @@ export default async function Dashboard({ searchParams }: PageProps) {
   // « Cette semaine » : ce qui se prépare, sans se presser.
   // « À suivre » : les indicateurs de fond, repliés pour ne pas peser.
   const identificationTotal = data.bouclageItems.length;
-  const veauxABoucler = data.bouclageItems.filter((item) => item.isUrgent);
-  const identificationEnRetard = veauxABoucler.length;
+  const identificationEnRetard = data.bouclageItems.filter((item) => item.isUrgent).length;
   const identificationBientot = identificationTotal - identificationEnRetard;
 
   const suivisSante = data.interventionsSanitairesUrgentes.filter((intervention) =>
@@ -804,7 +803,8 @@ export default async function Dashboard({ searchParams }: PageProps) {
     timeZone: "Europe/Paris",
   }).format(new Date());
   const aUneSession = showActiveWeighingNews || data.aEchographier > 0;
-  const aDuSuivi = data.evenementsSanitairesUrgents > 0 || data.weaningDryOff.candidates.length > 0 || notesTerrain.length > 0 || Boolean(vaccinsAccueil?.actions.length) || data.vachesVidesEnRetard > 0;
+  const aDesVaccins = Boolean(vaccinsAccueil?.actions.length);
+  const aDuSuivi = data.evenementsSanitairesUrgents > 0 || data.weaningDryOff.candidates.length > 0 || notesTerrain.length > 0 || identificationEnRetard > 0 || data.vachesVidesEnRetard > 0;
 
   const lotBouclesBas = Boolean(lotBoucles && lotBoucles.prochainIndex >= Math.ceil(lotBoucles.quantite * 0.75));
   const lotBouclesEpuise = Boolean(lotBoucles && lotBoucles.prochainIndex >= lotBoucles.quantite);
@@ -852,8 +852,8 @@ export default async function Dashboard({ searchParams }: PageProps) {
 
       <section data-layout-section="accueil-aujourdhui" data-layout-label="Aujourd’hui" className={aUneSession ? "min-w-0" : "min-w-0 lg:col-span-2"}>
         <h2 className="mb-2.5 text-lg font-semibold tracking-tight text-[#173c32]">À traiter aujourd’hui</h2>
-        {(premierVelage || identificationEnRetard > 0) && (
-          <div className="grid gap-2.5 sm:grid-cols-2 sm:gap-3">
+        {(premierVelage || aDesVaccins) && (
+          <div className="grid items-start gap-2.5 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] sm:gap-3">
             {premierVelage && (
               <Link
                 href="/velage"
@@ -882,29 +882,7 @@ export default async function Dashboard({ searchParams }: PageProps) {
                 )}
               </Link>
             )}
-            {identificationEnRetard > 0 && (
-              <Link
-                href="/troupeau/identification"
-                className="group flex min-w-0 flex-col rounded-[1.4rem] border border-[#dce4d5] bg-[#edf1e8] px-4 py-3.5 text-[#193e33] transition hover:bg-[#e3ebdb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3a705b] sm:min-h-40 sm:px-5 sm:py-4"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-2 text-sm font-medium"><Tag size={17} aria-hidden="true" /> Identification</span>
-                  <ArrowUpRight size={18} aria-hidden="true" className="shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                </div>
-                <div className="mt-2 flex flex-wrap items-baseline gap-x-2">
-                  <strong className="text-[2.5rem] font-semibold leading-none tracking-[-0.075em] tabular-nums sm:text-[3.25rem]">{identificationEnRetard}</strong>
-                  <span className="text-sm font-semibold">{identificationEnRetard === 1 ? "veau à boucler" : "veaux à boucler"}</span>
-                </div>
-                <ul className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-2 text-xs tabular-nums">
-                  {veauxABoucler.slice(0, 3).map((veau) => (
-                    <li key={veau.nutrav} className="flex items-baseline gap-1 whitespace-nowrap rounded-md bg-white/75 px-1.5 py-0.5">
-                      <strong>{veau.nutrav}</strong><span className="text-[#4d655b]">{veau.ageLabel}</span>
-                    </li>
-                  ))}
-                  {identificationEnRetard > 3 && <li className="font-semibold">+{identificationEnRetard - 3}</li>}
-                </ul>
-              </Link>
-            )}
+            {vaccinsAccueil && aDesVaccins && <VaccinsAccueil {...vaccinsAccueil} />}
           </div>
         )}
         {(rappelsVelage.length > 0 || data.activeHeats.length > 0) && (
@@ -921,8 +899,8 @@ export default async function Dashboard({ searchParams }: PageProps) {
             ))}
           </div>
         )}
-        {!premierVelage && identificationEnRetard === 0 && rappelsVelage.length === 0 && data.activeHeats.length === 0 && (
-          <p className="rounded-2xl border border-[#e1e6de] bg-white p-4 text-sm text-[#49645a]">Aucune échéance immédiate de vêlage, de bouclage ou de reproduction.</p>
+        {!premierVelage && !aDesVaccins && rappelsVelage.length === 0 && data.activeHeats.length === 0 && (
+          <p className="rounded-2xl border border-[#e1e6de] bg-white p-4 text-sm text-[#49645a]">Aucune échéance prioritaire à afficher.</p>
         )}
       </section>
 
@@ -1025,7 +1003,9 @@ export default async function Dashboard({ searchParams }: PageProps) {
                 )}
               </section>
             )}
-            {vaccinsAccueil && vaccinsAccueil.actions.length > 0 && <VaccinsAccueil {...vaccinsAccueil} />}
+            {identificationEnRetard > 0 && (
+              <JourneeCarte ligne icon={Tag} titre={identificationEnRetard === 1 ? "Veau à boucler" : "Veaux à boucler"} nombre={identificationEnRetard} href="/troupeau/identification" />
+            )}
           </div>
         </section>
       )}
