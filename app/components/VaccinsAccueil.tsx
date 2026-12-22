@@ -40,7 +40,7 @@ function etiquette(l: LigneVaccinAccueil) {
   return l.nombre === 1 ? "Prêt à vacciner" : "Prêts à vacciner";
 }
 
-function nombre(l: LigneVaccinAccueil) {
+function nombreDetail(l: LigneVaccinAccueil) {
   return l.type === "FIN_PROCHE" ? l.proches : l.nombre;
 }
 
