@@ -24,6 +24,8 @@ import { obtenirLotBouclesActif } from "@/lib/lot-boucles";
 import { syncAutomaticEchoRequests } from "@/lib/echo-requests";
 import { JourneeCarte } from "@/app/components/JourneeBlocs";
 import NotesTerrain from "@/app/components/NotesTerrain";
+import VaccinsAccueil from "@/app/components/VaccinsAccueil";
+import { getVaccinsAccueil } from "@/lib/vaccine-home-data";
 import PrintSectionButton from "@/app/components/PrintSectionButton";
 import AutoPrint from "@/app/components/AutoPrint";
 import ActiveHeatAction from "@/app/components/ActiveHeatAction";
@@ -401,11 +403,15 @@ interface PageProps {
 export default async function Dashboard({ searchParams }: PageProps) {
   const { imprimer } = await searchParams;
   const printMode = Boolean(imprimer);
-  const [data, notesTerrain, lotBoucles, rappelsVelage] = await Promise.all([
+  const [data, notesTerrain, lotBoucles, rappelsVelage, vaccinsAccueil] = await Promise.all([
     getDashboardData(),
     getNotesTerrain(),
     obtenirLotBouclesActif(),
     getRappelsVelage(new Date()),
+    printMode ? null : getVaccinsAccueil().catch((error: unknown) => {
+      console.error("Chargement des échéances vaccinales sur l’accueil", error);
+      return null;
+    }),
   ]);
   const capteursActifs = data.capteurs.filter((c) => c.actif);
   const capteursActifsNutravs = new Set(capteursActifs.map((c) => c.animalNutrav).filter(Boolean));
@@ -799,7 +805,7 @@ export default async function Dashboard({ searchParams }: PageProps) {
     timeZone: "Europe/Paris",
   }).format(new Date());
   const aUneSession = showActiveWeighingNews || data.aEchographier > 0;
-  const aDuSuivi = data.evenementsSanitairesUrgents > 0 || data.weaningDryOff.candidates.length > 0 || notesTerrain.length > 0;
+  const aDuSuivi = data.evenementsSanitairesUrgents > 0 || data.weaningDryOff.candidates.length > 0 || notesTerrain.length > 0 || Boolean(vaccinsAccueil?.actions.length);
 
   const lotBouclesBas = Boolean(lotBoucles && lotBoucles.prochainIndex >= Math.ceil(lotBoucles.quantite * 0.75));
   const lotBouclesEpuise = Boolean(lotBoucles && lotBoucles.prochainIndex >= lotBoucles.quantite);
@@ -960,6 +966,7 @@ export default async function Dashboard({ searchParams }: PageProps) {
                 )}
               </section>
             )}
+            {vaccinsAccueil && vaccinsAccueil.actions.length > 0 && <VaccinsAccueil {...vaccinsAccueil} />}
             {data.weaningDryOff.candidates.length > 0 && (
               <details className="group">
                 <summary className="flex min-h-14 cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm text-[#193e33] hover:bg-[#f5f6f1] sm:px-4 [&::-webkit-details-marker]:hidden">

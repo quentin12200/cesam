@@ -19,6 +19,7 @@ import { pendingIndexes, markCompleted, hasUncertainWrite } from "@/lib/vaccine-
 import { actesDuVaccin, actesVaccinauxNonClasses, anneesDisponibles, datesCompactes, memeActeVaccinal, type ActeHistorique } from "@/lib/vaccine-history-view";
 import { classeStatutVaccinal, comparerDateVelage, comparerEcheanceVaccinale, formatTempsAvantVelage, libelleVoieDose, voieCourte } from "@/lib/vaccine-table-presentation";
 import { libelleFenetreVaccinale, selectionDepuisGroupeAgenda, type ActionAgenda, type GroupeAgenda } from "@/lib/vaccine-agenda";
+import { cleEcheance, echeanceVisible, lireDecisionsVaccinales, stockageEcheances } from "@/lib/vaccine-agenda-decisions";
 import { useVaccinWorkspace, type VaccinMode } from "./useVaccinWorkspace";
 import { compterVaccinationsVisibles } from "@/lib/vaccine-header-counts";
 import CalendrierVaccinal from "./CalendrierVaccinal";
@@ -170,10 +171,6 @@ function correspondStatut(cellule: CelluleGrille, filtres: ReadonlySet<Statut>):
 
 const statutsAConsulter = new Set<Statut>(["aFaire", "enRetard"]);
 
-const stockageEcheances = "cesam-lab-echeances-vaccinales";
-const cleEcheance = (action: ActionAgenda) =>
-  JSON.stringify([action.animalId, action.etapeId, action.dateMin, action.dateMax, action.dateVelageReference]);
-
 export default function TableauVaccinal({
   blocs, lignes: lignesOriginales, actionsPrevues: toutesEcheances, gestionEcheancesLab = false, toutAfficher = false,
 }: { blocs: Bloc[]; lignes: Ligne[]; actionsPrevues: ActionAgenda[]; gestionEcheancesLab?: boolean; toutAfficher?: boolean }) {
@@ -188,8 +185,7 @@ export default function TableauVaccinal({
   useEffect(() => {
     if (!gestionEcheancesLab) return;
     try {
-      const sauvegarde = localStorage.getItem(stockageEcheances);
-      if (sauvegarde) setDecisions(JSON.parse(sauvegarde));
+      setDecisions(lireDecisionsVaccinales());
     } catch {
       setMessageGestion("Les décisions enregistrées sur cet appareil sont indisponibles.");
     }
@@ -198,7 +194,7 @@ export default function TableauVaccinal({
   const aujourdHui = dateLocaleIso();
   const actionsPrevues = useMemo(() => toutesEcheances.filter((action) => {
     const decision = decisions[cleEcheance(action)];
-    return !decision || (decision !== "ANNULEE" && decision <= aujourdHui);
+    return echeanceVisible(decision, aujourdHui);
   }), [toutesEcheances, decisions, aujourdHui]);
 
   const lignes = useMemo(() => {
@@ -229,7 +225,7 @@ export default function TableauVaccinal({
   const echeancesGestion = gestionOuverte && etapeGestion
     ? toutesEcheances.filter((action) => action.etapeId === etapeGestion &&
       (statutGestion === "GEREES" ? Boolean(decisions[cleEcheance(action)]) : action.statut === statutGestion &&
-        (!decisions[cleEcheance(action)] || (decisions[cleEcheance(action)] !== "ANNULEE" && decisions[cleEcheance(action)] <= aujourdHui))))
+        echeanceVisible(decisions[cleEcheance(action)], aujourdHui)))
     : [];
 
   function appliquerDecision(decision: string | null) {
