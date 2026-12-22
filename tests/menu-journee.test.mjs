@@ -120,3 +120,13 @@ test("Menu : cinq univers, tous les anciens liens et utilitaires, deux mises en 
   assert.match(nav, /showModal\(\)/);
   assert.match(read("components/NavigationDrawer.module.css"), /prefers-reduced-motion: reduce/);
 });
+
+test("Menu à gauche, actions rapides au centre sur téléphone", () => {
+  const nav = read("components/TopNav.tsx");
+  assert.ok(nav.indexOf("<IconBubble icon={Menu}") < nav.indexOf("{[JOURNEE].map"));
+  assert.ok(nav.indexOf("{[JOURNEE].map") < nav.indexOf('aria-label="Ouvrir les actions rapides"'));
+  assert.ok(nav.indexOf('aria-label="Ouvrir les actions rapides"') < nav.indexOf("{[TROUPEAU].map"));
+  assert.match(nav, /md:absolute md:left-3 md:top-1.5/);
+  assert.match(nav, /fixed inset-y-0 left-0 right-auto/);
+  assert.match(read("components/NavigationDrawer.module.css"), /translateX\(-100%\)/);
+});

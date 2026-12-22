@@ -5,7 +5,7 @@
   background: rgb(0 0 0 / 40%);
 }
 @keyframes slide-in {
-  from { transform: translateX(100%); }
+  from { transform: translateX(-100%); }
   to { transform: translateX(0); }
 }
 @media (prefers-reduced-motion: reduce) {
