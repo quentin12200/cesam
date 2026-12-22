@@ -2,18 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ComponentType } from "react";
 import { createPortal } from "react-dom";
 import {
   Baby,
   BookOpen,
   CalendarDays,
   ChevronRight,
+  ChevronDown,
   Euro,
   FileText,
   HeartHandshake,
   HeartPulse,
-  LayoutGrid,
+  Menu,
+  House,
   LogOut,
   Network,
   Pill,
@@ -27,6 +29,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import styles from "./NavigationDrawer.module.css";
 import BullHeadIcon from "@/components/BullHeadIcon";
 import HoofPrintIcon from "@/components/HoofPrintIcon";
 import { ACTION_VISUALS } from "@/components/action-visuals";
@@ -37,7 +40,7 @@ import { useActionRapide } from "@/app/components/AccueilQuickActions";
 // Menu principal CESAM.
 // Téléphone : barre en bas de l'écran, à portée de pouce, avec « Noter » au centre.
 // Ordinateur : destinations centrées en haut et bouton + flottant en bas à droite.
-// Quatre destinations du quotidien ; tout le reste est rangé dans « Plus ».
+// Quatre destinations du quotidien ; tout le reste est rangé dans « Menu ».
 
 type Icon = ComponentType<{ size?: number; className?: string }>;
 type Destination = { href: string; label: string; icon: Icon; paths: string[] };
@@ -55,7 +58,7 @@ const SANTE: Destination = {
   icon: Stethoscope,
   paths: ["/sanitaire", "/pharmacie", "/ordonnances", "/parage"],
 };
-const PLUS_PATHS = ["/finances", "/config", "/soutien"];
+const PLUS_PATHS = ["/finances", "/config", "/soutien", "/stabulation"];
 
 const NOTER_ACTIONS = {
   velage: { href: "/velage?nouveau=1", label: "Vêlage", icon: Baby, colors: "bg-rose-100 text-rose-900" },
@@ -71,24 +74,38 @@ const AJOUTER_PARAGE = { href: "/parage?ajouter=1", label: "Parage", icon: HoofP
 
 const NOTER_ORDRE_MOBILE = ["chaleur", "saillie", "velage", "evenement", "pesee"] as const;
 
-const PLUS_GROUPS: { title: string; links: { href: string; label: string; icon: Icon }[] }[] = [
+type MenuLink = { href: string; label: string; icon: Icon };
+type MenuGroup = { title: string; icon: Icon; links: MenuLink[] };
+
+const MENU_GROUPS: MenuGroup[] = [
   {
-    title: "Troupeau",
+    title: "Troupeau", icon: BullHeadIcon,
     links: [
       { href: "/troupeau", label: "Tous les animaux", icon: Users },
-      { href: "/reproduction", label: "Reproduction", icon: HeartPulse },
+      { href: "/troupeau/identification", label: "Identification", icon: Tags },
+      { href: "/stabulation", label: "Lieux de vie", icon: House },
+    ],
+  },
+  {
+    title: "Reproduction", icon: HeartPulse,
+    links: [
+      { href: "/reproduction", label: "Suivi repro", icon: HeartPulse },
+      { href: "/reproduction?filtre=JAUNE", label: "Échographies à faire", icon: HeartPulse },
       { href: "/reproduction/calendrier", label: "Calendrier des gestations", icon: CalendarDays },
       { href: "/velage", label: "Vêlages", icon: Baby },
-      { href: "/troupeau/identification", label: "Identification", icon: Tags },
-      { href: "/troupeau/pesee", label: "Pesées", icon: Scale },
-      { href: "/finances?nouvelle=choix", label: "Sortie d’animaux", icon: LogOut },
-      { href: "/troupeau/sevrage", label: "Sevrage et tarissement", icon: CalendarDays },
       { href: "/taureaux", label: "Taureaux", icon: BullHeadIcon },
       { href: "/troupeau/genealogie", label: "Généalogie", icon: Network },
     ],
   },
   {
-    title: "Santé",
+    title: "Croissance", icon: Scale,
+    links: [
+      { href: "/troupeau/pesee", label: "Pesées", icon: Scale },
+      { href: "/troupeau/sevrage", label: "Sevrage et tarissement", icon: CalendarDays },
+    ],
+  },
+  {
+    title: "Santé", icon: Stethoscope,
     links: [
       { href: "/sanitaire", label: "Suivi sanitaire", icon: Stethoscope },
       { href: "/sanitaire/vaccins", label: "Tableau vaccinal", icon: Syringe },
@@ -99,13 +116,16 @@ const PLUS_GROUPS: { title: string; links: { href: string; label: string; icon: 
     ],
   },
   {
-    title: "Gestion",
+    title: "Gestion", icon: Euro,
     links: [
       { href: "/finances", label: "Finances", icon: Euro },
-      { href: "/config", label: "Paramètres", icon: Settings },
-      { href: "/soutien", label: "Soutien et ressources", icon: HeartHandshake },
+      { href: "/finances?nouvelle=choix", label: "Sortie d’animaux", icon: LogOut },
     ],
   },
+];
+const MENU_UTILITIES: MenuLink[] = [
+  { href: "/config", label: "Paramètres", icon: Settings },
+  { href: "/soutien", label: "Soutien et ressources", icon: HeartHandshake },
 ];
 
 function isActive(pathname: string, destination: Destination) {
@@ -223,11 +243,12 @@ export default function TopNav() {
             type="button"
             aria-haspopup="dialog"
             aria-expanded={sheet === "plus"}
+            aria-controls={sheet === "plus" ? "cesam-menu" : undefined}
             onClick={() => setSheet("plus")}
             className={`${itemClass} ${itemState(plusActive)}`}
           >
-            <IconBubble icon={LayoutGrid} active={plusActive} />
-            <span>Plus</span>
+            <IconBubble icon={Menu} active={plusActive} />
+            <span>Menu</span>
           </button>
         </div>
       </nav>
@@ -248,34 +269,8 @@ export default function TopNav() {
       )}
 
       {mounted && sheet === "plus" && createPortal(
-        <Sheet title="Tout CESAM" onClose={fermer}>
-          <div className="space-y-4 pb-2">
-            {PLUS_GROUPS.map((group) => (
-              <section key={group.title}>
-                <h3 className="mb-1 text-xs font-bold uppercase tracking-wide text-gray-500">{group.title}</h3>
-                <ul className="divide-y divide-gray-100 overflow-hidden rounded-2xl border border-gray-200">
-                  {group.links.map((link) => {
-                    const current = pathname === link.href;
-                    return (
-                      <li key={link.href}>
-                        <Link
-                          href={link.href}
-                          aria-current={current ? "page" : undefined}
-                          onClick={() => setSheet(null)}
-                          className={`flex min-h-12 items-center gap-3 px-3 text-sm font-semibold ${current ? "bg-green-50 text-green-900" : "text-gray-800 hover:bg-gray-50"}`}
-                        >
-                          <link.icon size={19} className="shrink-0 text-green-700" />
-                          <span className="flex-1">{link.label}</span>
-                          <ChevronRight size={16} className="text-gray-300" aria-hidden="true" />
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ))}
-          </div>
-        </Sheet>,
+        <NavigationDrawer pathname={pathname} onClose={fermer} />,
+
         document.body,
       )}
 
@@ -284,46 +279,125 @@ export default function TopNav() {
   );
 }
 
-function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+function NavigationDrawer({ pathname, onClose }: { pathname: string; onClose: () => void }) {
   const titleId = useId();
+  const panelId = useId();
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  // Prefer the most specific existing path, not the broad Troupeau prefix.
+  const currentGroup = MENU_GROUPS.flatMap(group => group.links
+    .filter(link => !link.href.includes("?") && (pathname === link.href || pathname.startsWith(link.href + "/")))
+    .map(link => ({ title: group.title, length: link.href.length })))
+    .sort((a, b) => b.length - a.length)[0]?.title;
+  const [desktopGroup, setDesktopGroup] = useState(currentGroup ?? MENU_GROUPS[0].title);
+  const [mobileGroup, setMobileGroup] = useState<string | null>(null);
+  const selected = MENU_GROUPS.find(group => group.title === desktopGroup) ?? MENU_GROUPS[0];
 
   useEffect(() => {
-    closeRef.current?.focus();
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    dialog.showModal();
+    closeRef.current?.focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") { event.preventDefault(); onClose(); }
     };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+    dialog.addEventListener("keydown", onKeyDown);
+    return () => {
+      dialog.removeEventListener("keydown", onKeyDown);
+      if (dialog.open) dialog.close();
+    };
   }, [onClose]);
 
+  function renderLinks(links: MenuLink[]) {
+    return <ul className="space-y-1">
+      {links.map(({ href, label, icon: Icon }) => {
+        const current = pathname === href;
+        return (
+          <li key={href}>
+            <Link href={href} prefetch={false} aria-current={current ? "page" : undefined}
+              onClick={event => {
+                // A form/filter query on the same page must reinitialize that
+                // page's local state, not just replace its URL.
+                if (href.includes("?") && href.split("?")[0] === pathname &&
+                    !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+                  event.preventDefault();
+                  window.location.assign(href);
+                }
+                onClose();
+              }}
+              className={`flex min-h-12 items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-800 ${current ? "bg-green-100 text-green-950" : "text-gray-800 hover:bg-green-50"}`}>
+              <Icon size={20} className="shrink-0 text-green-700" />
+              <span className="flex-1">{label}</span>
+              <ChevronRight size={16} className="shrink-0 text-gray-400" aria-hidden="true" />
+            </Link>
+          </li>
+        );
+      })}
+    </ul>;
+  }
+
   return (
-    <div
-      className="cesam-sheet-overlay print:hidden fixed inset-0 z-[65] flex items-end justify-center bg-black/40 md:items-center md:p-4"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+    <dialog
+      ref={dialogRef} id="cesam-menu" aria-labelledby={titleId}
+      className={`${styles.drawer} print:hidden fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-none w-[94vw] max-w-[36rem] overflow-hidden border-0 bg-white p-0 text-gray-900 shadow-2xl`}
+      onCancel={event => { event.preventDefault(); onClose(); }}
+      onClick={event => {
+        if (event.target !== event.currentTarget) return;
+        const bounds = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose();
       }}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="cesam-sheet max-h-[85vh] w-full overflow-y-auto rounded-t-3xl bg-white pb-[calc(1rem+env(safe-area-inset-bottom))] text-gray-900 shadow-2xl md:max-w-lg md:rounded-3xl"
-      >
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 bg-white px-5 pb-2 pt-4">
-          <h2 id={titleId} className="text-lg font-bold">{title}</h2>
-          <button
-            ref={closeRef}
-            type="button"
-            aria-label="Fermer"
-            onClick={onClose}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100"
-          >
-            <X size={22} />
+      <div className="flex h-full flex-col">
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-green-800/10 bg-green-900 px-5 py-3 text-white">
+          <div className="flex items-center gap-3">
+            <Menu size={23} aria-hidden="true" />
+            <h2 id={titleId} className="text-xl font-bold tracking-tight">Menu</h2>
+          </div>
+          <button ref={closeRef} type="button" aria-label="Fermer le menu" onClick={onClose}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
+            <X size={23} />
           </button>
+        </header>
+
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 md:hidden">
+          {MENU_GROUPS.map(({ title, icon: Icon, links }, index) => {
+            const open = mobileGroup === title;
+            const sectionId = panelId + "-mobile-" + index;
+            return <section key={title} className="mb-2 rounded-2xl border border-gray-200">
+              <button type="button" aria-expanded={open} aria-controls={sectionId}
+                onClick={() => setMobileGroup(open ? null : title)}
+                className={`flex min-h-[58px] w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-sm font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-800 ${open ? "bg-green-50 text-green-950" : "text-gray-800 hover:bg-green-50/60"}`}>
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-green-100 text-green-800"><Icon size={23} /></span>
+                <span className="flex-1">{title}</span>
+                <ChevronDown size={18} aria-hidden="true" className={`text-green-700 transition-transform ${open ? "rotate-180" : ""}`} />
+              </button>
+              <div id={sectionId} hidden={!open} className="px-2 pb-2">{open && renderLinks(links)}</div>
+            </section>;
+          })}
         </div>
-        <div className="px-5">{children}</div>
+
+        <div className="hidden min-h-0 flex-1 md:grid md:grid-cols-[12rem_minmax(0,1fr)]">
+          <div className="overflow-y-auto border-r border-gray-200 bg-gray-50/70 px-3 py-4">
+            {MENU_GROUPS.map(({ title, icon: Icon }) => (
+              <button type="button" key={title} aria-pressed={selected.title === title} aria-controls={panelId + "-desktop"}
+                onClick={() => setDesktopGroup(title)}
+                className={`mb-2 flex min-h-14 w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-800 ${selected.title === title ? "bg-green-100 text-green-950" : "text-gray-700 hover:bg-green-50"}`}>
+                <Icon size={22} className="shrink-0 text-green-800" />
+                <span className="flex-1">{title}</span>
+                <ChevronRight size={16} aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+          <section id={panelId + "-desktop"} aria-label={selected.title} className="overflow-y-auto px-4 py-4">
+            <h3 className="mb-3 px-3 text-base font-bold text-green-950">{selected.title}</h3>
+            {renderLinks(selected.links)}
+          </section>
+        </div>
+
+        <footer className="shrink-0 border-t border-gray-200 bg-gray-50 px-3 pt-2 pb-[calc(.5rem+env(safe-area-inset-bottom))]">
+          {renderLinks(MENU_UTILITIES)}
+        </footer>
       </div>
-    </div>
+    </dialog>
   );
 }

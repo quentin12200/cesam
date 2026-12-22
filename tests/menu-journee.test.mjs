@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 
-test("menu principal : quatre destinations du quotidien, Noter au centre, le reste dans Plus",()=>{
+test("menu principal : quatre destinations du quotidien, Noter au centre, le reste dans Menu",()=>{
  const nav=read("components/TopNav.tsx");
  assert.match(nav,/aria-label="Menu principal"/);
- for(const label of ["Ma journée","Troupeau","Noter","Santé","Plus"]) assert.match(nav,new RegExp(label));
+ for(const label of ["Ma journée","Troupeau","Noter","Santé","Menu"]) assert.match(nav,new RegExp(label));
  // Téléphone : barre en bas ; ordinateur : dans l'en-tête.
  assert.match(nav,/fixed inset-x-0 bottom-0[^"]*md:static/);
- // Finances et Paramètres restent accessibles depuis « Plus ».
+ // Finances et Paramètres restent accessibles depuis « Menu ».
  assert.match(nav,/href: "\/finances"/);
  assert.match(nav,/href: "\/config"/);
  assert.match(nav,/href: "\/soutien"/);
@@ -71,13 +71,14 @@ test("le + ouvre cinq actions en éventail sans supprimer les raccourcis d'accue
 });
 
 
-test("ordinateur : navigation centrée et + flottant ; sortie dans Troupeau, parage dans Santé", () => {
+test("ordinateur : navigation centrée et + flottant ; sortie dans Gestion, parage dans Santé", () => {
   const nav = read("components/TopNav.tsx");
   assert.match(nav, /md:justify-center/);
   assert.match(nav, /fixed bottom-6 right-6[^"]*md:flex/);
-  const troupeau = nav.slice(nav.indexOf('title: "Troupeau"'), nav.indexOf('title: "Santé"'));
+  const troupeau = nav.slice(nav.indexOf('title: "Troupeau"'), nav.indexOf('title: "Reproduction"'));
+  const gestion = nav.slice(nav.indexOf('title: "Gestion"'), nav.indexOf("const MENU_UTILITIES"));
   const sante = nav.slice(nav.indexOf('title: "Santé"'), nav.indexOf('title: "Gestion"'));
-  assert.match(troupeau, /\/finances\?nouvelle=choix.*Sortie d’animaux/);
+  assert.match(gestion, /\/finances\?nouvelle=choix.*Sortie d’animaux/);
   assert.doesNotMatch(troupeau, /label: "Parage"/);
   assert.match(sante, /\/parage.*Parage/);
 });
@@ -102,4 +103,20 @@ test("l’ajout au parage et la liste sont accessibles de trois endroits", () =>
   assert.match(formulaire, /Voir la liste complète/);
   assert.match(formulaire, /id="liste-parage"/);
   assert.match(read("app/sanitaire/page.tsx"), /href="\/parage\?returnTo=%2Fsanitaire#liste-parage"[\s\S]*?Liste de parage/);
+});
+
+test("Menu : cinq univers, tous les anciens liens et utilitaires, deux mises en page", () => {
+  const nav = read("components/TopNav.tsx");
+  const groups = nav.slice(nav.indexOf("const MENU_GROUPS"), nav.indexOf("const MENU_UTILITIES"));
+  assert.deepEqual([...groups.matchAll(/title: "([^"]+)"/g)].map(([, title]) => title),
+    ["Troupeau", "Reproduction", "Croissance", "Santé", "Gestion"]);
+  const links = [...nav.slice(nav.indexOf("const MENU_GROUPS"), nav.indexOf("function isActive")).matchAll(/href: "([^"]+)"/g)].map(([, href]) => href);
+  assert.equal(links.length, new Set(links).size);
+  for (const href of ["/troupeau","/reproduction","/reproduction/calendrier","/velage","/troupeau/identification","/troupeau/pesee","/finances?nouvelle=choix","/troupeau/sevrage","/taureaux","/troupeau/genealogie","/sanitaire","/sanitaire/vaccins","/parage","/pharmacie","/ordonnances","/sanitaire/carnet","/finances","/config","/soutien","/stabulation","/reproduction?filtre=JAUNE"]) assert.ok(links.includes(href), href);
+  assert.match(nav, /<IconBubble icon=\{Menu\} active=\{plusActive\} \/>/);
+  assert.match(nav, /setMobileGroup\(open \? null : title\)/);
+  assert.match(nav, /selected\.links/);
+  assert.match(nav, /renderLinks\(MENU_UTILITIES\)/);
+  assert.match(nav, /showModal\(\)/);
+  assert.match(read("components/NavigationDrawer.module.css"), /prefers-reduced-motion: reduce/);
 });
