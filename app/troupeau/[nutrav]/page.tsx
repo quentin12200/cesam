@@ -1,3 +1,5 @@
+import AnimalPostIt from "./AnimalPostIt";
+import { animalPostItId, lireAnimalPostIt } from "@/lib/animal-post-it";
 import { getCategorie as categorieEffectiveFiche } from "@/lib/utils";
 import FicheVacheTerrain from "./FicheVacheTerrain";
 import { WeighingIcon } from "@/components/CesamActionIcons";
@@ -225,6 +227,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
   ]);
 
   if (!animal) notFound();
+  const noteEpinglee = await prisma.noteTerrain.findUnique({ where: { id: animalPostItId(animal.id) }, select: { texte: true } });
   // Read-only, using existing animal, weighing and exit records.
   const growthAnimals = onglet === "identite" && animal.veaux.length > 0
     ? await prisma.animal.findMany({
@@ -442,11 +445,14 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
     return animalTabHref(animal!.nutrav, id, testReproEnabled, returnTo ?? null);
   }
 
+  const postItFiche = (
+    <AnimalPostIt key={animal.id} nutrav={animal.nutrav} initial={lireAnimalPostIt(noteEpinglee?.texte)} isFemelle={isFemelle} />
+  );
   return (
     <div className="max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto min-h-screen bg-gray-50">
       {/* Header */}
       <div className="px-3 pt-3">
-        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-2xl border border-gray-100 bg-white p-3 shadow-sm sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)_fit-content(36%)] items-start gap-3 rounded-2xl border border-gray-100 bg-white p-3 shadow-sm max-lg:has-[form]:grid-cols-[auto_minmax(0,1fr)] lg:grid-cols-[auto_minmax(0,1fr)_fit-content(30%)_auto]">
           <BackButton />
           <div className="min-w-0">
             <div className="flex min-w-0 items-baseline gap-2">
@@ -478,7 +484,8 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               N° national : {animal.numeroNational ?? "à compléter"}
             </p>
           </div>
-          <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-2 sm:col-span-1 sm:col-start-3 sm:row-start-1 sm:justify-end sm:border-0 sm:pt-0">
+          <div className="min-w-0 self-center max-lg:has-[form]:col-span-full">{postItFiche}</div>
+          <div className="col-span-full flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-2 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:justify-end lg:border-0 lg:pt-0">
             <QuickActionsBar
               animalId={animal.id}
               nutrav={animal.nutrav}

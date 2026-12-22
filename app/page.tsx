@@ -35,6 +35,8 @@ import { parseReproductionRules } from "@/lib/reproduction-rules";
 import { getWeaningDryOffCandidates } from "@/lib/weaning-dry-off-data";
 import WeaningDryOffPanel from "@/app/components/WeaningDryOffPanel";
 import { neverWeighedAnimalWhere, shouldShowActiveWeighingNews } from "@/lib/weighing-news";
+import { getRappelsVelage } from "@/lib/gestation-calendar";
+import RappelsVelage from "@/app/components/RappelsVelage";
 import {
   Wifi,
   AlertTriangle,
@@ -383,10 +385,11 @@ interface PageProps {
 export default async function Dashboard({ searchParams }: PageProps) {
   const { imprimer } = await searchParams;
   const printMode = Boolean(imprimer);
-  const [data, notesTerrain, lotBoucles] = await Promise.all([
+  const [data, notesTerrain, lotBoucles, rappelsVelage] = await Promise.all([
     getDashboardData(),
     getNotesTerrain(),
     obtenirLotBouclesActif(),
+    getRappelsVelage(new Date()),
   ]);
   const capteursActifs = data.capteurs.filter((c) => c.actif);
   const capteursActifsNutravs = new Set(capteursActifs.map((c) => c.animalNutrav).filter(Boolean));
@@ -889,7 +892,8 @@ export default async function Dashboard({ searchParams }: PageProps) {
         <NotesTerrain initialNotes={notesTerrain.map((note) => ({ ...note, createdAt: note.createdAt.toISOString() }))} />
       )}
 
-      {(data.activeHeats.length > 0 ||
+      {(rappelsVelage.length > 0 ||
+        data.activeHeats.length > 0 ||
         data.heatReturnReminders.length > 0 ||
         showActiveWeighingNews ||
         data.neverWeighedCount > 0 ||
@@ -901,6 +905,7 @@ export default async function Dashboard({ searchParams }: PageProps) {
         >
           <h2 className="mb-2 text-base font-bold text-gray-900">Actualités</h2>
           <div className="space-y-2">
+            <RappelsVelage rappels={rappelsVelage} />
             {data.activeHeats.map(({ animal, heat }) => (
               <ActiveHeatAction
                 key={animal.id}

@@ -9,7 +9,7 @@ import { getCurrentCycleBreeding } from "@/lib/current-reproduction-cycle";
 import { getEchoListEntryDays, getEchoListStatus } from "@/lib/echo-list-status";
 import { parseReproductionRules } from "@/lib/reproduction-rules";
 
-export async function GET() {
+export async function GET(request: Request) {
   await syncAutomaticEchoRequests();
   const now = new Date();
   const dateMin24Mois = subMonths(now, 24);
@@ -151,6 +151,9 @@ export async function GET() {
     categorie: v.categorie ?? null,
   }});
 
+  if (new URL(request.url).searchParams.get("resume") === "echos") {
+    return NextResponse.json({ count: result.filter(v => v.aEchographier).length });
+  }
   return NextResponse.json({
     vaches: result,
     postCalvingRestDays: storedRules?.reproReposObjectifJours ?? 60,

@@ -5,7 +5,7 @@ import {repereDernierVelage} from "@/lib/dernier-velage";
 import { effectiveManualReproduction } from "@/lib/calving-reproduction-reset";
 
 import { useEffect, useRef, useState, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { differenceInDays, addDays } from "date-fns";
 import { getEtatGestation, getBadgeClass, getEtatLabel, formatDate, VELAGE_IMMINENT_COLORS } from "@/lib/utils";
 import Link from "next/link";
@@ -329,8 +329,18 @@ function ReproductionContent() {
   const [taureaux, setTaureaux] = useState<Taureau[]>([]);
   const [loading, setLoading] = useState(true);
   const searchParams = useSearchParams();
+  const router = useRouter();
   const initialFiltre = (searchParams.get("filtre") as FilterEtat) ?? "TOUS";
   const [filterEtat, setFilterEtat] = useState<FilterEtat>(initialFiltre);
+  // A shortcut to the same page must also select the requested filter.
+  useEffect(() => { setFilterEtat(initialFiltre); }, [initialFiltre]);
+  function changerFiltre(etat: FilterEtat) {
+    setFilterEtat(etat);
+    const params = new URLSearchParams(searchParams.toString());
+    if (etat === "TOUS") params.delete("filtre"); else params.set("filtre", etat);
+    const query = params.toString();
+    router.replace("/reproduction" + (query ? "?" + query : ""), {scroll:false});
+  }
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [confirmVideId, setConfirmVideId] = useState<string | null>(null);
@@ -637,7 +647,7 @@ function ReproductionContent() {
       setShowSaillieForm(false);
       if (completeToOrigin(confirmationMessage)) return;
       setMessage(confirmationMessage);
-      setFilterEtat("TOUS");
+      changerFiltre("TOUS");
       await fetchData();
     } catch (err) {
       setSaillieError("Erreur réseau : " + String(err));
@@ -736,7 +746,7 @@ function ReproductionContent() {
       const ko = results.length - ok;
       setMessage(`✓ Groupage : ${ok} saillie${ok > 1 ? "s" : ""} enregistrée${ok > 1 ? "s" : ""}${ko > 0 ? ` (${ko} échec)` : ""}`);
       setShowGroupageForm(false);
-      setFilterEtat("TOUS");
+      changerFiltre("TOUS");
       await fetchData();
     } catch {
       setGroupageError("Erreur réseau");
@@ -830,7 +840,7 @@ function ReproductionContent() {
             : etat === "REPOS" ? (isActive ? "bg-sky-500 text-white" : "bg-sky-100 text-sky-700")
             : (isActive ? "bg-gray-400 text-white" : "bg-gray-100 text-gray-600");
           return (
-            <button key={etat} onClick={() => setFilterEtat(etat)}
+            <button key={etat} onClick={() => changerFiltre(etat)}
               className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${cls}`}>
               {filterLabels[etat]} <span className="font-bold ml-0.5">({count})</span>
             </button>

@@ -6,7 +6,7 @@ import { X } from "lucide-react";
 import type { ActionRapide } from "@/app/components/AccueilQuickActions";
 import styles from "./FanQuickActions.module.css";
 
-type BaseAction = { label: string; icon: ComponentType<{ size?: number }>; colors: string };
+type BaseAction = { label: string; icon: ComponentType<{ size?: number }>; colors: string; badge?: number | "…" | "—" };
 export type FanAction = BaseAction & ({ action: ActionRapide } | { href: string });
 const fanSpread = [
   [-0.96, 0.31], [-0.66, 0.79], [0, 1], [0.66, 0.79], [0.96, 0.31],
@@ -51,10 +51,14 @@ export default function FanQuickActions({ anchor, corner = false, actions, racco
     };
   }, [anchor, corner, onClose, aRaccourci]);
 
+  function badge(item: FanAction) {
+    return item.badge === undefined ? null : <span aria-hidden="true" className="absolute -right-1 -top-1 min-w-5 rounded-full bg-amber-900 px-1.5 py-0.5 text-center text-xs font-extrabold leading-tight text-white ring-2 ring-white">{item.badge}</span>;
+  }
   function control(item: FanAction, className: string, content: React.ReactNode) {
+    const ariaLabel = item.badge === undefined ? undefined : item.label + " : " + (item.badge === "…" ? "chargement" : item.badge === "—" ? "nombre indisponible" : item.badge);
     return "action" in item
-      ? <button type="button" className={className} onClick={() => { onClose(); onAction(item.action); }}>{content}</button>
-      : <Link href={item.href} className={className} onClick={onClose}>{content}</Link>;
+      ? <button type="button" aria-label={ariaLabel} className={className} onClick={() => { onClose(); onAction(item.action); }}>{content}</button>
+      : <Link href={item.href} aria-label={ariaLabel} className={className} onClick={onClose}>{content}</Link>;
   }
 
   return (
@@ -73,7 +77,7 @@ export default function FanQuickActions({ anchor, corner = false, actions, racco
             <li key={item.label}>
               {control(item, "flex min-h-12 w-full items-center justify-between gap-2 rounded-full bg-white py-1 pl-4 pr-1 text-left text-sm font-bold text-green-950 shadow-sm hover:bg-green-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-800", <>
                 <span>{item.label}</span>
-                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${item.colors}`}><item.icon size={20} /></span>
+                <span className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${item.colors}`}><item.icon size={20} />{badge(item)}</span>
               </>)}
             </li>
           ))}
@@ -88,8 +92,8 @@ export default function FanQuickActions({ anchor, corner = false, actions, racco
           "--fan-x": `${dx}px`, "--fan-y": `${dy}px`,
         } as CSSProperties;
         const content = <>
-          <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full shadow-md ring-1 ring-black/5 ${item.colors}`}>
-            <item.icon size={23} />
+          <span className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full shadow-md ring-1 ring-black/5 ${item.colors}`}>
+            <item.icon size={23} />{badge(item)}
           </span>
           <span className="whitespace-nowrap rounded-full bg-white px-1.5 py-0.5 text-[11px] font-bold leading-tight text-green-950 shadow-sm">
             {item.label}
