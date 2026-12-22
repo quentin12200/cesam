@@ -151,13 +151,18 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
     setTraitementsDrafts((prev) => {
       if (prev.some((d) => d.medicament?.id === m.id)) return prev;
       const [first, ...rest] = prev;
-      if (presetPlannedAction) return [draftAvecMedicament(first, m), ...rest];
+      const draft = draftAvecMedicament(first, m);
+      if (presetPlannedAction) return [draft, ...rest];
+      const voie = voiceDraft?.voieAdministration ?? presetVaccination?.voie ?? draft.voie;
+      const uniteDosage = normaliserUniteDose(presetVaccination?.uniteDosage ?? draft.uniteDosage);
+      // A prepared protocol or voice route may differ from the pharmacy reference.
+      const compatible = voie === draft.voie && uniteDosage === draft.uniteDosage &&
+        (!presetVaccination || presetVaccination.dose == null || String(presetVaccination.dose) === draft.dose);
       return [{
-        ...first,
-        medicament: m,
-        voie: voiceDraft?.voieAdministration ?? presetVaccination?.voie ?? m.voie ?? first.voie,
-        dose: "",
-        uniteDosage: normaliserUniteDose(presetVaccination?.uniteDosage ?? m.uniteDosage),
+        ...draft,
+        voie,
+        dose: compatible ? draft.dose : "",
+        uniteDosage,
         doseUnique: presetVaccination ? true : first.doseUnique,
       }, ...rest];
     });

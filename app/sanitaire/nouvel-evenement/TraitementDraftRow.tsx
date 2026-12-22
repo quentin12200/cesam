@@ -1,7 +1,7 @@
 "use client";
 import DelaiAttenteInput from "@/app/components/DelaiAttenteInput";
 import DoseUnitSelect from "@/app/components/DoseUnitSelect";
-import { normaliserUniteDose } from "@/lib/dose-units";
+import { normaliserUniteDose, doseFixeParAnimal } from "@/lib/dose-units";
 
 
 import { X } from "lucide-react";
@@ -41,6 +41,7 @@ export function draftAvecMedicament(draft: TraitementDraft, m: MedicamentOption)
     const preconisation = [...(m.preconisations ?? [])]
       .sort((a, b) => (rang[a.statut] ?? 9) - (rang[b.statut] ?? 9))[0];
 
+    const doseFixe = doseFixeParAnimal(m);
     const voieProposee = preconisation?.voie ?? m.voie ?? "";
     const voieNormalisee = VOIES_ADMINISTRATION.find(
       (voie) => voie.code === voieProposee.toUpperCase()
@@ -52,10 +53,9 @@ export function draftAvecMedicament(draft: TraitementDraft, m: MedicamentOption)
       voie: voieNormalisee,
       delaiViande: m.delaiAttenteViandeJ == null ? "" : String(m.delaiAttenteViandeJ),
       delaiLait: m.delaiAttenteLaitJ == null ? "" : String(m.delaiAttenteLaitJ),
-      // Une préconisation par kg ou par 100 kg n'est pas une dose administrée.
-      // Ne jamais recopier une valeur de référence dans la dose réelle.
-      dose: "",
-      uniteDosage: normaliserUniteDose(preconisation?.unite ?? m.uniteDosage),
+      // Seule une référence fixe, validée et univoque peut préremplir ce champ.
+      dose: doseFixe?.dose ?? "",
+      uniteDosage: doseFixe?.unite ?? normaliserUniteDose(preconisation?.unite ?? m.uniteDosage),
       motif: preconisation?.indicationMotif ?? draft.motif,
     };
 
@@ -92,14 +92,14 @@ export default function TraitementDraftRow({ draft, medicaments, intervenants, o
       {draft.medicament && !draft.medicament.temporaire && (
         <section key={draft.medicament.id} aria-label="Informations de posologie de la pharmacie" className="rounded-lg border border-gray-200 bg-white p-2 text-xs space-y-1">
           <p className="font-semibold">Posologies de référence</p>
-          <p className="text-amber-900">À vérifier avant administration. La dose administrée reste à renseigner manuellement.</p>
+          <p className="text-amber-900">{doseFixeParAnimal(draft.medicament) && draft.dose === doseFixeParAnimal(draft.medicament)?.dose && draft.uniteDosage === doseFixeParAnimal(draft.medicament)?.unite ? "Dose fixe reprise de la pharmacie. Vérifie la quantité réellement administrée avant d’enregistrer." : "À vérifier avant administration. Renseigne ou vérifie la dose réellement administrée."}</p>
           {draft.medicament.nom.trim().toUpperCase() === "TOLFINE" && !/tolf[ée]nam/i.test(draft.medicament.dci ?? "") && <p role="alert" className="font-semibold text-red-800">Substance active incohérente ou manquante : vérifier la fiche et la prescription avant utilisation.</p>}
           {draft.medicament.preconisations.length > 0 ? (
             <table className="w-full table-fixed text-left break-words">
               <thead><tr className="text-gray-500"><th className="w-1/4">Voie</th><th className="w-1/2">Dose réf.</th><th>Durée</th></tr></thead>
               <tbody>{draft.medicament.preconisations.map(p => <tr key={p.id} className="border-t align-top">
                 <td className="py-1">{p.voie || "—"}<span className="block text-gray-600">{p.statut === "VALIDE" ? "Validée" : p.statut === "A_VERIFIER" ? "À vérifier" : "Non validée"}</span></td>
-                <td className="py-1 font-medium">{p.dose != null ? `${p.dose} ${p.unite ?? "unité ?" } ${p.doseBase === "ANIMAL" ? "par animal" : p.doseBase === "KG" ? "par kg" : p.doseBase === "100KG" ? "par 100 kg" : p.doseBase === "QUARTIER" ? "par quartier" : p.doseBase ?? "(base ?)"}` : "—"}</td>
+                <td className="py-1 font-medium">{p.dose != null ? `${p.dose} ${p.unite ?? "unité ?" } ${p.doseBase === "ANIMAL" ? "par animal" : p.doseBase === "KG" ? "par kg" : p.doseBase === "100KG" ? "par 100 kg" : p.doseBase === "QUARTIER" ? "par quartier" : p.doseBase ?? "(base ?)"}` : "—"}{(p.categorieAnimaux || p.agePoidsConcerne) && <span className="block font-normal text-gray-600">{[p.categorieAnimaux,p.agePoidsConcerne].filter(Boolean).join(" · ")}</span>}</td>
                 <td className="py-1">{p.dureeValeur != null ? `${p.dureeValeur} ${p.dureeUnite || "unité ?"}` : "—"}</td>
               </tr>)}</tbody>
             </table>

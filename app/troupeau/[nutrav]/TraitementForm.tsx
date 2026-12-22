@@ -2,7 +2,7 @@
 import DelaiAttenteInput from "@/app/components/DelaiAttenteInput";
 import {formatDelai} from "@/lib/withdrawal";
 import DoseUnitSelect from "@/app/components/DoseUnitSelect";
-import { normaliserUniteDose, lireDose, doseValide } from "@/lib/dose-units";
+import { normaliserUniteDose, lireDose, doseValide, doseFixeParAnimal } from "@/lib/dose-units";
 
 
 import { useState, useEffect, useRef } from "react";
@@ -130,11 +130,12 @@ export default function TraitementForm({ animalId, evenementId, onClose, initial
     setMedicamentId(medicament.id);
     setVoie(preconisation?.voie ?? medicament.voie ?? "");
     setFrequence(preconisation?.frequence ?? "");
-    setDose("");
+    const doseFixe = doseFixeParAnimal(medicament);
+    setDose(doseFixe?.dose ?? "");
     const doseProposee = preconisation?.dose ?? medicament.dosagePourKg ?? null;
     setDoseRecommandee(doseProposee);
     setDoseBase(preconisation?.doseBase ?? (medicament.dosagePourKg != null ? "KG" : ""));
-    setUniteDosage(normaliserUniteDose(preconisation?.unite ?? medicament.uniteDosage));
+    setUniteDosage(doseFixe?.unite ?? normaliserUniteDose(preconisation?.unite ?? medicament.uniteDosage));
     setDureeJours(plannedAction && preconisation?.dureeValeur == null ? "" : preconisation ? convertirDureeEnJours(preconisation) : "3");
     setMotif(preconisation?.indicationMotif ?? "");
     setDelaiAttenteViandeJ(
@@ -341,7 +342,7 @@ export default function TraitementForm({ animalId, evenementId, onClose, initial
       {preconisationChargee && (
         <div className="flex items-center gap-2 text-xs bg-green-50 border border-green-200 rounded-lg px-3 py-2 text-green-800">
           <CheckCircle2 size={13} />
-          Préconisation chargée automatiquement. Tous les champs restent modifiables.
+          Préconisation chargée automatiquement. Vérifie la quantité réellement administrée avant d’enregistrer. Tous les champs restent modifiables.
         </div>
       )}
 

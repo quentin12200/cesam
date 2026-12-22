@@ -8,6 +8,8 @@ import { getCategorieMedicament } from "@/lib/medicament-categories";
 export interface PreconisationOption {
   id: string;
   indicationMotif: string | null;
+  categorieAnimaux?: string | null;
+  agePoidsConcerne?: string | null;
   dose: number | null;
   unite: string | null;
   doseBase: string | null;

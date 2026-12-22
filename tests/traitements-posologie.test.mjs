@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const form = readFileSync(new URL("../app/sanitaire/nouvel-evenement/TraitementDraftRow.tsx", import.meta.url), "utf8");
-test("selecting a medicine clears administered dose rather than copying dosage per kg", () => {
+test("selecting a medicine pre-fills only a fixed safe reference, not dosage per kg", () => {
   const selection = form.slice(form.indexOf("function draftAvecMedicament"), form.indexOf("export default function TraitementDraftRow"));
-  assert.match(selection, /dose: ""/);
+  assert.match(selection, /doseFixeParAnimal\(m\)/);
+  assert.match(selection, /dose: doseFixe\?\.dose \?\? ""/);
   assert.doesNotMatch(selection, /String\(preconisation\.dose\)|String\(m\.dosagePourKg\)/);
 });
 test("reference guidance is displayed with status, base, route, duration and withdrawal", () => {
@@ -12,7 +13,7 @@ test("reference guidance is displayed with status, base, route, duration and wit
     assert.ok(form.includes(field), field);
   }
   assert.match(form,/Voir la fiche pharmacie/);
-  assert.match(form,/La dose administrée reste à renseigner manuellement/);
+  assert.match(form,/Vérifie la quantité réellement administrée avant d’enregistrer/);
 });
 
 test("compact references retain warnings and collapsible details",()=>{
@@ -22,4 +23,11 @@ test("compact references retain warnings and collapsible details",()=>{
  assert.match(form,/TOLFINE/);
  assert.match(form,/Substance active incohérente/);
  assert.doesNotMatch(form,/<details open/);
+});
+
+test("preset and planned event use the same fixed-dose selection, without overriding conflicting protocol",()=>{
+ const preset=readFileSync(new URL("../app/sanitaire/nouvel-evenement/NouvelEvenementForm.tsx",import.meta.url),"utf8");
+ assert.match(preset,/const draft = draftAvecMedicament\(first, m\)/);
+ assert.match(preset,/if \(presetPlannedAction\) return \[draft, \.\.\.rest\]/);
+ assert.match(preset,/dose: compatible \? draft\.dose : ""/);
 });
