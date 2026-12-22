@@ -31,6 +31,7 @@ import AnimalHealthOverview from "./AnimalHealthOverview";
 import OuvrirHistoriquePesees from "./OuvrirHistoriquePesees";
 import TerrainLieuVie from "./TerrainLieuVie";
 import TerrainActions from "./TerrainActions";
+import { isPlannedEchoAction, plannedEchoTerrainActions } from "@/lib/animal-planned-echo-actions";
 import { animalTabHref, withReturnTo } from "@/lib/origin-navigation";
 import { notFound } from "next/navigation";
 import {
@@ -681,6 +682,12 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
         date:new Date(jour+"T12:00:00Z"),priority:jour < jourFiche ? 0 : jour===jourFiche ? 1 : 2,
         href:tabHref("identite"), saisieHref:withReturnTo("/troupeau/pesee?animal="+encodeURIComponent(animal.nutrav), tabHref("identite")),decisionKey:null};
     }),
+    ...plannedEchoTerrainActions(animal.evenements, jourFiche).map(action => ({
+      ...action,
+      href: soinHref("evt-" + action.eventId),
+      saisieHref: null,
+      decisionKey: null,
+    })),
     ...(parageEnCours ? [{key:"parage-"+parageEnCours.id,label:"Parage",detail:"Voir la liste",date:null,priority:1,href:"/parage",saisieHref:null,decisionKey:null}] : []),
     ...vaccineActions.map((action) => {
       const late = action.statut === "EN_RETARD";
@@ -741,6 +748,8 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
   const vaccinChoisi = detail?.startsWith("vaccin-") ? historiqueVaccinalSante.find(v=>vaccinKey(v)===detail) : undefined;
   const traitementChoisi = detail ? animal.traitements.find(t => detail === "trait-"+t.id ||
     (vaccinChoisi && vaccinChoisi.sourceType !== "VACCINATION" && String(vaccinChoisi.sourceId) === String(t.id))) : undefined;
+  const actionEchoChoisie = detail?.startsWith("evt-") && animal.evenements.some(e =>
+    detail === "evt-" + e.id && isPlannedEchoAction(e));
   const avecDetail = onglet === "sante" || !!detail;
   const evenementsSante = avecDetail ? animal.evenements.filter(e=>!detail || detail === "evt-"+e.id || traitementChoisi?.evenementId === e.id).map((e) => ({
     ...e,
@@ -802,6 +811,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
   const soinsDetails = avecDetail ? <EvenementsSection
     animalId={animal.id} affichageDelaiAttente={affichageDelaiAttente}
     evenements={evenementsSante} traitementsOrphelins={traitementsOrphelinsSante} carnetCompact={ficheTerrainEssai}
+    ouvrirEvenementId={actionEchoChoisie ? detail?.slice(4) : undefined}
   /> : null;
   function Liste({children}: {children:React.ReactNode}) {
     return ficheTerrainEssai ? <details open={pesee==="1" ? true : undefined} className="group/liste rounded-2xl bg-white px-3 shadow-sm sm:px-5 open:pb-3">
@@ -1112,8 +1122,8 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
             </div>}
             {detail && <section id="detail-soin" className="scroll-mt-32 rounded-2xl bg-white p-4 shadow-sm">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="font-bold">{vaccinChoisi ? "Vaccin · "+vaccinChoisi.medicament : "Détail du soin"}</h3>
-                <Link href={tabHref("identite")+"#titre-frise"} className="p-2 text-sm font-semibold text-emerald-800">Fermer</Link>
+                <h3 className="font-bold">{vaccinChoisi ? "Vaccin · "+vaccinChoisi.medicament : actionEchoChoisie ? "Action planifiée" : "Détail du soin"}</h3>
+                <Link href={tabHref("identite")+(actionEchoChoisie ? "#actions-essentielles" : "#titre-frise")} className="p-2 text-sm font-semibold text-emerald-800">Fermer</Link>
               </div>
               {vaccinChoisi && <p>{formatDate(vaccinChoisi.date)} · {vaccinChoisi.etape}</p>}
               {(evenementsSante.length > 0 || traitementsOrphelinsSante.length > 0) ? soinsDetails : !vaccinChoisi && <p>Soin introuvable.</p>}

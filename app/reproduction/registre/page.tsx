@@ -4,19 +4,21 @@ import type { Prisma } from "@prisma/client";
 import BreedingRecordActions from "@/app/components/BreedingRecordActions";
 import { prisma } from "@/lib/prisma";
 import { formatDate } from "@/lib/utils";
+import { breedingRegistryOrigin, breedingRegistryHref } from "@/lib/breeding-registry-navigation";
 
 export const dynamic = "force-dynamic";
 const pageSize = 40;
 const path = "/reproduction/registre";
 
 export default async function RegistreSaillies({ searchParams }: {
-  searchParams: Promise<{ animal?: string; acte?: string; page?: string; type?: string; q?: string }>;
+  searchParams: Promise<{ animal?: string; acte?: string; page?: string; type?: string; q?: string; returnTo?: string }>;
 }) {
   const params = await searchParams;
   const animal = typeof params.animal === "string" ? params.animal.trim() : "";
   const acte = typeof params.acte === "string" ? params.acte.trim() : "";
   const type = params.type === "IA" || params.type === "NATURELLE" ? params.type : "";
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
+  const origin = breedingRegistryOrigin(animal, params.returnTo);
   const requestedPage = Number(params.page);
   const animalWhere: Prisma.AnimalWhereInput = {
     ...(animal ? { nutrav: animal } : {}),
@@ -42,28 +44,25 @@ export default async function RegistreSaillies({ searchParams }: {
       gestation: { select: { dateEcho: true, dateVelagePrevue: true, resultatEcho: true, velage: { select: { id: true } } } },
     },
   });
-  const pageHref = (nextPage: number, nextType = type) => {
-    const query = new URLSearchParams({
-      ...(animal ? { animal } : {}), ...(acte ? { acte } : {}), ...(nextType ? { type: nextType } : {}),
-      ...(q ? { q } : {}), ...(nextPage > 1 ? { page: String(nextPage) } : {}),
-    });
-    return path + (query.size ? "?" + query : "");
-  };
+  const pageHref = (nextPage: number, nextType = type) => breedingRegistryHref(origin, {
+    ...(animal ? { animal } : {}), ...(acte ? { acte } : {}), ...(nextType ? { type: nextType } : {}),
+    ...(q ? { q } : {}), ...(nextPage > 1 ? { page: String(nextPage) } : {}),
+  });
   const chip = (active: boolean) => `inline-flex min-h-11 items-center rounded-xl border px-3 text-sm font-semibold ${active ? "border-green-800 bg-green-800 text-white" : "border-gray-200 bg-white text-gray-800"}`;
 
   return (
     <main className="mx-auto max-w-3xl space-y-4 p-4 pb-24">
-      <Link href={animal ? `/troupeau/${encodeURIComponent(animal)}` : "/reproduction"}
+      <Link href={origin ?? "/reproduction"}
         className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 text-sm font-semibold text-green-800">
-        <ArrowLeft size={18} /> {animal ? "Retour à la fiche" : "Retour à la reproduction"}
+        <ArrowLeft size={18} /> {origin ? "Retour à la fiche" : "Retour à la reproduction"}
       </Link>
       <header>
         <h1 className="text-xl font-bold text-green-950 sm:text-2xl">Registre des saillies et inséminations</h1>
         <p className="text-sm text-gray-600">{animal ? `Animal ${animal} · ` : ""}{count} acte{count === 1 ? "" : "s"}</p>
       </header>
       {animal && <div className="flex flex-wrap gap-2">
-        {acte && <Link href={`${path}?animal=${encodeURIComponent(animal)}`} className={chip(false)}>Voir tous ses actes</Link>}
-        <Link href={path} className={chip(false)}>Voir tout le troupeau</Link>
+        {acte && <Link href={breedingRegistryHref(origin, { animal })} className={chip(false)}>Voir tous ses actes</Link>}
+        <Link href={breedingRegistryHref(origin)} className={chip(false)}>Voir tout le troupeau</Link>
       </div>}
       {!acte && <>
         <nav aria-label="Filtrer les actes" className="flex flex-wrap gap-2">
@@ -73,6 +72,7 @@ export default async function RegistreSaillies({ searchParams }: {
         </nav>
         {!animal && <form action={path} method="get" className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white p-2">
           {type && <input type="hidden" name="type" value={type} />}
+          {origin && <input type="hidden" name="returnTo" value={origin} />}
           <input type="search" name="q" aria-label="Rechercher une vache" defaultValue={q} placeholder="N° ou nom de la vache" maxLength={100}
             className="min-h-11 min-w-0 flex-1 rounded-lg border border-gray-200 px-3 text-base" />
           <button type="submit" className="flex min-h-11 items-center gap-2 rounded-xl bg-green-800 px-3 text-sm font-bold text-white"><Search size={16}/> Rechercher</button>

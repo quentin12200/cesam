@@ -29,3 +29,12 @@ test("la page 404 propose un retour et un accès à l'accueil",()=>{
   assert.match(page,/<BackButton label="Retour"/);
   assert.match(page,/href="\/"/);
 });
+
+test("le registre conserve l’origine même quand la liste n’est plus filtrée par animal",()=>{
+  const registry=read("app/reproduction/registre/page.tsx");
+  assert.match(registry,/breedingRegistryOrigin\(animal, params.returnTo\)/);
+  assert.match(registry,/href=\{origin \?\? "\/reproduction"\}/);
+  assert.match(registry,/href=\{breedingRegistryHref\(origin\)\}[^\n]*Voir tout le troupeau/);
+  assert.match(registry,/name="returnTo" value=\{origin\}/);
+  assert.match(registry,/pageHref = \(nextPage: number, nextType = type\) => breedingRegistryHref\(origin/);
+});
