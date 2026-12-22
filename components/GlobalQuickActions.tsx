@@ -13,7 +13,7 @@ const ACTIONS = {
   velage: { href: "/velage?nouveau=1", label: "Vêlage", icon: ACTION_VISUALS.velage.icon, colors: "bg-rose-100 text-rose-900" },
   saillie: { action: "saillie", label: "Saillie / IA", icon: ACTION_VISUALS.saillieIA.icon, colors: "bg-fuchsia-100 text-fuchsia-900" },
   chaleur: { action: "chaleur", label: "Chaleur", icon: ACTION_VISUALS.chaleur.icon, colors: "bg-orange-100 text-orange-900" },
-  echo: { href: "/reproduction?filtre=JAUNE", label: "Échos à faire", icon: UltrasoundIcon, colors: "bg-amber-100 text-amber-900" },
+  echo: { href: "/reproduction?filtre=JAUNE&action=echos", label: "Échos à faire", icon: UltrasoundIcon, colors: "bg-amber-100 text-amber-900" },
   evenement: { action: "evenement", label: "Événement", icon: ACTION_VISUALS.evenementSanitaire.icon, colors: "bg-sky-100 text-sky-900" },
 } satisfies Record<string, FanAction>;
 

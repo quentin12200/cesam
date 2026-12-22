@@ -373,6 +373,29 @@ function ReproductionContent() {
 
   // ── Séance d’échographies ──
   const [echoSessionCows, setEchoSessionCows] = useState<EchoSessionCow[]>([]);
+  const echoShortcutPending = searchParams.get("action") === "echos";
+  const echoShortcutHandled = useRef(false);
+  const echoSessionFromShortcut = useRef(false);
+  useEffect(() => {
+    if (!echoShortcutPending) {
+      echoShortcutHandled.current = false;
+      return;
+    }
+    if (loading || echoShortcutHandled.current) return;
+    echoShortcutHandled.current = true;
+    const cows = vaches.filter((vache) => vache.aEchographier);
+    if (cows.length > 0) {
+      echoSessionFromShortcut.current = true;
+      setEchoSessionCows(cows);
+    } else {
+      setMessage((previous) => previous ?? "Aucune échographie à faire.");
+    }
+    // Consume this one-shot action, so closing the form never reopens it.
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("action");
+    const query = params.toString();
+    router.replace("/reproduction" + (query ? "?" + query : ""), { scroll: false });
+  }, [echoShortcutPending, loading, vaches, router, searchParams]);
 
   // ── Groupage form state ──
   const [showGroupageForm, setShowGroupageForm] = useState(false);
@@ -1466,13 +1489,24 @@ function ReproductionContent() {
         <EchoFieldSessionModal
           vaches={echoSessionCows}
           taureaux={taureaux}
-          onClose={() => setEchoSessionCows([])}
+          onClose={() => {
+            setEchoSessionCows([]);
+            if (echoSessionFromShortcut.current) {
+              echoSessionFromShortcut.current = false;
+              closeToOrigin();
+            }
+          }}
           onDone={async (count, actionsCount) => {
             window.dispatchEvent(new Event("cesam-echo-saved"));
             setEchoSessionCows([]);
             setSelectedAnimalIds([]);
             setSelectionMode(false);
-            setMessage(`✓ ${count} résultat${count > 1 ? "s" : ""} enregistré${count > 1 ? "s" : ""}${actionsCount > 0 ? ` · ${actionsCount} action${actionsCount > 1 ? "s" : ""} ajoutée${actionsCount > 1 ? "s" : ""}` : ""}`);
+            const confirmation = `✓ ${count} résultat${count > 1 ? "s" : ""} enregistré${count > 1 ? "s" : ""}${actionsCount > 0 ? ` · ${actionsCount} action${actionsCount > 1 ? "s" : ""} ajoutée${actionsCount > 1 ? "s" : ""}` : ""}`;
+            if (echoSessionFromShortcut.current) {
+              echoSessionFromShortcut.current = false;
+              if (completeToOrigin(confirmation)) return;
+            }
+            setMessage(confirmation);
             await fetchData(true);
           }}
         />
