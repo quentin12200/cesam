@@ -23,7 +23,7 @@ function urgence(l: LigneVaccinAccueil) {
 }
 
 function etiquette(l: LigneVaccinAccueil) {
-  if (l.type === "FIN_PROCHE") return `Fin de fenêtre ${delai(l.jours)}`;
+  if (l.type === "FIN_PROCHE") return "Fin de fenêtre d’ici 3 j";
   if (l.type === "RAPPEL_RETARD") return "Rappel en retard";
   if (l.type === "RAPPEL") return `Rappel ${delai(l.jours)}`;
   return l.nombre === 1 ? "Prêt à vacciner" : "Prêts à vacciner";
@@ -131,7 +131,7 @@ export default function VaccinsAccueil({ actions, aujourdHui, lireDecisions }: {
               <span className="w-full break-words text-xs font-bold leading-tight">{nom}</span>
               <span className={`flex items-center gap-1.5 font-black leading-none tabular-nums ${critique ? "text-3xl" : niveau === 2 ? "text-2xl" : "text-xl"}`}>{critique && <TriangleAlert size={16} aria-hidden="true"/>}{nombre(prioritaire)}</span>
               <span className="text-[11px] font-semibold leading-tight">{etiquette(prioritaire)}</span>
-              {prioritaire.type === "FIN_PROCHE" && <span className="text-[10px] leading-tight">{prioritaire.nombre} prêts au total</span>}
+              {prioritaire.type === "FIN_PROCHE" && <span className="text-[10px] leading-tight">{prioritaire.nombre} prêts au total · 1re limite {delai(prioritaire.jours)}</span>}
               {details.length > 1 && <span className="text-[10px] opacity-80">+ {details.length - 1} échéance{details.length > 2 ? "s" : ""}</span>}
             </button>
           );
@@ -141,7 +141,7 @@ export default function VaccinsAccueil({ actions, aujourdHui, lireDecisions }: {
       {selection && <div className="mt-3 rounded-2xl border border-[#d6e2d9] bg-white p-3 text-[#193e33]">
         <div className="mb-2 flex items-center justify-between gap-2"><h4 className="text-sm font-bold">{selection.nom}</h4><button type="button" aria-label="Fermer les échéances" onClick={() => setOuvert(null)} className="p-2"><X size={16}/></button></div>
         <div className="flex flex-wrap gap-2">
-          {selection.details.map((l) => <div key={l.cle} className={`flex-1 rounded-xl border p-2 text-xs ${styles[urgence(l)]}`}><b className="block text-lg tabular-nums">{nombre(l)} <span className="text-xs font-medium">{nombre(l) === 1 ? "animal" : "animaux"}</span></b>{etiquette(l)}{l.type === "FIN_PROCHE" && <span className="block">{l.nombre} prêts au total</span>}</div>)}
+          {selection.details.map((l) => <div key={l.cle} className={`flex-1 rounded-xl border p-2 text-xs ${styles[urgence(l)]}`}><b className="block text-lg tabular-nums">{nombre(l)} <span className="text-xs font-medium">{nombre(l) === 1 ? "animal" : "animaux"}</span></b>{etiquette(l)}{l.type === "FIN_PROCHE" && <span className="block">{l.nombre} prêts au total · 1re limite {delai(l.jours)}</span>}</div>)}
         </div>
       </div>}
       <Link href="/sanitaire/vaccins" className="mt-2 flex min-h-10 items-center justify-end gap-1 text-xs font-semibold text-[#275a43] hover:underline">Tableau vaccinal <ChevronRight size={15} aria-hidden="true" /></Link>
