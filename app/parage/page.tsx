@@ -29,7 +29,8 @@ function serialiser(row: {
   };
 }
 
-export default async function ParagePage() {
+export default async function ParagePage({ searchParams }: { searchParams: Promise<{ ajouter?: string }> }) {
+  const { ajouter } = await searchParams;
   const [aFaire, historique, groupes] = await Promise.all([
     prisma.parage.findMany({
       where: { statut: "A_VOIR" },
@@ -50,6 +51,7 @@ export default async function ParagePage() {
       aFaire={aFaire.map(serialiser)}
       historique={historique.map(serialiser)}
       groupes={groupes}
+      ouvrirSaisie={ajouter === "1"}
     />
   );
 }

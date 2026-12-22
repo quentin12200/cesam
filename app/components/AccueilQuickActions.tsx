@@ -8,14 +8,17 @@ import AccueilShortcuts from "@/app/components/AccueilShortcuts";
 import { useOriginNavigation } from "@/lib/use-origin-navigation";
 import { useReproductionModal } from "@/app/components/ReproductionModalProvider";
 
-type ActionRapide = "chaleur" | "saillie" | "evenement";
+export type ActionRapide = "chaleur" | "saillie" | "evenement";
 
 interface Groupe {
   id: string;
   nom: string;
 }
 
-export default function AccueilQuickActions() {
+/** Choix des animaux puis ouverture du bon formulaire (chaleur, saillie/IA ou
+ *  événement sanitaire). Partagé par les raccourcis de l'accueil et le bouton
+ *  « Noter » du menu. */
+export function useActionRapide() {
   const router = useRouter();
   const { hrefWithOrigin } = useOriginNavigation();
   const { openReproductionModal } = useReproductionModal();
@@ -40,13 +43,13 @@ export default function AccueilQuickActions() {
     setSelection(animaux);
     if (!action || animaux.length === 0) return;
 
+    setAction(null);
     if (action === "evenement") {
       const nutravs = animaux.map((animal) => animal.nutrav).join(",");
       router.push(hrefWithOrigin(`/sanitaire/nouvel-evenement?animaux=${encodeURIComponent(nutravs)}`));
       return;
     }
 
-    setAction(null);
     openReproductionModal({
       action,
       animals: animaux.map((animal) => ({
@@ -57,19 +60,26 @@ export default function AccueilQuickActions() {
     });
   }
 
+  const picker = action ? (
+    <AnimalPickerModal
+      selected={selection}
+      onChange={continuer}
+      onClose={() => setAction(null)}
+      groupes={groupes}
+      sexeImpose={action === "evenement" ? undefined : "F"}
+    />
+  ) : null;
+
+  return { ouvrir, picker };
+}
+
+export default function AccueilQuickActions() {
+  const { ouvrir, picker } = useActionRapide();
+
   return (
     <>
       <AccueilShortcuts onAction={ouvrir} />
-
-      {action && (
-        <AnimalPickerModal
-          selected={selection}
-          onChange={continuer}
-          onClose={() => setAction(null)}
-          groupes={groupes}
-          sexeImpose={action === "evenement" ? undefined : "F"}
-        />
-      )}
+      {picker}
     </>
   );
 }

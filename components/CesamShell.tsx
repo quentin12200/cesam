@@ -17,6 +17,7 @@ import ReturnNavigationConfirmation from "@/app/components/ReturnNavigationConfi
 import { ReproductionModalProvider } from "@/app/components/ReproductionModalProvider";
 import GlobalDropdownDismissal from "@/components/GlobalDropdownDismissal";
 import QuickSearch from "@/app/components/QuickSearch";
+import GlobalQuickActions from "@/components/GlobalQuickActions";
 import { isLabRoute } from "@/lib/lab-route";
 export default function CesamShell({children}: {children: React.ReactNode}) {
  const pathname=usePathname();
@@ -53,9 +54,10 @@ export default function CesamShell({children}: {children: React.ReactNode}) {
             <ReturnNavigationConfirmation />
           </Suspense>
           <SplashScreen />
-          <main className="flex-1 overflow-auto">
+          <main className="flex-1 overflow-auto pb-[calc(5rem+env(safe-area-inset-bottom))] print:pb-0 md:pb-0">
             {children}
           </main>
+          <GlobalQuickActions />
           <LayoutPersonalizer />
           <InstallPrompt />
         </UndoProvider>

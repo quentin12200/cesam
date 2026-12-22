@@ -124,13 +124,15 @@ export default function ParageClient({
   aFaire,
   historique,
   groupes,
+  ouvrirSaisie = false,
 }: {
   aFaire: LigneParage[];
   historique: LigneParage[];
   groupes: Groupe[];
+  ouvrirSaisie?: boolean;
 }) {
   const router = useRouter();
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(ouvrirSaisie);
   const [showPicker, setShowPicker] = useState(false);
   const [animaux, setAnimaux] = useState<AnimalOption[]>([]);
   const [date, setDate] = useState(today);
@@ -141,6 +143,14 @@ export default function ParageClient({
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [voiceDraft, setVoiceDraft] = useState<VoiceParageDraft | null>(null);
+
+  useEffect(() => {
+    if (ouvrirSaisie) setShowForm(true);
+    else return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("ajouter");
+    window.history.replaceState(null, "", url);
+  }, [ouvrirSaisie]);
 
   useEffect(() => {
     const raw = sessionStorage.getItem(VOICE_PARAGE_STORAGE_KEY);
