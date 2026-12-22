@@ -61,6 +61,7 @@ export function JourneeCarte({
   href,
   action = "Voir",
   ton = "doux",
+  ligne = false,
   children,
 }: {
   icon: Icon;
@@ -70,8 +71,23 @@ export function JourneeCarte({
   href?: string;
   action?: string;
   ton?: JourneeTon;
+  ligne?: boolean;
   children?: ReactNode;
 }) {
+  if (ligne && href && !children) {
+    return (
+      <Link href={href} className="flex min-h-11 items-center gap-2 px-3 py-2 text-[#193e33] transition hover:bg-[#f5f6f1] sm:px-4">
+        <Icon size={16} className="shrink-0" />
+        <span className="min-w-0 flex-1 text-sm font-semibold">
+          {titre}
+          {detail && <span className="block text-xs font-normal text-[#4d655b]">{detail}</span>}
+        </span>
+        {nombre !== undefined && <span className="text-sm font-semibold tabular-nums">{nombre}</span>}
+        <ChevronRight size={16} aria-hidden="true" className="shrink-0" />
+      </Link>
+    );
+  }
+
   const style = TONS[ton];
   const corps = (
     <>

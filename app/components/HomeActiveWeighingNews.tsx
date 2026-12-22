@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Scale } from "lucide-react";
+import { ChevronRight, Scale } from "lucide-react";
 import { FIELD_SESSION_STORAGE_KEY, parseStoredFieldSession } from "@/lib/field-weighing-session";
 
 const timeFormat = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
@@ -22,17 +22,17 @@ export default function HomeActiveWeighingNews({
   }, [session.id]);
 
   return (
-    <div className="flex min-h-14 items-center gap-3 rounded-lg border-l-4 border-l-green-700 bg-green-50 px-3 py-2">
-      <Scale size={20} className="shrink-0 text-green-800" />
+    <div className="flex min-h-[4.75rem] items-center gap-3 px-3 py-2.5 text-[#193e33] sm:px-4">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#e6f0e9]"><Scale size={18} aria-hidden="true" /></span>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-bold text-green-950">Pesée en cours</p>
-        <p className="text-xs text-green-800">
-          {session.weightCount} animal{session.weightCount > 1 ? "aux" : ""} · depuis {timeFormat.format(new Date(session.startedAt))}
+        <p className="text-sm font-semibold">Pesée en cours</p>
+        <p className="text-xs text-[#4d655b]">
+          {session.weightCount} {session.weightCount === 1 ? "animal" : "animaux"} · depuis {timeFormat.format(new Date(session.startedAt))}
           {pendingCount > 0 ? ` · ${pendingCount} en attente de synchronisation` : ""}
         </p>
       </div>
-      <Link href="/troupeau/pesee" className="flex min-h-11 shrink-0 items-center gap-1 rounded-md px-2 text-sm font-bold text-green-900 underline">
-        Reprendre <ArrowRight size={16} />
+      <Link href="/troupeau/pesee" className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-1 text-sm font-semibold hover:bg-[#edf1e8]">
+        Reprendre <ChevronRight size={16} aria-hidden="true" />
       </Link>
     </div>
   );
