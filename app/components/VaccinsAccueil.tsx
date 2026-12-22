@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, Settings2, Syringe, X } from "lucide-react";
-import { lireDecisionsVaccinales } from "@/lib/vaccine-agenda-decisions";
+import { echeanceVisible, lireDecisionsVaccinales } from "@/lib/vaccine-agenda-decisions";
 import { resumerVaccinsAccueil, type ActionVaccinAccueil, type LigneVaccinAccueil } from "@/lib/vaccine-home-summary";
 
 const stockage = "cesam.accueil.vaccins.masques.v1";
@@ -16,6 +16,7 @@ function nomCourtParDefaut(nom: string): string {
   if (/^bovilis\s+bovigrip\b/i.test(nom)) return "Bovigrip";
   if (/^bultavo\s+3\b/i.test(nom)) return "Bultavo 3";
   if (/^bovilis\s+cryptium\b/i.test(nom)) return "Cryptium";
+  if (/^bovilis\s+intranasal\b/i.test(nom)) return "Intra RSP";
   return nom;
 }
 
@@ -38,6 +39,32 @@ function etiquette(l: LigneVaccinAccueil) {
   if (l.type === "RAPPEL_RETARD") return "Rappel en retard";
   if (l.type === "RAPPEL") return `Rappel ${delai(l.jours)}`;
   return l.nombre === 1 ? "Prêt à vacciner" : "Prêts à vacciner";
+}
+
+function rangAccueil(l: LigneVaccinAccueil) {
+  if (l.type === "RAPPEL_RETARD") return 0;
+  if (l.type === "FIN_PROCHE" && l.jours === 0) return 1;
+  if (l.type === "RAPPEL" && l.jours === 0) return 2;
+  if (l.type === "FIN_PROCHE") return 3;
+  if (l.type === "RAPPEL" && l.jours <= 3) return 4;
+  if (l.type === "RAPPEL") return 5;
+  return 6;
+}
+
+function monogramme(nom: string, court: string): string {
+  if (/^hepizovac\b/i.test(nom)) return "MHE";
+  if (/^rotavec\b/i.test(nom)) return "RV";
+  if (/^bovilis\s+bovigrip\b/i.test(nom)) return "BG";
+  if (/^bultavo\s+3\b/i.test(nom)) return "B3";
+  if (/^bovilis\s+cryptium\b/i.test(nom)) return "CR";
+  if (/^bovilis\s+intranasal\b/i.test(nom)) return "RSP";
+  return court.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 2).toUpperCase();
+}
+
+function delaiCourt(jours: number) {
+  if (jours === 0) return "aujourd’hui";
+  if (jours === 1) return "demain";
+  return `dans ${jours} j`;
 }
 
 function nombreDetail(l: LigneVaccinAccueil) {
@@ -136,8 +163,8 @@ export default function VaccinsAccueil({ actions, aujourdHui, lireDecisions }: {
   const vaccins = Array.from(groupes, ([nom, details]) => ({
     nom,
     court: nomsCourts[nom]?.trim() || nomCourtParDefaut(nom),
-    details: details.sort((a, b) => urgence(a) - urgence(b) || a.jours - b.jours),
-  })).sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+    details: details.sort((a, b) => rangAccueil(a) - rangAccueil(b) || a.jours - b.jours),
+  })).sort((a, b) => rangAccueil(a.details[0]) - rangAccueil(b.details[0]) || a.details[0].jours - b.details[0].jours || a.court.localeCompare(b.court, "fr"));
   const visibles = vaccins.filter(({ nom }) => !masques.includes(nom));
   const caches = vaccins.length - visibles.length;
   const selection = visibles.find(({ nom }) => nom === ouvert);
@@ -185,33 +212,39 @@ export default function VaccinsAccueil({ actions, aujourdHui, lireDecisions }: {
           <button type="button" onClick={toutAfficher} className="min-h-11 text-xs font-semibold text-[#275a43] underline">Tout afficher</button>
         </div>
       )}
-      <div className="grid grid-cols-2 gap-x-2 gap-y-3 pt-2 sm:grid-cols-3">
+      <div className="grid grid-cols-3 gap-x-2 gap-y-3 pt-1 sm:grid-cols-4 xl:grid-cols-5">
         {visibles.map(({ nom, court, details }) => {
           const prioritaire = details[0];
-          const niveau = urgence(prioritaire);
+          const rang = rangAccueil(prioritaire);
+          const critique = rang <= 2;
+          const proche = rang >= 3 && rang <= 4;
           const active = ouvert === nom;
           const quantite = `${prioritaire.nombre} ${prioritaire.nombre === 1 ? "animal" : "animaux"}`;
           const statut = prioritaire.type === "FIN_PROCHE"
             ? `${prioritaire.proches} en fin de fenêtre d’ici 3 jours · première limite ${delai(prioritaire.jours)}`
             : etiquette(prioritaire);
+          // La petite date concerne uniquement les animaux dont la fenêtre se termine ce jour-là.
+          const finExacte = prioritaire.type === "FIN_PROCHE" ? new Set(actions.filter(a =>
+            a.vaccin === nom && !a.rappel && a.debut <= 0 && a.fin >= 0 &&
+            a.fin === prioritaire.jours && echeanceVisible((decisions ?? {})[a.cle], aujourdHui)
+          ).map(a => a.animalId)).size : 0;
+          const courtStatut = prioritaire.type === "FIN_PROCHE"
+            ? `${finExacte} fin ${delaiCourt(prioritaire.jours)}`
+            : prioritaire.type === "RAPPEL_RETARD" ? "Rappel en retard"
+            : prioritaire.type === "RAPPEL" ? `Rappel ${delaiCourt(prioritaire.jours)}`
+            : "Prêts";
+          const badge = critique ? "bg-[#ad452d]" : proche ? "bg-[#a86c1e]" : "bg-[#356a55]";
           return (
-            <button
-              type="button"
-              key={nom}
-              title={nom}
-              aria-label={`${nom} · ${quantite} · ${statut}`}
-              aria-expanded={active}
-              aria-controls={active ? detailsId : undefined}
+            <button type="button" key={nom} title={nom} aria-label={`${nom} · ${quantite} · ${statut}`}
+              aria-expanded={active} aria-controls={active ? detailsId : undefined}
               onClick={() => setOuvert(active ? null : nom)}
-              className={`relative flex min-h-24 min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl border border-[#dce4d5] bg-[#edf1e8] px-2 pb-2.5 pt-4 text-center text-[#193e33] transition hover:bg-[#e3ebdb] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${active ? "ring-2 ring-[#275a43]" : ""}`}
-            >
-              <span className="absolute -right-0.5 -top-2 inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-[#275a43] px-1.5 text-xs font-bold tabular-nums text-white ring-2 ring-white">
-                {prioritaire.nombre}
+              className={`group flex min-w-0 flex-col items-center rounded-2xl px-1 pb-1.5 pt-1 text-center transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${active ? "bg-[#f0f3ee]" : "hover:bg-[#f7f8f5]"}`}>
+              <span className={`relative mb-1.5 grid size-[3.55rem] shrink-0 place-items-center rounded-[1.05rem] border text-[1.15rem] font-black tracking-[-0.06em] shadow-[0_3px_8px_rgba(27,54,43,.07)] transition group-hover:-translate-y-0.5 sm:size-16 ${critique ? "border-[#edd1c3] bg-[#faeae2] text-[#913c21]" : proche ? "border-[#e8d8ba] bg-[#fbf2df] text-[#986015]" : "border-[#dbe4d9] bg-[#edf2e9] text-[#275a43]"}`}>
+                {monogramme(nom, court)}
+                <span className={`absolute -right-2 -top-1.5 inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-bold tracking-normal tabular-nums text-white ring-2 ring-white ${badge}`}>{prioritaire.nombre}</span>
               </span>
-              <span className="line-clamp-2 max-w-full break-words text-sm font-bold leading-tight">{court}</span>
-              <span className={`text-[11px] font-semibold leading-tight ${niveau <= 1 ? "rounded-md bg-[#ffebca] px-1.5 py-0.5 text-[#743a12]" : "text-[#49645a]"}`}>
-                {prioritaire.type === "FIN_PROCHE" ? `${prioritaire.proches} à échéance · 1re fin ${delai(prioritaire.jours)}` : statut}
-              </span>
+              <span className="line-clamp-2 max-w-full break-words text-xs font-bold leading-tight text-[#193e33]">{court}</span>
+              <span className={`mt-1 text-[10px] leading-tight ${critique ? "font-bold text-[#a64027]" : proche ? "font-semibold text-[#94611c]" : "font-medium text-[#52665a]"}`}>{courtStatut}</span>
             </button>
           );
         })}
