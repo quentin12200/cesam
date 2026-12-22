@@ -538,6 +538,40 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
         </div>
       </div>
 
+      {/* Traitement (optionnel) */}
+      <div className="bg-white rounded-xl shadow p-4">
+        <label className="flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" disabled={!!presetPlannedAction} checked={traitementActif}
+            onChange={(e) => setTraitementActif(e.target.checked)} className="w-4 h-4" />
+          <span className="font-semibold text-gray-800 flex items-center gap-1.5">
+            <Syringe size={15} className="text-blue-500" /> Ajouter un traitement
+          </span>
+        </label>
+
+        {traitementActif && (
+          <div className="mt-3 space-y-2.5">
+            {traitementsDrafts.map((d) => (
+              <TraitementDraftRow
+                key={d.key}
+                draft={{...d, executant: d.executant || profilExecutant}}
+                medicaments={medicaments}
+                intervenants={intervenants}
+                removable={traitementsDrafts.length > 1}
+                onChange={(next) => {if(next.medicament) setMedicaments(prev=>prev.some(m=>m.id===next.medicament!.id)?prev:[...prev,next.medicament!]);setTraitementsDrafts((prev) => prev.map((x) => (x.key === d.key ? next : x)));}}
+                onRemove={() => setTraitementsDrafts((prev) => prev.filter((x) => x.key !== d.key))}
+                onIntervenantAdded={(i) => setIntervenants((prev) => (prev.some((x) => x.id === i.id) ? prev : [...prev, i].sort((a, b) => a.nom.localeCompare(b.nom))))}
+              />
+            ))}
+            {!presetPlannedAction && <button type="button" onClick={() => setTraitementsDrafts((prev) => [...prev, nouveauDraft()])}
+              className="flex items-center gap-1 text-xs px-2.5 py-1.5 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100">
+              <Plus size={13} /> Ajouter un autre médicament
+            </button>}
+            {presetPlannedAction && canCompletePlanned && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={completeAction} onChange={e=>setCompleteAction(e.target.checked)}/> Marquer l’action prévue comme réalisée</label>}
+            {presetPlannedAction && !canCompletePlanned && <p className="text-xs text-amber-900">Ce traitement ne clôturera pas automatiquement l’action prévue.</p>}
+          </div>
+        )}
+      </div>
+
       {/* Que se passe-t-il ? */}
       {presetPlannedAction ? <div className="bg-white rounded-xl shadow p-3"><h3 className="font-semibold text-sm text-gray-800">Action prévue</h3><p className="mt-1 text-sm">{presetPlannedAction.label}</p></div> : <div className="bg-white rounded-xl shadow p-4">
         <h3 className="font-semibold text-gray-800 mb-3">Que se passe-t-il ?</h3>
@@ -712,40 +746,6 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
         </div>}
 
 
-      </div>
-
-      {/* Traitement (optionnel) */}
-      <div className="bg-white rounded-xl shadow p-4">
-        <label className="flex items-center gap-2 cursor-pointer">
-          <input type="checkbox" disabled={!!presetPlannedAction} checked={traitementActif}
-            onChange={(e) => setTraitementActif(e.target.checked)} className="w-4 h-4" />
-          <span className="font-semibold text-gray-800 flex items-center gap-1.5">
-            <Syringe size={15} className="text-blue-500" /> Ajouter un traitement
-          </span>
-        </label>
-
-        {traitementActif && (
-          <div className="mt-3 space-y-2.5">
-            {traitementsDrafts.map((d) => (
-              <TraitementDraftRow
-                key={d.key}
-                draft={{...d, executant: d.executant || profilExecutant}}
-                medicaments={medicaments}
-                intervenants={intervenants}
-                removable={traitementsDrafts.length > 1}
-                onChange={(next) => {if(next.medicament) setMedicaments(prev=>prev.some(m=>m.id===next.medicament!.id)?prev:[...prev,next.medicament!]);setTraitementsDrafts((prev) => prev.map((x) => (x.key === d.key ? next : x)));}}
-                onRemove={() => setTraitementsDrafts((prev) => prev.filter((x) => x.key !== d.key))}
-                onIntervenantAdded={(i) => setIntervenants((prev) => (prev.some((x) => x.id === i.id) ? prev : [...prev, i].sort((a, b) => a.nom.localeCompare(b.nom))))}
-              />
-            ))}
-            {!presetPlannedAction && <button type="button" onClick={() => setTraitementsDrafts((prev) => [...prev, nouveauDraft()])}
-              className="flex items-center gap-1 text-xs px-2.5 py-1.5 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100">
-              <Plus size={13} /> Ajouter un autre médicament
-            </button>}
-            {presetPlannedAction && canCompletePlanned && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={completeAction} onChange={e=>setCompleteAction(e.target.checked)}/> Marquer l’action prévue comme réalisée</label>}
-            {presetPlannedAction && !canCompletePlanned && <p className="text-xs text-amber-900">Ce traitement ne clôturera pas automatiquement l’action prévue.</p>}
-          </div>
-        )}
       </div>
 
       {error && (
