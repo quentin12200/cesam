@@ -1,5 +1,7 @@
 "use client";
 import DelaiAttenteInput from "@/app/components/DelaiAttenteInput";
+import MedicationWithdrawalSummary from "@/app/components/MedicationWithdrawalSummary";
+import {resoudreDelaisMedicament} from "@/lib/withdrawal-prefill";
 import DoseUnitSelect from "@/app/components/DoseUnitSelect";
 import { normaliserUniteDose, lireDose, doseValide } from "@/lib/dose-units";
 
@@ -1038,6 +1040,7 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
     }
     setErreur("");
     try {
+      const delais = resoudreDelaisMedicament(soinMedicament,soinVoie);
       const charge = construireChargeSoin({
         animalIds: [...soinAnimaux],
         date: dateSession,
@@ -1047,8 +1050,8 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
         voie: soinVoie.trim() || null,
         dose: lireDose(soinDose),
         uniteDosage: normaliserUniteDose(soinUnite) || null,
-        delaiAttenteViandeJ: soinMedicament.temporaire ? (soinViande===""?null:Number(soinViande)) : soinMedicament.delaiAttenteViandeJ,
-        delaiAttenteLaitJ: soinMedicament.temporaire ? (soinLait===""?null:Number(soinLait)) : soinMedicament.delaiAttenteLaitJ,
+        delaiAttenteViandeJ: soinMedicament.temporaire ? (soinViande===""?null:Number(soinViande)) : delais.viande,
+        delaiAttenteLaitJ: soinMedicament.temporaire ? (soinLait===""?null:Number(soinLait)) : delais.lait,
       });
       setSoinsEnAttente((actuels) => [...actuels, charge]);
       setSoinMessage(`${soinMedicament.nom} ajouté à la séance pour ${soinAnimaux.size} animal(aux).`);
@@ -1075,6 +1078,7 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
         {soinModifierAnimaux && <div className="mt-2 grid max-h-48 gap-1 overflow-y-auto">{animauxDuLot.map((ligne) => <label key={ligne.animalId} className="flex min-h-9 cursor-pointer items-center gap-2"><input type="checkbox" checked={soinAnimaux.has(ligne.animalId)} onChange={() => basculerDansSet(setSoinAnimaux, ligne.animalId)} className="h-5 w-5 accent-green-700" />{ligne.nutrav} {ligne.nom}</label>)}</div>}
       </div>
       {erreur && <p className="mt-3 text-sm font-semibold text-red-700">{erreur}</p>}
+      {soinMedicament && !soinMedicament.temporaire && <MedicationWithdrawalSummary delais={resoudreDelaisMedicament(soinMedicament,soinVoie)}/>}
       {soinMedicament?.temporaire&&<div className="grid grid-cols-2 gap-2 text-xs"><DelaiAttenteInput label="Viande" value={soinViande} onChange={setSoinViande}/><DelaiAttenteInput label="Lait" value={soinLait} onChange={setSoinLait}/></div>}
       <button type="button" disabled={!soinMedicament || soinAnimaux.size === 0 || soinEnCours} onClick={() => void enregistrerSoin()} className="mt-3 min-h-11 w-full rounded-lg bg-green-800 font-semibold text-white disabled:opacity-40">{soinEnCours ? "Enregistrement…" : `Ajouter à la séance (${soinAnimaux.size} animaux)`}</button>
       <button type="button" disabled={soinEnCours} onClick={fermer} className="mt-2 min-h-11 w-full rounded-lg border font-semibold text-gray-700 disabled:opacity-50">Annuler</button>

@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { prisma } from "@/lib/prisma";
+import {resoudreDelaisMedicament} from "@/lib/withdrawal-prefill";
 import Link from "next/link";
 import { Pill, Printer } from "lucide-react";
 import PharmacieClient, { type MedicamentItem } from "./PharmacieClient";
@@ -29,10 +30,10 @@ async function getData() {
         preconisations: {
           where: { statut: { not: "REJETE" } },
           orderBy: [{ statut: "asc" }, { createdAt: "asc" }],
-          take: 3,
           select: {
             id: true, indicationMotif: true, categorieAnimaux: true,
-            dose: true, unite: true, doseBase: true, voie: true, statut: true,
+            dose: true, unite: true, doseBase: true, voie: true, statut: true, agePoidsConcerne: true,
+            delaiAttenteViandeJ: true, delaiAttenteLaitTraites: true,
           },
         },
       },
@@ -55,8 +56,8 @@ async function getData() {
     voie: m.voie,
     dosagePourKg: m.dosagePourKg,
     uniteDosage: m.uniteDosage,
-    delaiAttenteViandeJ: m.delaiAttenteViandeJ,
-    delaiAttenteLaitJ: m.delaiAttenteLaitJ,
+    delaiAttenteViandeJ: resoudreDelaisMedicament(m,m.voie).viande,
+    delaiAttenteLaitJ: resoudreDelaisMedicament(m,m.voie).lait,
     prescriptionRequise: m.prescriptionRequise,
     actif: m.actif,
     temporaire: m.temporaire,
@@ -66,7 +67,7 @@ async function getData() {
     stockUnite: m.stockUnite,
     stockSeuilAlert: m.stockSeuilAlert,
     conditionnements: m.conditionnements,
-    preconisations: m.preconisations,
+    preconisations: m.preconisations.slice(0,3),
   }));
 
   const ordonnanceItems: OrdonnanceItem[] = regrouperOrdonnancesPourListe(ordonnancesRaw.map((o) => ({

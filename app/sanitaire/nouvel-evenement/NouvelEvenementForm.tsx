@@ -9,7 +9,7 @@ import { Camera, X, Loader2, CheckCircle2, Search, Thermometer, ListChecks, Plus
 import AnimalPicker, { type AnimalOption } from "./AnimalPicker";
 import AnimalPickerModal from "./AnimalPickerModal";
 import QuestionPanel, { type QuestionTemplateData } from "./QuestionPanel";
-import TraitementDraftRow, { draftAvecMedicament, type TraitementDraft } from "./TraitementDraftRow";
+import TraitementDraftRow, { draftAvecMedicament, delaisTraitementDraft, type TraitementDraft } from "./TraitementDraftRow";
 import { type MedicamentOption } from "./MedicamentPicker";
 import type { VaccinationSessionPreset } from "@/lib/vaccination-session";
 import { useActiveExecutor } from "@/components/UserPreferencesProvider";
@@ -292,8 +292,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
           voie:d.voie, executant:d.executant, dose:lireDose(d.dose), uniteDosage:normaliserUniteDose(d.uniteDosage),
           motif:d.motif || null, doseUnique:d.doseUnique, frequence:d.doseUnique ? null : d.frequence || null,
           dureeJours:d.doseUnique ? 1 : Number(d.dureeJours),
-          delaiAttenteViandeJ:d.medicament.temporaire ? (d.delaiViande ? Number(d.delaiViande) : null) : d.medicament.delaiAttenteViandeJ,
-          delaiAttenteLaitJ:d.medicament.temporaire ? (d.delaiLait ? Number(d.delaiLait) : null) : d.medicament.delaiAttenteLaitJ,
+          ...delaisTraitementDraft(d),
           notes:description || null,
           completePlannedAction: canCompletePlanned && completeAction,
         }),
@@ -379,8 +378,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
             doseUnique: d.doseUnique,
             frequence: d.doseUnique ? null : d.frequence || null,
             dureeJours: d.doseUnique ? null : Number(d.dureeJours || 1),
-            delaiAttenteViandeJ: d.medicament!.temporaire ? (d.delaiViande ? Number(d.delaiViande) : null) : d.medicament!.delaiAttenteViandeJ ?? null,
-            delaiAttenteLaitJ: d.medicament!.temporaire ? (d.delaiLait ? Number(d.delaiLait) : null) : d.medicament!.delaiAttenteLaitJ ?? null,
+            ...delaisTraitementDraft(d),
           })),
           vaccinationSession: presetVaccination ? {
             protocoleId: presetVaccination.protocoleId,

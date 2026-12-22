@@ -1,5 +1,7 @@
 "use client";
 import DelaiAttenteInput from "@/app/components/DelaiAttenteInput";
+import MedicationWithdrawalSummary from "@/app/components/MedicationWithdrawalSummary";
+import { resoudreDelaisMedicament } from "@/lib/withdrawal-prefill";
 import DoseUnitSelect from "@/app/components/DoseUnitSelect";
 import { normaliserUniteDose, doseFixeParAnimal } from "@/lib/dose-units";
 
@@ -47,18 +49,31 @@ export function draftAvecMedicament(draft: TraitementDraft, m: MedicamentOption)
       (voie) => voie.code === voieProposee.toUpperCase()
     )?.code ?? voieProposee;
 
+    const delais = resoudreDelaisMedicament(m, voieNormalisee);
     return {
       ...draft,
       medicament: m,
       voie: voieNormalisee,
-      delaiViande: m.delaiAttenteViandeJ == null ? "" : String(m.delaiAttenteViandeJ),
-      delaiLait: m.delaiAttenteLaitJ == null ? "" : String(m.delaiAttenteLaitJ),
+      delaiViande: delais.viande == null ? "" : String(delais.viande),
+      delaiLait: delais.lait == null ? "" : String(delais.lait),
       // Seule une référence fixe, validée et univoque peut préremplir ce champ.
       dose: doseFixe?.dose ?? "",
       uniteDosage: doseFixe?.unite ?? normaliserUniteDose(preconisation?.unite ?? m.uniteDosage),
       motif: preconisation?.indicationMotif ?? draft.motif,
     };
 
+}
+
+/** Both the standard and planned forms save the same values that they display. */
+export function delaisTraitementDraft(draft: TraitementDraft) {
+ const m = draft.medicament;
+ if (!m) return { delaiAttenteViandeJ:null, delaiAttenteLaitJ:null };
+ if (m.temporaire) return {
+   delaiAttenteViandeJ:draft.delaiViande ? Number(draft.delaiViande) : null,
+   delaiAttenteLaitJ:draft.delaiLait ? Number(draft.delaiLait) : null,
+ };
+ const delais = resoudreDelaisMedicament(m,draft.voie);
+ return { delaiAttenteViandeJ:delais.viande, delaiAttenteLaitJ:delais.lait };
 }
 
 export default function TraitementDraftRow({ draft, medicaments, intervenants, onChange, onRemove, onIntervenantAdded, removable, simulation = false, createSimulation }: Props) {
@@ -89,6 +104,7 @@ export default function TraitementDraftRow({ draft, medicaments, intervenants, o
         )}
       </div>
 
+      {draft.medicament && !draft.medicament.temporaire && <MedicationWithdrawalSummary delais={resoudreDelaisMedicament(draft.medicament,draft.voie)}/>}
       {draft.medicament && !draft.medicament.temporaire && (
         <section key={draft.medicament.id} aria-label="Informations de posologie de la pharmacie" className="rounded-lg border border-gray-200 bg-white p-2 text-xs space-y-1">
           <p className="font-semibold">Posologies de référence</p>
@@ -107,7 +123,7 @@ export default function TraitementDraftRow({ draft, medicaments, intervenants, o
           <details>
             <summary className="min-h-11 cursor-pointer py-3 font-medium text-blue-800">Délais d’attente et détails</summary>
             <div className="space-y-2">
-              <p>Fiche : {draft.medicament.voie || "Voie non renseignée"} · Viande : {draft.medicament.delaiAttenteViandeJ===-1?"Interdit":draft.medicament.delaiAttenteViandeJ ?? "?"} j · Lait : {draft.medicament.delaiAttenteLaitJ===-1?"Interdit":draft.medicament.delaiAttenteLaitJ ?? "?"} j</p>
+              <p>Voie de la fiche : {draft.medicament.voie || "Non renseignée"}</p>
               {draft.medicament.preconisations.map(p => <p key={p.id}>{p.voie || "—"} · {p.indicationMotif || "Indication non renseignée"} · Fréquence : {p.frequence || "Non renseignée"} · Viande : {p.delaiAttenteViandeJ ?? "?"} j · Lait : {p.delaiAttenteLaitTraites ?? "?"} traites</p>)}
               {!simulation && <a className="font-semibold text-blue-800 underline" href={`/pharmacie/${draft.medicament.id}`} target="_blank" rel="noopener noreferrer">Voir la fiche pharmacie</a>}
             </div>

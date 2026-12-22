@@ -9,7 +9,7 @@ test("selecting a medicine pre-fills only a fixed safe reference, not dosage per
   assert.doesNotMatch(selection, /String\(preconisation\.dose\)|String\(m\.dosagePourKg\)/);
 });
 test("reference guidance is displayed with status, base, route, duration and withdrawal", () => {
-  for (const field of ["p.statut","p.doseBase","p.voie","p.dureeValeur","p.delaiAttenteViandeJ","p.delaiAttenteLaitTraites","draft.medicament.delaiAttenteLaitJ"]) {
+  for (const field of ["p.statut","p.doseBase","p.voie","p.dureeValeur","p.delaiAttenteViandeJ","p.delaiAttenteLaitTraites","delaiAttenteLaitJ"]) {
     assert.ok(form.includes(field), field);
   }
   assert.match(form,/Voir la fiche pharmacie/);
@@ -30,4 +30,10 @@ test("preset and planned event use the same fixed-dose selection, without overri
  assert.match(preset,/const draft = draftAvecMedicament\(first, m\)/);
  assert.match(preset,/if \(presetPlannedAction\) return \[draft, \.\.\.rest\]/);
  assert.match(preset,/dose: compatible \? draft\.dose : ""/);
+});
+
+test("planned and ordinary care share the same withdrawal values as the form",()=>{
+ const preset=readFileSync(new URL("../app/sanitaire/nouvel-evenement/NouvelEvenementForm.tsx",import.meta.url),"utf8");
+ assert.equal((preset.match(/\.\.\.delaisTraitementDraft\(d\)/g)||[]).length,2);
+ assert.match(form,/MedicationWithdrawalSummary delais=\{resoudreDelaisMedicament\(draft\.medicament,draft\.voie\)\}/);
 });

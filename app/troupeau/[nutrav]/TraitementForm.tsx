@@ -1,6 +1,7 @@
 "use client";
 import DelaiAttenteInput from "@/app/components/DelaiAttenteInput";
-import {formatDelai} from "@/lib/withdrawal";
+import MedicationWithdrawalSummary from "@/app/components/MedicationWithdrawalSummary";
+import {resoudreDelaisMedicament} from "@/lib/withdrawal-prefill";
 import DoseUnitSelect from "@/app/components/DoseUnitSelect";
 import { normaliserUniteDose, lireDose, doseValide, doseFixeParAnimal } from "@/lib/dose-units";
 
@@ -101,6 +102,7 @@ export default function TraitementForm({ animalId, evenementId, onClose, initial
   }, []);
 
   const selectedMed = medicaments.find((m) => m.id === medicamentId);
+  const delaisEffectifs = selectedMed && !selectedMed.temporaire ? resoudreDelaisMedicament(selectedMed, voie) : null;
 
   function preconisationPrioritaire(medicament: Medicament): PreconisationOption | null {
     const rang: Record<string, number> = { VALIDE: 0, A_VERIFIER: 1, IMPORTE: 2 };
@@ -138,12 +140,9 @@ export default function TraitementForm({ animalId, evenementId, onClose, initial
     setUniteDosage(doseFixe?.unite ?? normaliserUniteDose(preconisation?.unite ?? medicament.uniteDosage));
     setDureeJours(plannedAction && preconisation?.dureeValeur == null ? "" : preconisation ? convertirDureeEnJours(preconisation) : "3");
     setMotif(preconisation?.indicationMotif ?? "");
-    setDelaiAttenteViandeJ(
-      medicament.delaiAttenteViandeJ===-1?-1:preconisation?.delaiAttenteViandeJ ?? medicament.delaiAttenteViandeJ ?? null
-    );
-    setDelaiAttenteLaitJ(
-      medicament.delaiAttenteLaitJ===-1?-1:preconisation?.delaiAttenteLaitTraites ?? medicament.delaiAttenteLaitJ ?? null
-    );
+    const delais = resoudreDelaisMedicament(medicament,preconisation?.voie ?? medicament.voie);
+    setDelaiAttenteViandeJ(delais.viande);
+    setDelaiAttenteLaitJ(delais.lait);
     setPreconisationChargee(Boolean(preconisation));
   }
 
@@ -269,8 +268,8 @@ export default function TraitementForm({ animalId, evenementId, onClose, initial
         ordonnanceNumero: ordonnanceNumero || null,
         ordonnanceId,
         ordonnanceAAssocier: !ordonnanceNumero && !ordonnanceId ? ordonnanceAAssocier : false,
-        delaiAttenteViandeJ,
-        delaiAttenteLaitJ,
+        delaiAttenteViandeJ:delaisEffectifs ? delaisEffectifs.viande : delaiAttenteViandeJ,
+        delaiAttenteLaitJ:delaisEffectifs ? delaisEffectifs.lait : delaiAttenteLaitJ,
         completePlannedAction: canCompleteAction && completeAction,
       }),
     });
@@ -347,13 +346,7 @@ export default function TraitementForm({ animalId, evenementId, onClose, initial
       )}
 
       {selectedMed?.temporaire && <div className="grid grid-cols-2 gap-2 text-xs"><DelaiAttenteInput label="Viande" value={delaiAttenteViandeJ?.toString()??""} onChange={v=>setDelaiAttenteViandeJ(v===""?null:Number(v))}/><DelaiAttenteInput label="Lait" value={delaiAttenteLaitJ?.toString()??""} onChange={v=>setDelaiAttenteLaitJ(v===""?null:Number(v))}/><p className="col-span-2 text-amber-800">Vide = délai inconnu, à compléter.</p></div>}
-      {(delaiAttenteViandeJ != null || delaiAttenteLaitJ != null) && (
-        <div className="text-xs bg-orange-50 border border-orange-200 rounded-lg px-3 py-2 text-orange-700">
-          {delaiAttenteViandeJ != null && <>Attente viande : {formatDelai(delaiAttenteViandeJ)}</>}
-          {delaiAttenteViandeJ != null && delaiAttenteLaitJ != null && <span> · </span>}
-          {delaiAttenteLaitJ != null && <>Attente lait : {formatDelai(delaiAttenteLaitJ)}</>}
-        </div>
-      )}
+      {delaisEffectifs && <MedicationWithdrawalSummary delais={delaisEffectifs}/>}
 
       <div className="grid grid-cols-2 gap-3">
         <div>

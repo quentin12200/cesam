@@ -1,6 +1,8 @@
 "use client";
 import MedicamentReferenceSelect from "../MedicamentReferenceSelect";
 import DelaiAttenteInput from "@/app/components/DelaiAttenteInput";
+import MedicationWithdrawalSummary from "@/app/components/MedicationWithdrawalSummary";
+import {resoudreDelaisMedicament} from "@/lib/withdrawal-prefill";
 
 import { useState } from "react";
 import { formatFrequence, formatDureePreconisation } from "@/lib/preconisation-schedule";
@@ -248,6 +250,7 @@ export default function MedicamentFicheClient({ medicament, preconisations, term
         </Link>
       </div>
 
+      {!medicament.temporaire && <MedicationWithdrawalSummary delais={resoudreDelaisMedicament({...medicament,preconisations:preconisationsVisibles},medicament.voie)}/>}
       {/* Préconisations prioritaires */}
       <section className="space-y-3">
         <h3 className="px-1 font-semibold text-gray-800">Préconisations</h3>
