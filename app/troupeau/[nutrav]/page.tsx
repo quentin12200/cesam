@@ -901,7 +901,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               <path fill="url(#val)" d="M640 180Q870 69 1100 180Z"/>
             </svg>
           </div>
-          <div className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,36%)] items-center gap-2 max-md:has-[form]:grid-cols-[auto_minmax(0,1fr)] sm:gap-4 md:grid-cols-[auto_minmax(0,1fr)_minmax(0,45%)] md:pr-44">
+          <div className="grid grid-cols-[auto_minmax(0,1fr)_fit-content(36%)] items-center gap-2 max-md:has-[form]:grid-cols-[auto_minmax(0,1fr)] sm:gap-4 md:grid-cols-[auto_minmax(0,1fr)_fit-content(45%)] md:pr-44">
             <BackButton className="justify-self-start rounded-full border border-white/80 p-1.5 text-white hover:bg-white/20" />
             <h2 className="flex min-w-0 items-center gap-2 sm:gap-5">
               <svg viewBox="0 0 120 108" role="img" aria-label={animal.numeroNational || animal.nutrav} className="w-[clamp(50px,15vw,80px)] shrink-0 -rotate-6 drop-shadow-sm sm:w-28">
@@ -957,7 +957,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
         </header>
       ) : (
       <div className="px-3 pt-3">
-        <div className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,36%)] items-start gap-3 rounded-2xl border border-gray-100 bg-white p-3 shadow-sm max-lg:has-[form]:grid-cols-[auto_minmax(0,1fr)] lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,30%)_auto]">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)_fit-content(36%)] items-start gap-3 rounded-2xl border border-gray-100 bg-white p-3 shadow-sm max-lg:has-[form]:grid-cols-[auto_minmax(0,1fr)] lg:grid-cols-[auto_minmax(0,1fr)_fit-content(30%)_auto]">
           <BackButton />
           <div className="min-w-0">
             <div className="flex min-w-0 items-baseline gap-2">

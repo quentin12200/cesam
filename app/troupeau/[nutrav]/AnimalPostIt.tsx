@@ -2,11 +2,11 @@
 
 import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Pencil, Plus } from "lucide-react";
+import { Pencil, StickyNote } from "lucide-react";
 import { ANIMAL_POST_IT_MAX_LENGTH, RAPPEL_VELAGE_JOURS, type AnimalPostIt as PostIt } from "@/lib/animal-post-it";
 
-const papier = "relative block rounded-tl-sm rounded-tr-sm rounded-bl-sm bg-linear-to-b from-[#ffe98c] to-[#fff3ae] text-[#3a2a12] shadow-[0_4px_8px_#0004]";
-const coinReplie = <span aria-hidden="true" className="pointer-events-none absolute right-0 bottom-0 size-3 bg-[#d8b958] [clip-path:polygon(0_0,100%_0,0_100%)]" />;
+const papier = "relative block rounded-tl-md rounded-tr-md rounded-bl-md bg-[#f7edce] text-[#3a2a12] shadow-sm";
+const coinReplie = <span aria-hidden="true" className="pointer-events-none absolute right-0 bottom-0 size-2 bg-[#d7c499] [clip-path:polygon(0_0,100%_0,0_100%)]" />;
 
 export default function AnimalPostIt({ nutrav, initial, isFemelle }: {
   nutrav: string;
@@ -60,25 +60,28 @@ export default function AnimalPostIt({ nutrav, initial, isFemelle }: {
     }
   }
 
-  if (!editing) {
+  if (!editing && !postIt) {
     return (
       <button ref={editButton} type="button" onClick={edit}
-        className={`${papier} min-h-11 w-fit max-w-full origin-top-left -rotate-1 px-3 py-2 text-left hover:brightness-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#af7830] sm:max-w-sm`}>
+        aria-label="Ajouter un post-it"
+        className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-semibold hover:bg-black/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current">
+        <StickyNote size={16} aria-hidden="true" className="shrink-0" />
+        Post-it
+      </button>
+    );
+  }
+
+  if (!editing && postIt) {
+    return (
+      <button ref={editButton} type="button" onClick={edit}
+        className={`${papier} min-h-11 w-fit max-w-full px-3 py-2 text-left hover:brightness-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current sm:max-w-xs`}>
         {coinReplie}
-        {postIt ? (
-          <>
-            <span className="flex items-start gap-1.5 sm:gap-3">
-              <span className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere] text-sm font-semibold leading-snug sm:text-base">{postIt.texte}</span>
-              <Pencil size={15} aria-hidden="true" className="mt-1 shrink-0" />
-              <span className="sr-only">Modifier le post-it</span>
-            </span>
-            {postIt.rappelVelage && <span className="mt-1 block text-xs font-semibold">Rappel à J−{RAPPEL_VELAGE_JOURS}</span>}
-          </>
-        ) : (
-          <span className="flex items-center gap-1.5 text-xs font-bold sm:pr-2 sm:text-sm">
-            <Plus size={16} aria-hidden="true" className="shrink-0" /> Ajouter un post-it
-          </span>
-        )}
+        <span className="flex items-start gap-1.5 sm:gap-2">
+          <span className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere] text-sm font-semibold leading-snug">{postIt.texte}</span>
+          <Pencil size={13} aria-hidden="true" className="mt-0.5 shrink-0" />
+          <span className="sr-only">Modifier le post-it</span>
+        </span>
+        {postIt.rappelVelage && <span className="mt-1 block text-xs font-semibold">Rappel à J−{RAPPEL_VELAGE_JOURS}</span>}
       </button>
     );
   }
