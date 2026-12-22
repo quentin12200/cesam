@@ -1,4 +1,5 @@
 import { buildEchoRecap } from "@/lib/echo-recap";
+import { buildEchoHistoryDays, isStandaloneEchoRequestOnDay } from "@/lib/echo-history";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { addDays, differenceInDays } from "date-fns";
@@ -238,6 +239,19 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   try {
+    if (request.nextUrl.searchParams.get("liste") === "1") {
+      const [gestations, requests] = await Promise.all([
+        prisma.gestation.findMany({
+          where: { dateEcho: { not: null }, resultatEcho: { in: ["PLEINE", "VIDE"] } },
+          select: { dateEcho: true, resultatEcho: true, saillie: { select: { animalId: true, animal: { select: { nutrav: true, nobovi: true } } } } },
+        }),
+        prisma.demandeEchographie.findMany({
+          where: { etat: "REALISEE", clotureeAt: { not: null } },
+          select: { clotureeAt: true, saillieId: true, animal: { select: { id: true, nutrav: true, nobovi: true, reproductionEtatManuel: true, reproductionEtatModifieAt: true } } },
+        }),
+      ]);
+      return NextResponse.json({ jours: buildEchoHistoryDays(gestations, requests) });
+    }
     const day = request.nextUrl.searchParams.get("date");
     if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return NextResponse.json({error:"Date requise"}, {status:400});
     const start = new Date(day+"T00:00:00.000Z");
@@ -249,7 +263,7 @@ export async function GET(request: NextRequest) {
       prisma.gestation.findMany({where:{dateEcho:range,resultatEcho:{in:["PLEINE","VIDE"]}},select:{id:true,dateEcho:true,resultatEcho:true,joursGestation:true,observationEcho:true,saillie:{select:{id:true,animal,taureau:{select:{id:true,nopere:true,nupere:true}}}}}}),
       prisma.demandeEchographie.findMany({where:{etat:"REALISEE",clotureeAt:range},select:{id:true,clotureeAt:true,saillieId:true,observation:true,animal}})
     ]);
-    const rows = buildEchoRecap(gestations, requests.filter(r=>r.saillieId===null || (r.animal.reproductionEtatManuel==="ROUGE" && r.animal.reproductionEtatModifieAt && r.animal.reproductionEtatModifieAt>=start && r.animal.reproductionEtatModifieAt<end)));
+    const rows = buildEchoRecap(gestations, requests.filter(r=>isStandaloneEchoRequestOnDay(r, day)));
     const actions = await prisma.evenementSanitaire.findMany({where:{animalId:{in:rows.map(r=>r.animalId)},description:"Action à prévoir — séance du "+day},select:{animalId:true,type:true,date:true,resolu:true}});
     return NextResponse.json(rows.map(r=>({...r,actions:actions.filter(a=>a.animalId===r.animalId).map(a=>a.type+" ("+a.date.toISOString().slice(0,10)+(a.resolu?", réalisée":"")+")").join(" · ")})));
   } catch(err) {

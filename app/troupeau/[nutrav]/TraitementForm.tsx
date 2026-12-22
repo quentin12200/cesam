@@ -25,6 +25,8 @@ interface Props {
   onClose: () => void;
   initialScan?: ScanResult;
   initialOrdonnanceId?: string | null;
+  initialMedicamentId?: string;
+  plannedAction?: boolean;
 }
 
 interface ScanResult {
@@ -40,16 +42,17 @@ interface ScanResult {
 }
 
 const today = new Date().toISOString().slice(0, 10);
+const todayParis = () => new Intl.DateTimeFormat("sv-SE", {timeZone:"Europe/Paris"}).format(new Date());
 
-export default function TraitementForm({ animalId, evenementId, onClose, initialScan, initialOrdonnanceId }: Props) {
+export default function TraitementForm({ animalId, evenementId, onClose, initialScan, initialOrdonnanceId, initialMedicamentId, plannedAction = false }: Props) {
   const router = useRouter();
   const { hrefWithOrigin } = useOriginNavigation();
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [medicaments, setMedicaments] = useState<Medicament[]>([]);
   const [medicamentId, setMedicamentId] = useState("");
-  const [dateDebut, setDateDebut] = useState(today);
-  const [dureeJours, setDureeJours] = useState("3");
+  const [dateDebut, setDateDebut] = useState(() => plannedAction ? todayParis() : today);
+  const [dureeJours, setDureeJours] = useState(plannedAction ? "" : "3");
   const [voie, setVoie] = useState("");
   const [frequence, setFrequence] = useState("");
   const [dose, setDose] = useState("");
@@ -70,6 +73,8 @@ export default function TraitementForm({ animalId, evenementId, onClose, initial
   const [ordonnanceId, setOrdonnanceId] = useState<string | null>(initialOrdonnanceId ?? null);
   const [ordonnanceAAssocier, setOrdonnanceAAssocier] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [completeAction, setCompleteAction] = useState(true);
 
   const [scanning, setScanning] = useState(false);
   const [scanStatus, setScanStatus] = useState<"idle" | "ok" | "error">("idle");
@@ -81,12 +86,17 @@ export default function TraitementForm({ animalId, evenementId, onClose, initial
       .then((data: Medicament[]) => {
         const active = data.filter((m) => (m as unknown as { actif: boolean }).actif);
         setMedicaments(active);
+        if (initialMedicamentId && !initialScan) {
+          const preset = active.find(m=>m.id===initialMedicamentId);
+          if (preset) appliquerMedicament(preset);
+          else setSaveError("Médicament introuvable dans la pharmacie. Choisis-le avant d’enregistrer.");
+        }
         if (initialScan) {
           applyScannedWithMeds(active, initialScan);
           setScanStatus("ok");
           setScanMsg("Ordonnance analysée — vérifiez les champs ci-dessous");
         }
-      });
+      }).catch(()=>setSaveError("Impossible de charger la pharmacie. Réessaie."));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -125,7 +135,7 @@ export default function TraitementForm({ animalId, evenementId, onClose, initial
     setDoseRecommandee(doseProposee);
     setDoseBase(preconisation?.doseBase ?? (medicament.dosagePourKg != null ? "KG" : ""));
     setUniteDosage(normaliserUniteDose(preconisation?.unite ?? medicament.uniteDosage));
-    setDureeJours(preconisation ? convertirDureeEnJours(preconisation) : "3");
+    setDureeJours(plannedAction && preconisation?.dureeValeur == null ? "" : preconisation ? convertirDureeEnJours(preconisation) : "3");
     setMotif(preconisation?.indicationMotif ?? "");
     setDelaiAttenteViandeJ(
       medicament.delaiAttenteViandeJ===-1?-1:preconisation?.delaiAttenteViandeJ ?? medicament.delaiAttenteViandeJ ?? null
@@ -149,7 +159,7 @@ export default function TraitementForm({ animalId, evenementId, onClose, initial
     setDoseRecommandee(null);
     setDoseBase("");
     setUniteDosage("");
-    setDureeJours("3");
+    setDureeJours(plannedAction ? "" : "3");
     setMotif("");
     setDelaiAttenteViandeJ(null);
     setDelaiAttenteLaitJ(null);
@@ -225,11 +235,19 @@ export default function TraitementForm({ animalId, evenementId, onClose, initial
     }
   }
 
+  const canCompleteAction = plannedAction && !!initialMedicamentId && medicamentId === initialMedicamentId && dateDebut <= todayParis();
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!effectiveNom.trim() || !doseValide(dose,uniteDosage) || (selectedMed?.temporaire && (!lireDose(dose)||!voie))) return;
+    if (plannedAction && (!dateDebut || !Number.isInteger(Number(dureeJours)) || Number(dureeJours) < 1)) {
+      setSaveError("Renseigne la date et la durée du traitement prescrit.");
+      return;
+    }
     setSaving(true);
-    await fetch("/api/traitements", {
+    setSaveError("");
+    try {
+      const response = await fetch("/api/traitements", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -252,11 +270,18 @@ export default function TraitementForm({ animalId, evenementId, onClose, initial
         ordonnanceAAssocier: !ordonnanceNumero && !ordonnanceId ? ordonnanceAAssocier : false,
         delaiAttenteViandeJ,
         delaiAttenteLaitJ,
+        completePlannedAction: canCompleteAction && completeAction,
       }),
     });
-    setSaving(false);
-    onClose();
-    router.refresh();
+      if (!response.ok) {
+        const error = await response.json().catch(()=>({}));
+        throw new Error(error.error || "Enregistrement non confirmé.");
+      }
+      onClose();
+      router.refresh();
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Enregistrement non confirmé. Vérifie avant de réessayer.");
+    } finally {setSaving(false);}
   }
 
   return (
@@ -397,6 +422,11 @@ export default function TraitementForm({ animalId, evenementId, onClose, initial
         </label>
       )}
 
+      {canCompleteAction && <label className="flex items-center gap-2 text-sm text-gray-700">
+        <input type="checkbox" checked={completeAction} onChange={event=>setCompleteAction(event.target.checked)} />
+        Marquer l’action prévue comme réalisée à l’enregistrement
+      </label>}
+      {saveError && <p role="alert" className="text-sm text-red-700">{saveError}</p>}
       <div className="flex gap-2 pt-1">
         <button type="submit" disabled={saving || !effectiveNom.trim() || !doseValide(dose,uniteDosage)}
           className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 disabled:opacity-50">

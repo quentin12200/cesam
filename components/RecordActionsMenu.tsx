@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Loader2, MoreHorizontal, Pencil } from "lucide-react";
+import ModalLayer from "./ModalLayer";
 
 export interface RecordAction {
   label: string;
@@ -38,7 +39,6 @@ export default function RecordActionsMenu({
     function closeOnEscape(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setOpen(false);
-        setConfirmAction(null);
       }
     }
 
@@ -120,9 +120,8 @@ export default function RecordActionsMenu({
       )}
 
       {confirmAction && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center p-4" onClick={(event) => event.stopPropagation()}>
-          <button type="button" aria-label="Annuler" className="absolute inset-0 bg-black/45" onClick={() => setConfirmAction(null)} />
-          <div role="alertdialog" aria-modal="true" className="relative w-full max-w-sm rounded-xl bg-white p-4 shadow-2xl">
+        <ModalLayer alert label="Confirmer l’action" onDismiss={() => { if (!busy) setConfirmAction(null); }} className="items-center justify-center p-4 backdrop:bg-black/45">
+          <div className="relative w-full max-w-sm rounded-xl bg-white p-4 shadow-2xl">
             <h2 className="font-bold text-gray-900">Confirmer l’action</h2>
             <p className="mt-2 text-sm text-gray-600">{confirmAction.confirmMessage}</p>
             <div className="mt-4 flex justify-end gap-2">
@@ -135,7 +134,7 @@ export default function RecordActionsMenu({
               </button>
             </div>
           </div>
-        </div>
+        </ModalLayer>
       )}
     </div>
   );

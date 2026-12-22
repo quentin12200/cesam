@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { addDays, differenceInDays, format } from "date-fns";
 import { fr } from "date-fns/locale";
 import { ScanLine, X } from "lucide-react";
+import ModalLayer from "@/components/ModalLayer";
 import { VELAGE_IMMINENT_COLORS } from "@/lib/utils";
 
 const DUREE_GESTATION = 285;
@@ -201,11 +202,11 @@ export default function EchoModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center" onClick={(event) => { if (event.currentTarget === event.target) onClose(); }}>
-      <div className="max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:max-w-sm sm:rounded-2xl">
+    <ModalLayer label={`Échographie — ${nutrav}`} onDismiss={onClose} className="items-end justify-center backdrop:bg-black/50 sm:items-center">
+      <div className="max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:max-w-sm sm:rounded-2xl">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="flex items-center gap-2 font-bold text-gray-900"><ScanLine size={18} className="text-yellow-600" />Échographie — {nutrav}</h3>
-          <button type="button" onClick={onClose} className="inline-flex size-10 items-center justify-center rounded-full text-gray-400 hover:bg-gray-100"><X size={20} /></button>
+          <button type="button" aria-label="Fermer" onClick={onClose} className="inline-flex size-10 items-center justify-center rounded-full text-gray-400 hover:bg-gray-100"><X size={20} /></button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -317,6 +318,6 @@ export default function EchoModal({
           </button>
         </form>
       </div>
-    </div>
+    </ModalLayer>
   );
 }

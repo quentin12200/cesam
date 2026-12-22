@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useUserPreferences, type CesamProfile } from "@/components/UserPreferencesProvider";
 import IdentificationSettings from "@/components/IdentificationSettings";
 import PreconisationReferentielsSettings from "@/components/PreconisationReferentielsSettings";
+import ModalLayer from "@/components/ModalLayer";
 
 const PROFILES: CesamProfile[] = ["Céline", "Samuel"];
 
@@ -61,13 +62,9 @@ export default function GlobalSettingsButton() {
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/45 p-3 sm:items-center" onMouseDown={() => setOpen(false)}>
+        <ModalLayer labelledBy="settings-title" onDismiss={() => setOpen(false)} className="items-end justify-center p-3 backdrop:bg-black/45 sm:items-center">
           <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="settings-title"
-            onMouseDown={(event) => event.stopPropagation()}
-            className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-4 text-gray-900 shadow-2xl"
+            className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-4 text-gray-900 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <div>
@@ -178,7 +175,7 @@ export default function GlobalSettingsButton() {
               Sur ordinateur, utilisez « Modifier la mise en page » pour changer l’ordre ou masquer des sections. La disposition enregistrée est ensuite appliquée automatiquement sur le téléphone du même profil.
             </div>
           </section>
-        </div>
+        </ModalLayer>
       )}
     </>
   );

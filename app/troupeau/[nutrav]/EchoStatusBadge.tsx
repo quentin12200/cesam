@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import EchoModal from "./EchoModal";
+import ModalLayer from "@/components/ModalLayer";
 
 interface Props {
   nutrav: string;
@@ -57,12 +58,11 @@ export default function EchoStatusBadge({ nutrav, canCancel, saillieId, saillieD
       )}
     </span>
     {confirmOpen && (
-      <span
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="remove-echo-title"
-        className="fixed inset-0 z-50 flex items-end justify-center bg-black/35 p-3 sm:items-center"
-        onClick={(event) => { event.preventDefault(); event.stopPropagation(); }}
+      <ModalLayer
+        labelledBy="remove-echo-title"
+        className="items-end justify-center p-3 backdrop:bg-black/35 sm:items-center"
+        closeOnBackdrop={false}
+        onDismiss={() => { if (!loading) setConfirmOpen(false); }}
       >
         <span className="block w-full max-w-sm rounded-2xl bg-white p-4 text-left shadow-xl">
           <strong id="remove-echo-title" className="block text-base text-gray-900">
@@ -80,7 +80,7 @@ export default function EchoStatusBadge({ nutrav, canCancel, saillieId, saillieD
             </button>
           </span>
         </span>
-      </span>
+      </ModalLayer>
     )}
     {echoOpen && (
       <EchoModal

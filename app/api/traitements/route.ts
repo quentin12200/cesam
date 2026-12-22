@@ -1,7 +1,11 @@
 import { delaiRenseigne } from "@/lib/withdrawal";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { logAction } from "@/lib/action-log";
+import { logAction, type RevertStep } from "@/lib/action-log";
+import type { PrismaClient } from "@prisma/client";
+import { isPlannedEchoAction } from "@/lib/animal-planned-echo-actions";
+import { matchPlannedMedication } from "@/lib/planned-action-medication";
+import { validEchoDate } from "@/lib/echo-session-extras";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -28,7 +32,7 @@ export async function POST(request: NextRequest) {
   const {
     animalId, evenementId, medicamentId, medicamentNom, dateDebut, dureeJours, voie, frequence,
     dose, doseRecommandee, uniteDosage, poidsUtilise, motif, veterinaire, executant, doseUnique,
-    ordonnanceNumero, ordonnanceId, ordonnanceAAssocier, delaiAttenteViandeJ, delaiAttenteLaitJ, notes,
+    ordonnanceNumero, ordonnanceId, ordonnanceAAssocier, delaiAttenteViandeJ, delaiAttenteLaitJ, notes, completePlannedAction,
   } = body;
     if ([delaiAttenteViandeJ,delaiAttenteLaitJ].some(v=>v!=null&&!delaiRenseigne(v))) return NextResponse.json({error:"Délai invalide"},{status:400});
 
@@ -43,20 +47,25 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (evenementId) {
-    const evenement = await prisma.evenementSanitaire.findFirst({
-      where: { id: evenementId, animalId },
-      select: { id: true },
-    });
-    if (!evenement) {
-      return NextResponse.json(
-        { error: "Événement introuvable pour cet animal" },
-        { status: 400 }
-      );
+  const evenement = await prisma.evenementSanitaire.findFirst({
+    where: { id: evenementId, animalId },
+    select: { id: true, type: true, categorie: true, resolu: true, dateResolu: true },
+  });
+  if (!evenement) return NextResponse.json({ error: "Événement introuvable pour cet animal" }, { status: 400 });
+
+  const complete = completePlannedAction === true;
+  if (complete) {
+    const todayParis = new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(new Date());
+    const product = matchPlannedMedication(evenement.type, await prisma.medicament.findMany({
+      where:{actif:true},select:{id:true,nom:true},
+    }));
+    if (evenement.resolu || !isPlannedEchoAction(evenement)) return NextResponse.json({error:"Cette action a déjà été réalisée ou n’est plus planifiée."},{status:409});
+    if (product?.id !== medicamentId || !validEchoDate(dateDebut) || dateDebut > todayParis) {
+      return NextResponse.json({error:"Le médicament et la date doivent correspondre à une action effectivement réalisée."},{status:400});
     }
   }
 
-  const traitement = await prisma.traitement.create({
+  const createTreatment = (db: Pick<PrismaClient,"traitement">) => db.traitement.create({
     data: {
       animalId,
       evenementId: evenementId ?? null,
@@ -88,10 +97,26 @@ export async function POST(request: NextRequest) {
     },
   });
 
+  // Link and close the scheduled action in the same transaction, only when
+  // the user explicitly saves an administration of the recognized medicine.
+  const traitement = complete
+    ? await prisma.$transaction(async tx => {
+        const updated = await tx.evenementSanitaire.updateMany({
+          where:{id:evenement.id,animalId,resolu:false,type:evenement.type,categorie:evenement.categorie},
+          data:{resolu:true,dateResolu:new Date()},
+        });
+        if (updated.count !== 1) return null;
+        return createTreatment(tx);
+      })
+    : await createTreatment(prisma);
+  if (!traitement) return NextResponse.json({error:"L’action a déjà été réalisée. Actualise la fiche."},{status:409});
+
   const desc = `Traitement ${traitement.medicamentNom} enregistré pour ${traitement.animal.nutrav}`;
   let undoId = "";
   try {
-    undoId = await logAction("CREATE_TRAITEMENT", desc, { op: "delete", model: "traitement", id: traitement.id });
+    const undo: RevertStep[] = [{ op: "delete", model: "traitement", id: traitement.id }];
+    if (complete) undo.push({op:"update",model:"evenementSanitaire",where:{id:evenement.id},data:{resolu:false,dateResolu:evenement.dateResolu?.toISOString() ?? null}});
+    undoId = await logAction("CREATE_TRAITEMENT", desc, complete ? undo : undo[0]);
   } catch {}
 
   return NextResponse.json({ ...traitement, _undoId: undoId, _undoDesc: desc }, { status: 201 });

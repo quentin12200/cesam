@@ -16,6 +16,7 @@ import { canonicalName, fullNational } from "@/lib/bull-identity";
 import { bullNumbers, bullPickerMatches } from "@/lib/bull-picker";
 import { BOVINE_BREED_CODES, bovineBreedMatches, exactBovineBreedCode } from "@/lib/bovine-breed-codes";
 import { ACTION_VISUALS } from "@/components/action-visuals";
+import ModalLayer from "@/components/ModalLayer";
 import {
   showOriginConfirmation,
   TRANSIENT_MODAL_HISTORY_KEY,
@@ -121,14 +122,6 @@ function ReproductionActionModal({
       active = false;
     };
   }, [request.action]);
-
-  useEffect(() => {
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [onClose]);
 
   const animalIds = request.animals.map((animal) => animal.id);
   const farmBulls = bulls.filter((bull) => bull.present);
@@ -263,16 +256,12 @@ function ReproductionActionModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={request.action === "chaleur" ? "Enregistrer une chaleur" : "Enregistrer une saillie ou une IA"}
-      className="fixed inset-0 z-[65] flex items-end justify-center bg-black/50 sm:items-center"
-      onClick={(event) => {
-        if (event.currentTarget === event.target) onClose();
-      }}
+    <ModalLayer
+      label={request.action === "chaleur" ? "Enregistrer une chaleur" : "Enregistrer une saillie ou une IA"}
+      className="items-end justify-center backdrop:bg-black/50 sm:items-center"
+      onDismiss={onClose}
     >
-      <div className="max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:max-w-md sm:rounded-2xl">
+      <div className="max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:max-w-md sm:rounded-2xl">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="flex items-center gap-2 text-lg font-bold text-gray-800">
             {request.action === "chaleur"
@@ -447,7 +436,7 @@ function ReproductionActionModal({
           </form>
         )}
       </div>
-    </div>
+    </ModalLayer>
   );
 }
 

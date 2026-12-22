@@ -32,7 +32,9 @@ import OuvrirHistoriquePesees from "./OuvrirHistoriquePesees";
 import TerrainLieuVie from "./TerrainLieuVie";
 import TerrainActions from "./TerrainActions";
 import { isPlannedEchoAction, plannedEchoTerrainActions } from "@/lib/animal-planned-echo-actions";
+import { opensPlannedMedication, plannedMedicationHref } from "@/lib/planned-action-medication";
 import { animalTabHref, withReturnTo } from "@/lib/origin-navigation";
+import { echoHistoryHref } from "@/lib/echo-history-navigation";
 import { notFound } from "next/navigation";
 import {
   LayoutList, RefreshCw, ChartNoAxesCombined, Dna,
@@ -481,6 +483,13 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
   const vaccinKey = (v: (typeof historiqueVaccinalSante)[number]) => "vaccin-"+v.sourceType+"-"+(v.sourceId ?? (v.date.toISOString()+"-"+v.medicament));
   const soinHref = (key: string) => tabHref("identite") + "&soin=" + encodeURIComponent(key) + "#detail-soin";
   const registryHref = `/reproduction/registre?animal=${encodeURIComponent(animal.nutrav)}`;
+  const pendingPlannedEvents = onglet === "identite" && animal.statut === "ACTIF"
+    ? animal.evenements.filter(e => !e.resolu && isPlannedEchoAction(e)) : [];
+  const plannedMedicines = pendingPlannedEvents.length
+    ? await prisma.medicament.findMany({where:{actif:true},select:{id:true,nom:true}}) : [];
+  const plannedMedicineEventIds = new Set(pendingPlannedEvents.filter(e=>opensPlannedMedication(e,plannedMedicines)).map(e=>e.id));
+  const plannedCareHref = (id:string, anchor:string) => plannedMedicineEventIds.has(id)
+    ? plannedMedicationHref(id, tabHref("identite") + anchor) : soinHref("evt-" + id);
   const standaloneEchoes = onglet === "identite" && isFemelle
     ? await prisma.demandeEchographie.findMany({
       where: { animalId: animal.id, saillieId: null, etat: "REALISEE", clotureeAt: { not: null } },
@@ -539,7 +548,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
     for (const evt of animal.evenements) {
       if (animal.traitements.some(t=>t.evenementId===evt.id) || paragesRealises.some(p=>p.dateFait && p.evenementId===evt.id)) continue;
       const title = evt.symptomes.map(symptome=>symptome.libelle).join(" · ") || evt.type;
-      friseComplement.push({id:"soin-"+evt.id,date:evt.date.toISOString(),category:"sante",title,detail:[evt.temperature!=null ? evt.temperature+" °C" : null,evt.description].filter(Boolean).join(" · "),link:{href:soinHref("evt-"+evt.id),label:"Voir le soin"}});
+      friseComplement.push({id:"soin-"+evt.id,date:evt.date.toISOString(),category:"sante",title,detail:[evt.temperature!=null ? evt.temperature+" °C" : null,evt.description].filter(Boolean).join(" · "),link:{href:plannedCareHref(evt.id, "#titre-frise"),label:plannedMedicineEventIds.has(evt.id)?"Enregistrer un médicament":"Voir le soin"}});
     }
   }
   const dateFrise = new Date();
@@ -563,7 +572,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
           category: "repro" as const,
           title: gestation.resultatEcho === "PLEINE" ? "Échographie · pleine" : gestation.resultatEcho === "VIDE" ? "Échographie · vide" : "Échographie",
           detail: gestation.observationEcho ?? undefined,
-          link: { href: tabHref("reproduction"), label: "Voir le suivi repro" },
+          link: { href: echoHistoryHref(gestation.dateEcho, animal.nutrav, tabHref("identite") + "#titre-frise"), label: "Voir le compte rendu du jour" },
         }] : []),
       ];
     }),
@@ -579,7 +588,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
         category: "repro",
         title: "Échographie · vide",
         detail: echo.observation ?? undefined,
-        link: { href: "/reproduction", label: "Voir la reproduction" },
+        link: { href: echoHistoryHref(echo.clotureeAt, animal.nutrav, tabHref("identite") + "#titre-frise"), label: "Voir le compte rendu du jour" },
       }];
     }),
     ...animal.velagesVache.map((velage, index): JournalEntry => {
@@ -684,8 +693,8 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
     }),
     ...plannedEchoTerrainActions(animal.evenements, jourFiche).map(action => ({
       ...action,
-      href: soinHref("evt-" + action.eventId),
-      saisieHref: null,
+      href: plannedCareHref(action.eventId, "#actions-essentielles"),
+      saisieHref: plannedMedicineEventIds.has(action.eventId) ? plannedCareHref(action.eventId, "#actions-essentielles") : null,
       decisionKey: null,
     })),
     ...(parageEnCours ? [{key:"parage-"+parageEnCours.id,label:"Parage",detail:"Voir la liste",date:null,priority:1,href:"/parage",saisieHref:null,decisionKey:null}] : []),
