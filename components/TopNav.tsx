@@ -80,7 +80,7 @@ const AJOUTER_PARAGE = { href: "/parage?ajouter=1", label: "Parage", icon: HoofP
 
 const NOTER_ORDRE_MOBILE = ["chaleur", "saillie", "velage", "evenement", "pesee"] as const;
 
-type MenuLink = { href: string; label: string; icon: Icon };
+type MenuLink = { href: string; label: string; icon: Icon; submenu?: { primaryLabel: string; links: MenuLink[] } };
 type MenuGroup = { title: string; icon: Icon; links: MenuLink[] };
 
 const MENU_GROUPS: MenuGroup[] = [
@@ -96,7 +96,10 @@ const MENU_GROUPS: MenuGroup[] = [
     title: "Reproduction", icon: HeartPulse,
     links: [
       { href: "/reproduction", label: "Suivi repro", icon: HeartPulse },
-      { href: "/reproduction?filtre=JAUNE", label: "Échographies à faire", icon: HeartPulse },
+      { href: "/reproduction?filtre=JAUNE", label: "Échographies", icon: HeartPulse, submenu: {
+        primaryLabel: "Échographies à faire",
+        links: [{ href: "/reproduction/echographies", label: "Séances réalisées", icon: FileText }],
+      } },
       { href: "/reproduction/calendrier", label: "Calendrier des gestations", icon: CalendarDays },
       { href: "/velage", label: "Vêlages", icon: Baby },
       { href: "/taureaux", label: "Taureaux", icon: BullHeadIcon },
@@ -106,7 +109,11 @@ const MENU_GROUPS: MenuGroup[] = [
   {
     title: "Croissance", icon: Scale,
     links: [
-      { href: "/troupeau/pesee", label: "Pesées", icon: Scale },
+      { href: "/troupeau/pesee", label: "Pesées", icon: Scale, submenu: {
+        primaryLabel: "Faire une pesée",
+        links: [{ href: "/troupeau/pesee/sessions", label: "Séances réalisées", icon: FileText }],
+      } },
+      { href: "/troupeau/gmq", label: "GMQ et poids", icon: Scale },
       { href: "/troupeau/sevrage", label: "Sevrage et tarissement", icon: CalendarDays },
     ],
   },
@@ -387,6 +394,7 @@ function NavigationDrawer({ pathname, onClose }: { pathname: string; onClose: ()
     .sort((a, b) => b.length - a.length)[0]?.title;
   const [desktopGroup, setDesktopGroup] = useState(currentGroup ?? groups[0].title);
   const [mobileGroup, setMobileGroup] = useState<string | null>(null);
+  const [expandedShortcut, setExpandedShortcut] = useState<string | null>(null);
   const selected = groups.find(group => group.title === desktopGroup) ?? groups[0];
   const editLinks = MENU_GROUPS.find(group => group.title === editGroup)!.links;
 
@@ -417,9 +425,25 @@ function NavigationDrawer({ pathname, onClose }: { pathname: string; onClose: ()
     };
   }, [onClose]);
 
-  function renderLinks(links: MenuLink[]) {
+  function renderLinks(links: MenuLink[], prefix = "") {
     return <ul className="space-y-1">
-      {links.map(({ href, label, icon: Icon }) => {
+      {links.map(({ href, label, icon: Icon, submenu }, index) => {
+        if (submenu) {
+          const open = expandedShortcut === href;
+          const childId = `${prefix}-sub-${index}`;
+          return <li key={href}>
+            <button type="button" aria-expanded={open} aria-controls={childId}
+              onClick={() => setExpandedShortcut(open ? null : href)}
+              className={`flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-800 ${open ? "bg-green-50 text-green-950" : "text-gray-800 hover:bg-green-50"}`}>
+              <Icon size={20} className="shrink-0 text-green-700" />
+              <span className="flex-1">{label}</span>
+              <ChevronDown size={16} aria-hidden="true" className={`shrink-0 text-green-700 transition-transform ${open ? "rotate-180" : ""}`} />
+            </button>
+            <div id={childId} hidden={!open} className="ml-5 mt-1 border-l border-green-200 pl-2">
+              {open && renderLinks([{ href, label: submenu.primaryLabel, icon: Icon }, ...submenu.links], childId)}
+            </div>
+          </li>;
+        }
         const current = pathname === href;
         return (
           <li key={href}>
@@ -506,7 +530,7 @@ function NavigationDrawer({ pathname, onClose }: { pathname: string; onClose: ()
                 <span className="flex-1">{title}</span>
                 <ChevronDown size={18} aria-hidden="true" className={`text-green-700 transition-transform ${open ? "rotate-180" : ""}`} />
               </button>
-              <div id={sectionId} hidden={!open} className="px-2 pb-2">{open && renderLinks(links)}</div>
+              <div id={sectionId} hidden={!open} className="px-2 pb-2">{open && renderLinks(links, sectionId)}</div>
             </section>;
           })}
         </div>
@@ -525,7 +549,7 @@ function NavigationDrawer({ pathname, onClose }: { pathname: string; onClose: ()
           </div>
           <section id={panelId + "-desktop"} aria-label={selected.title} className="overflow-y-auto px-4 py-4">
             <h3 className="mb-3 px-3 text-base font-bold text-green-950">{selected.title}</h3>
-            {renderLinks(selected.links)}
+            {renderLinks(selected.links, panelId + "-desktop")}
           </section>
         </div>
 

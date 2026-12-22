@@ -130,3 +130,11 @@ test("Menu à gauche, actions rapides au centre sur téléphone", () => {
   assert.match(nav, /fixed inset-y-0 left-0 right-auto/);
   assert.match(read("components/NavigationDrawer.module.css"), /translateX\(-100%\)/);
 });
+
+test("Échographies et Pesées ouvrent les saisies et historiques sans perdre les liens historiques",()=>{
+  const nav=read("components/TopNav.tsx");
+  assert.match(nav,/label: "Échographies",[^\n]*submenu:[\s\S]*?primaryLabel: "Échographies à faire"[\s\S]*?href: "\/reproduction\/echographies"/);
+  assert.match(nav,/label: "Pesées",[^\n]*submenu:[\s\S]*?primaryLabel: "Faire une pesée"[\s\S]*?href: "\/troupeau\/pesee\/sessions"/);
+  assert.match(nav,/href: "\/troupeau\/gmq", label: "GMQ et poids"/);
+  assert.match(nav,/renderLinks\(\[\{ href, label: submenu.primaryLabel, icon: Icon \}, \.\.\.submenu.links\]/);
+});
