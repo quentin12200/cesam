@@ -773,6 +773,7 @@ function ReproductionContent() {
       </div>
 
       {/* Actions de travail */}
+      <Link href="/reproduction/registre" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 text-sm font-bold text-green-800">Registre des saillies et IA</Link>
       <EchoRecap bulls={taureaux} />
       <div className="flex flex-wrap gap-2">
         {vachesAvecEtat.some((vache) => vache.aEchographier) && (
