@@ -42,9 +42,9 @@ function etiquette(l: LigneVaccinAccueil) {
 }
 
 function rangAccueil(l: LigneVaccinAccueil) {
-  if (l.type === "RAPPEL_RETARD") return 0;
-  if (l.type === "FIN_PROCHE" && l.jours === 0) return 1;
-  if (l.type === "RAPPEL" && l.jours === 0) return 2;
+  if (l.type === "FIN_PROCHE" && l.jours === 0) return 0;
+  if (l.type === "RAPPEL" && l.jours === 0) return 1;
+  if (l.type === "RAPPEL_RETARD") return 2;
   if (l.type === "FIN_PROCHE") return 3;
   if (l.type === "RAPPEL" && l.jours <= 3) return 4;
   if (l.type === "RAPPEL") return 5;
