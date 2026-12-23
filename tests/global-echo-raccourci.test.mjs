@@ -12,7 +12,8 @@ test("global plus opens the usual echo session directly and removes weighing and
 test("badge counts exactly the same eligibility as the reproduction echo filter",()=>{
  const api=read("app/api/reproduction/route.ts");
  const page=read("app/reproduction/page.tsx");
- assert.match(api,/count: result\.filter\(v => v\.aEchographier\)\.length/);
+ assert.match(api,/count:result\.vaches\.filter\(v=>v\.aEchographier\)\.length/);
+ assert.match(api,/getReproductionListData\(\)/);
  assert.match(page,/filterEtat === "JAUNE"\s*\? vachesAvecEtat\.filter\(\(v\) => v\.aEchographier\)/);
  assert.match(page,/setFilterEtat\(initialFiltre\)/);
 });
@@ -21,7 +22,8 @@ test("the one-shot shortcut waits for the eligible cows, opens the usual session
  const page=read("app/reproduction/page.tsx");
  assert.match(page,/searchParams\.get\("action"\) === "echos"/);
  assert.match(page,/if \(loading \|\| echoShortcutHandled\.current\) return/);
- assert.match(page,/const cows = vaches\.filter\(\(vache\) => vache\.aEchographier\)/);
+ assert.match(page,/const cows=vaches\.filter\(v=>cibles\.length\?cibles\.includes\(v\.nutrav\):v\.aEchographier\)/);
+ assert.match(page,/params\.delete\("cibles"\)/);
  assert.match(page,/setEchoSessionCows\(cows\)/);
  assert.match(page,/params\.delete\("action"\)/);
  assert.match(page,/Aucune échographie à faire/);

@@ -26,7 +26,7 @@ function read(key: string, version: number): Record<string, unknown> | null {
   try { const v = JSON.parse(localStorage.getItem(key) ?? "null"); return v && typeof v === "object" && !Array.isArray(v) && v.version === version ? v : null; }
   catch { return null; }
 }
-export function useVaccinWorkspace(state: Workspace, setters: Setters, lignes: { animalId: string; cellules: Record<string, unknown> }[], blocs: { cle: string; sousColonnes: { id: string }[] }[]) {
+export function useVaccinWorkspace(state: Workspace, setters: Setters, lignes: { animalId: string; cellules: Record<string, unknown> }[], blocs: { cle: string; sousColonnes: { id: string }[] }[], modeCible=false) {
   const [ready, setReady] = useState(false);
   const [message, setMessage] = useState("");
   const loaded = useRef(false);
@@ -45,7 +45,7 @@ export function useVaccinWorkspace(state: Workspace, setters: Setters, lignes: {
     const availableActs = new Set(lignes.flatMap((l) => Object.keys(l.cellules).filter((e) => steps.has(e)).map((e) => `${l.animalId}|${e}`)));
     const validAct = (key: string) => availableActs.has(key);
     try {
-      const view = !loaded.current ? read(VIEW_KEY, 2) ?? read(OLD_VIEW_KEY, 1) : null;
+      const view = !loaded.current&&!modeCible ? read(VIEW_KEY, 2) ?? read(OLD_VIEW_KEY, 1) : null;
       if (view) {
         if (view.vue === "TABLEAU" || view.vue === "AGENDA") set.setVue(view.vue);
         if (typeof view.recherche === "string") set.setRecherche(view.recherche);
@@ -87,7 +87,7 @@ export function useVaccinWorkspace(state: Workspace, setters: Setters, lignes: {
     if (!ready) return;
     const serialize = (fields: readonly (keyof Workspace)[], version: number) => JSON.stringify(Object.fromEntries([["version", version], ...fields.map((k) => [k, state[k] instanceof Set ? [...state[k]] : state[k]])]));
     try {
-      localStorage.setItem(VIEW_KEY, serialize(viewFields, 2));
+      if(!modeCible)localStorage.setItem(VIEW_KEY, serialize(viewFields, 2));
       const selected = state.animauxSelectionnes.size + state.actesSelectionnes.size > 0;
       if (!selected && hadSelection.current) {
         localStorage.removeItem(DRAFT_KEY);
@@ -103,5 +103,5 @@ export function useVaccinWorkspace(state: Workspace, setters: Setters, lignes: {
     set.setAjustements({}); set.setDateSession(today()); set.setExecutant(""); set.setUniquementSelection(false);
     try { localStorage.removeItem(DRAFT_KEY); } catch { /* The successful save still clears the in-memory draft. */ }
   }
-  return { message, vider };
+  return { message, vider, ready };
 }

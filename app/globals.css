@@ -1,8 +1,59 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Thème « Sapin et lin » : fond lin, texte brun-gris. */
+  --background: #f6f1e7;
+  --foreground: #2a2622;
+}
+
+/* Thème « Sapin et lin ».
+   Toutes les classes green-* de l'app prennent le vert sapin, gray-* et slate-*
+   des gris chauds ; « ocre » est l'accent des actions « Noter ».
+   Les états (emerald = gestante, amber, rose, sky…) gardent leurs couleurs.
+   Contrastes vérifiés WCAG AA : blanc sur sapin-700 6,2 ; sapin-700 sur lin 5,5 ;
+   gris-500 sur lin 4,9 ; texte ocre-900 sur ocre-500 5,6. L'ocre ne s'emploie
+   qu'en fond, jamais en texte ou icône sur blanc (2,9). */
+@theme {
+  --color-green-50: #eef5f2;
+  --color-green-100: #d9eae3;
+  --color-green-200: #b4d3c7;
+  --color-green-300: #88b8a8;
+  --color-green-400: #5d9a88;
+  --color-green-500: #41806f;
+  --color-green-600: #357464;
+  --color-green-700: #2f6b5f;
+  --color-green-800: #24564c;
+  --color-green-900: #1f4d45;
+  --color-green-950: #123029;
+
+  --color-gray-50: #faf8f5;
+  --color-gray-100: #f3efe9;
+  --color-gray-200: #e6e1d9;
+  --color-gray-300: #d4cec5;
+  --color-gray-400: #a8a29e;
+  --color-gray-500: #6e6761;
+  --color-gray-600: #57534e;
+  --color-gray-700: #44403c;
+  --color-gray-800: #292524;
+  --color-gray-900: #1c1917;
+  --color-gray-950: #0c0a09;
+
+  --color-slate-50: #faf8f5;
+  --color-slate-100: #f3efe9;
+  --color-slate-200: #e6e1d9;
+  --color-slate-300: #d4cec5;
+  --color-slate-400: #a8a29e;
+  --color-slate-500: #6e6761;
+  --color-slate-600: #57534e;
+  --color-slate-700: #44403c;
+  --color-slate-800: #292524;
+  --color-slate-900: #1c1917;
+  --color-slate-950: #0c0a09;
+
+  --color-ocre-100: #f6e7c8;
+  --color-ocre-400: #d69a3c;
+  --color-ocre-500: #c98a2b;
+  --color-ocre-900: #2b1d08;
 }
 
 @theme inline {

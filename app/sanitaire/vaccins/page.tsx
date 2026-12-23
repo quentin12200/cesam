@@ -12,6 +12,10 @@ import { dosePharmacieValidee } from "@/lib/vaccine-administration";
 import { readGridProtocols, projectGridProtocols } from "@/lib/vaccine-grid-protocols";
 import PreparationVaccinCard from "./PreparationVaccinCard";
 import TableauVaccinal from "./TableauVaccinal";
+import { chargerGrilleVaccinale } from "@/lib/vaccine-grid-data";
+import { correspondFocusVaccin,type FocusVaccin } from "@/lib/vaccine-home-focus.mjs";
+import { ecartJoursVaccin,jourVaccinAccueil } from "@/lib/vaccine-home-summary";
+import { cleAnnulation } from "@/lib/vaccine-dismissal";
 
 const dateCourte = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit", year: "2-digit" });
 
@@ -22,74 +26,12 @@ function achatConseille(achats: Array<{ doses: number; nombre: number }>, perte:
   return `${formats} · ${perte} dose(s) ${conservationConnue ? "restante(s)" : "perdue(s)"}`;
 }
 
-export default async function VaccinsPage() {
-  const [groupes, protocolesDb, animauxDb, medicamentsVaccin] = await Promise.all([
-    getPreparationsVaccinales(),
-    readGridProtocols(),
-    prisma.animal.findMany({
-      where: { statut: "ACTIF" },
-      select: {
-        id: true, nutrav: true, nobovi: true, sexbov: true, danais: true, estGenisse: true, categorie: true,
-        mere: { select: { nutrav: true, nobovi: true } },
-        mereTravailManuel: true,
-        mereNomManuel: true,
-        groupe: { select: { nom: true } },
-        _count: { select: { velagesVache: true } },
-        saillies: {
-          where: { gestation: { is: { etat: { in: ["VERT", "ROSE"] } } } },
-          orderBy: { date: "desc" },
-          take: 1,
-          select: { gestation: { select: { id: true, dateVelagePrevue: true } } },
-        },
-        vaccinations: { where: { statut: "FAIT" }, select: { id: true, vaccin: true, date: true, statut: true, voie: true, dose: true, medicamentId: true, protocoleId: true, etapeProtocoleId: true, gestationId: true }, orderBy: { date: "asc" } },
-        // Un vaccin peut être saisi comme simple Traitement (hors séance structurée) : il doit
-        // quand même remonter comme fait dans la grille. Voir lib/vaccine-acts.ts.
-        traitements: { where: { medicament: { categorie: "VACCIN" } }, select: { id: true, dateDebut: true, medicamentNom: true, medicamentId: true, voie: true, dose: true, uniteDosage: true, protocoleVaccinId: true, etapeProtocoleVaccinId: true, gestationId: true } },
-        statutsProtocolesVaccinaux: { select: { protocoleId: true, statut: true, brancheInitialeId: true } },
-      },
-      orderBy: { nutrav: "asc" },
-    }),
-    // Les blocs de la grille viennent de la pharmacie, pas seulement des protocoles configurés :
-    // un vaccin comme Bovigrip doit avoir son bloc même sans protocole actif.
-    prisma.medicament.findMany({
-      where: { OR: [{ categorie: "VACCIN", actif: true }, { nom: { contains: "BULTAVO" } }, { nom: { contains: "FCO3" } }] },
-      select: { id: true, nom: true, voie: true, preconisations: { select: { id: true, statut: true, voie: true, dose: true, unite: true, doseBase: true, categorieAnimaux: true, agePoidsConcerne: true } } },
-      orderBy: { nom: "asc" },
-    }),
-  ]);
-
-  const protocolesGrille = projectGridProtocols(protocolesDb);
-
-  const animauxGrille: AnimalGrille[] = animauxDb.map((animal) => {
-    const categorie = getCategorie(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie);
-    const gestation = animal.saillies[0]?.gestation ?? null;
-    return {
-      id: animal.id, nutrav: animal.nutrav, nom: animal.nobovi, sexe: animal.sexbov, danaisIso: animal.danais.toISOString(),
-      mereNutrav: animal.mere?.nutrav ?? animal.mereTravailManuel ?? null,
-      mereNom: animal.mere?.nobovi ?? animal.mereNomManuel ?? null,
-      mereLiee: Boolean(animal.mere),
-      categorie, nombreVelages: animal._count.velagesVache, groupeNom: animal.groupe?.nom ?? null,
-      gestationId: gestation?.id ?? null, dateVelagePrevueIso: gestation?.dateVelagePrevue?.toISOString() ?? null,
-      statutsProtocoles: animal.statutsProtocolesVaccinaux.map((statut) => ({
-        protocoleId: statut.protocoleId,
-        statut: statut.statut as StatutProtocoleVaccinal,
-        brancheInitialeId: statut.brancheInitialeId,
-      })),
-      actes: unifierActesVaccinaux(
-        animal.vaccinations.map((vaccination) => ({ ...vaccination, sourceType: "VACCINATION" as const, sourceId: vaccination.id })),
-        animal.traitements,
-      ),
-    };
-  });
-
-  const grille = construireGrilleVaccinale(
-    animauxGrille,
-    protocolesGrille,
-    medicamentsVaccin.map((m) => {
-      const a = dosePharmacieValidee({ preconisations: m.preconisations, voieLiaison: m.voie });
-      return { medicamentId: m.id, nom: m.nom, voie: a?.voie ?? m.voie, dose: a?.dose, uniteDosage: a?.unite };
-    })
-  );
+export default async function VaccinsPage({searchParams}: {searchParams:Promise<Record<string,string|string[]|undefined>>}) {
+  const params=await searchParams;
+  const lire=(k:string)=>typeof params[k]==="string"?params[k] as string:undefined;
+  const type=lire("focus");
+  const cible = lire("origine")==="accueil-v4" && (type==="jour"||type==="RAPPEL_RETARD"||type==="RAPPEL"||type==="PRETS"||type==="FIN_PROCHE") ? {type,vaccin:lire("vaccin"),jour:Number(lire("jour")??"0"),libelle:lire("echeance")} satisfies FocusVaccin : null;
+  const [groupes,{grille,animauxGrille}]=await Promise.all([getPreparationsVaccinales(),chargerGrilleVaccinale()]);
   const actionsPrevues = extraireActionsPrevues(grille).map((action) => ({
     animalId: action.animalId,
     nutrav: action.nutrav,
@@ -106,10 +48,13 @@ export default async function VaccinsPage() {
     dateVelageReference: action.dateVelageReference?.toISOString() ?? null,
   }));
 
+  const jour=jourVaccinAccueil(new Date());
+  const cibles=cible?actionsPrevues.filter(a=>correspondFocusVaccin({vaccin:a.medicamentNom,rappel:a.typeEtape==="ENTRETIEN"||/\b(?:rappel|primo\s*2)\b/i.test(a.etapeLabel),debut:ecartJoursVaccin(new Date(a.dateMin),jour),fin:ecartJoursVaccin(new Date(a.dateMax),jour),lieVelage:!!a.dateVelageReference},cible)):[];
+  const focus=cible?{titre:cible.vaccin??"Vaccins du jour",detail:cible.libelle??(cible.type==="RAPPEL_RETARD"?"Rappels en retard":cible.type==="RAPPEL"?"Rappels":cible.type==="FIN_PROCHE"?"Fin de fenêtre d’ici 3 jours":cible.type==="PRETS"?"Prêts à vacciner":"Échéances sélectionnées"),actions:cibles.map(a=>({animalId:a.animalId,etapeId:a.etapeId,dateMin:a.dateMin,dateMax:a.dateMax,cle:cleAnnulation(a)}))}:null;
   return (
     <main className="mx-auto max-w-6xl space-y-3 p-3 pb-24">
       <header><h1 className="text-xl font-black text-gray-900">Tableau vaccinal</h1></header>
-      <TableauVaccinal actionsPrevues={actionsPrevues} blocs={grille.blocs} lignes={grille.lignes.map((ligne) => ({
+      <TableauVaccinal key={cible?JSON.stringify(cible):"complet"} focusAccueil={focus} actionsPrevues={actionsPrevues} blocs={grille.blocs} lignes={grille.lignes.map((ligne) => ({
         ...ligne,
         categorie: animauxGrille.find((animal) => animal.id === ligne.animalId)?.categorie ?? "",
         actes: ligne.actes.map((acte) => ({ ...acte, date: acte.date.toISOString() })),

@@ -29,7 +29,7 @@ export default async function PlannedTreatmentPage({params,searchParams}:{params
     {canRecord ? <>
       {event._count.traitements > 0 && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Un traitement est déjà lié à cette action. Vérifie avant d’en enregistrer un autre.</p>}
       {!medicine && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Choisis le médicament dans la pharmacie : aucun produit unique n’a été identifié.</p>}
-      <PlannedTreatmentClient animalId={event.animal.id} nutrav={event.animal.nutrav} nom={event.animal.nobovi} eventId={event.id} label={event.type + " · échéance du " + event.date.toLocaleDateString("fr-FR",{timeZone:"Europe/Paris"})} medicamentId={medicine?.id} returnTo={returnTo}/>
+      <PlannedTreatmentClient echeance={new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(event.date)} animalId={event.animal.id} nutrav={event.animal.nutrav} nom={event.animal.nobovi} eventId={event.id} label={event.type + " · échéance du " + event.date.toLocaleDateString("fr-FR",{timeZone:"Europe/Paris"})} medicamentId={medicine?.id} returnTo={returnTo}/>
     </> : <p className="rounded-xl border bg-white p-3 text-sm">{event.resolu ? "Cette action est déjà réalisée." : "Cet animal n’est plus présent."}</p>}
   </main>;
 }

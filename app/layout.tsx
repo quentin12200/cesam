@@ -1,6 +1,6 @@
 import CesamShell from "@/components/CesamShell";
 import EnvironmentBanner from "@/components/EnvironmentBanner";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
 import "./globals.css";
 import "./home-cleanup.css";
@@ -9,6 +9,8 @@ const geist = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
 });
+
+export const viewport: Viewport={themeColor:"#1f4d45"};
 
 export const metadata: Metadata = {
   title: "GAEC CESAM",

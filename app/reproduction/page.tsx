@@ -383,7 +383,8 @@ function ReproductionContent() {
     }
     if (loading || echoShortcutHandled.current) return;
     echoShortcutHandled.current = true;
-    const cows = vaches.filter((vache) => vache.aEchographier);
+    const cibles=(searchParams.get("cibles")??"").split(",").filter(Boolean);
+    const cows=vaches.filter(v=>cibles.length?cibles.includes(v.nutrav):v.aEchographier);
     if (cows.length > 0) {
       echoSessionFromShortcut.current = true;
       setEchoSessionCows(cows);
@@ -393,6 +394,7 @@ function ReproductionContent() {
     // Consume this one-shot action, so closing the form never reopens it.
     const params = new URLSearchParams(searchParams.toString());
     params.delete("action");
+    params.delete("cibles");
     const query = params.toString();
     router.replace("/reproduction" + (query ? "?" + query : ""), { scroll: false });
   }, [echoShortcutPending, loading, vaches, router, searchParams]);

@@ -34,7 +34,7 @@ import OuvrirHistoriquePesees from "./OuvrirHistoriquePesees";
 import TerrainLieuVie from "./TerrainLieuVie";
 import TerrainActions from "./TerrainActions";
 import { isPlannedEchoAction, plannedEchoTerrainActions } from "@/lib/animal-planned-echo-actions";
-import { opensPlannedMedication, plannedMedicationHref } from "@/lib/planned-action-medication";
+import { opensPlannedMedication } from "@/lib/planned-action-medication";
 import { animalTabHref, withReturnTo } from "@/lib/origin-navigation";
 import { echoHistoryHref } from "@/lib/echo-history-navigation";
 import { notFound } from "next/navigation";
@@ -492,7 +492,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
     ? await prisma.medicament.findMany({where:{actif:true},select:{id:true,nom:true}}) : [];
   const plannedMedicineEventIds = new Set(pendingPlannedEvents.filter(e=>opensPlannedMedication(e,plannedMedicines)).map(e=>e.id));
   const plannedCareHref = (id:string, anchor:string) => plannedMedicineEventIds.has(id)
-    ? plannedMedicationHref(id, tabHref("identite") + anchor) : soinHref("evt-" + id);
+    ? withReturnTo(`/sanitaire/traitement-planifie?actions=${encodeURIComponent(id)}`, tabHref("identite") + anchor) : soinHref("evt-" + id);
   const standaloneEchoes = onglet === "identite" && isFemelle
     ? await prisma.demandeEchographie.findMany({
       where: { animalId: animal.id, saillieId: null, etat: "REALISEE", clotureeAt: { not: null } },
@@ -949,7 +949,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
               {animal.statut !== "ACTIF" && (
                 <span className="rounded-full bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-600">{animal.statut}</span>
               )}
-            
+
           </div>
         </header>
       ) : (

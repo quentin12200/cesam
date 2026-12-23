@@ -13,7 +13,11 @@ test("les deux raccourcis utilisent le formulaire lié à l'événement, avec l'
  assert.match(client,/NouvelEvenementForm presetPlannedAction/);
  const form=read("app/sanitaire/nouvel-evenement/NouvelEvenementForm.tsx");
  assert.match(form,/draftAvecMedicament\(first, m\)/);
- assert.match(form,/evenementId:presetPlannedAction.eventId/);
+ assert.match(form,/eventIds:presetPlannedAction\.events\.filter\(e=>selectedAnimaux\.some\(a=>a\.id===e\.animal\.id\)\)\.map\(e=>e\.eventId\)/);
+ assert.match(fiche,/\/sanitaire\/traitement-planifie\?actions=/);
+ const lot=read("app/api/traitements/planifies/route.ts");
+ assert.match(lot,/\$transaction/);
+ assert.match(lot,/eventIds/);
  assert.match(form,/if \(!res.ok\)/);
 });
 test("l'action n'est close qu'après validation d'un traitement correspondant",()=>{

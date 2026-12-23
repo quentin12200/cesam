@@ -65,7 +65,7 @@ export default function GlobalQuickActions() {
         aria-haspopup="dialog" aria-expanded={disposition !== null}
         aria-controls={disposition ? "cesam-fan-actions" : undefined}
         onClick={() => { setEchoBadge("…"); setDisposition(window.matchMedia(ECRAN_LARGE).matches ? "colonne" : "eventail"); }}
-        className="print:hidden fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex size-14 -translate-x-1/2 items-center justify-center rounded-full bg-amber-400 text-amber-950 shadow-lg ring-4 ring-white hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-800 md:bottom-6 md:right-6 md:left-auto md:translate-x-0">
+        className="print:hidden fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex size-14 -translate-x-1/2 items-center justify-center rounded-full bg-ocre-500 text-ocre-900 shadow-lg ring-4 ring-white hover:bg-ocre-400 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-800 md:bottom-6 md:right-6 md:left-auto md:translate-x-0">
         <Plus size={28} aria-hidden="true" />
       </button>
       {disposition && anchor.current && (

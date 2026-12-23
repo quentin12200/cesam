@@ -43,13 +43,13 @@ function nouveauDraft(): TraitementDraft {
   return { key: Math.random().toString(36).slice(2), medicament: null, voie: "", executant: "", dose: "", uniteDosage: "", motif: "", doseUnique: true, frequence: "", dureeJours: "" };
 }
 
-type PlannedActionPreset = { eventId: string; animal: AnimalOption; label: string; returnTo: string; medicamentId?: string };
+type PlannedActionPreset = { events: {eventId:string; echeance:string; animal:AnimalOption}[]; label:string; returnTo:string; medicamentId?:string };
 
 export default function NouvelEvenementForm({ presetNutrav, presetNutravs, presetMedicamentId, presetVaccination, presetPlannedAction }: { presetNutrav?: string; presetNutravs?: string[]; presetMedicamentId?: string; presetVaccination?: VaccinationSessionPreset; presetPlannedAction?: PlannedActionPreset }) {
   const router = useRouter();
   const { completeToOrigin } = useOriginNavigation();
 
-  const [selectedAnimaux, setSelectedAnimaux] = useState<AnimalOption[]>(presetPlannedAction ? [presetPlannedAction.animal] : []);
+  const [selectedAnimaux, setSelectedAnimaux] = useState<AnimalOption[]>(presetPlannedAction ? presetPlannedAction.events.map(e=>e.animal) : []);
   const [groupes, setGroupes] = useState<Groupe[]>([]);
   const [showPickerModal, setShowPickerModal] = useState(false);
 
@@ -276,6 +276,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
   async function savePlannedTreatment() {
     if (!presetPlannedAction) return;
     if (!date || date > dateParis) { setError("Indique la date réelle de l’administration, aujourd’hui ou avant."); return; }
+    if (!selectedAnimaux.length) {setError("Sélectionne au moins un animal.");return;}
     const d = draftsValides[0];
     if (!d?.medicament || draftsValides.length !== 1) { setError("Choisis un médicament."); return; }
     if (!d.voie || !d.executant) { setError("Indique la voie d’administration et l’exécutant(e)."); return; }
@@ -284,10 +285,10 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
     if(d.medicament.temporaire && [d.delaiViande,d.delaiLait].some(v=>v && v!=="-1" && (!/^\d+$/.test(v) || !Number.isSafeInteger(Number(v))))) { setError("Vérifie les délais renseignés."); return; }
     setSubmitting(true);
     try {
-      const res = await fetch("/api/traitements", {
+      const res = await fetch("/api/traitements/planifies", {
         method:"POST", headers:{"Content-Type":"application/json"},
         body: JSON.stringify({
-          animalId:presetPlannedAction.animal.id, evenementId:presetPlannedAction.eventId,
+          eventIds:presetPlannedAction.events.filter(e=>selectedAnimaux.some(a=>a.id===e.animal.id)).map(e=>e.eventId),
           medicamentId:d.medicament.id, medicamentNom:d.medicament.nom, dateDebut:date,
           voie:d.voie, executant:d.executant, dose:lireDose(d.dose), uniteDosage:normaliserUniteDose(d.uniteDosage),
           motif:d.motif || null, doseUnique:d.doseUnique, frequence:d.doseUnique ? null : d.frequence || null,
@@ -483,7 +484,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5 pb-20 print:pb-0">
       {voiceDraft && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 shadow-sm">
           <div className="flex items-center gap-2 font-semibold"><Mic size={16} /> Brouillon vocal à vérifier</div>
@@ -502,7 +503,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
 
       <div className="bg-white rounded-xl shadow p-3 space-y-2">
         <h3 className="font-semibold text-gray-800 text-sm">Animaux concernés</h3>
-        {presetPlannedAction ? <p className="font-semibold">{presetPlannedAction.animal.nutrav}{presetPlannedAction.animal.nom ? " · " + presetPlannedAction.animal.nom : ""}</p> : <>
+        {presetPlannedAction ? <div className="space-y-1"><p className="text-xs text-gray-600">{selectedAnimaux.length} sélectionné(s) · décoche les animaux non traités.</p>{presetPlannedAction.events.map(({animal,echeance})=><label key={animal.id} className="flex items-center gap-2 min-h-10 rounded-lg border px-2 font-semibold"><input type="checkbox" checked={selectedAnimaux.some(a=>a.id===animal.id)} onChange={e=>setSelectedAnimaux(prev=>e.target.checked?[...prev,animal]:prev.filter(a=>a.id!==animal.id))}/><span className="flex-1">{animal.nutrav}{animal.nom?" · "+animal.nom:""}</span><small className={echeance<dateParis?"text-red-700 text-xs":"text-gray-600 text-xs"}>{echeance===dateParis?"Aujourd’hui":echeance.slice(8,10)+"/"+echeance.slice(5,7)+(echeance<dateParis?" · en retard":"")}</small></label>)}</div> : <>
         <AnimalPicker selected={selectedAnimaux} onChange={setSelectedAnimaux} multiple={true} />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button type="button" onClick={() => setShowPickerModal(true)} className="flex min-h-9 items-center gap-1.5 text-xs text-gray-600 hover:text-blue-700">
@@ -517,7 +518,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
       <div className="bg-white rounded-xl shadow p-3">
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="text-xs text-gray-500 block mb-1">Date</label>
+            <label className="text-xs text-gray-500 block mb-1">{presetPlannedAction?"Date réelle du soin":"Date"}</label>
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)}
               className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
           </div>
@@ -542,7 +543,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
       </div>
 
       {/* Traitement (optionnel) */}
-      <div className="bg-white rounded-xl shadow p-4">
+      <div className="bg-white rounded-xl shadow p-3">
         <label className="flex items-center gap-2 cursor-pointer">
           <input type="checkbox" disabled={!!presetPlannedAction} checked={traitementActif}
             onChange={(e) => setTraitementActif(e.target.checked)} className="w-4 h-4" />
@@ -552,7 +553,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
         </label>
 
         {traitementActif && (
-          <div className="mt-3 space-y-2.5">
+          <div className="mt-2 space-y-2">
             {traitementsDrafts.map((d) => (
               <TraitementDraftRow
                 key={d.key}
@@ -569,14 +570,14 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
               className="flex items-center gap-1 text-xs px-2.5 py-1.5 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100">
               <Plus size={13} /> Ajouter un autre médicament
             </button>}
-            {presetPlannedAction && canCompletePlanned && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={completeAction} onChange={e=>setCompleteAction(e.target.checked)}/> Marquer l’action prévue comme réalisée</label>}
+            {presetPlannedAction && canCompletePlanned && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={completeAction} onChange={e=>setCompleteAction(e.target.checked)}/> Clôturer uniquement les rappels des animaux cochés après l’enregistrement</label>}
             {presetPlannedAction && !canCompletePlanned && <p className="text-xs text-amber-900">Ce traitement ne clôturera pas automatiquement l’action prévue.</p>}
           </div>
         )}
       </div>
 
       {/* Que se passe-t-il ? */}
-      {presetPlannedAction ? <div className="bg-white rounded-xl shadow p-3"><h3 className="font-semibold text-sm text-gray-800">Action prévue</h3><p className="mt-1 text-sm">{presetPlannedAction.label}</p></div> : <div className="bg-white rounded-xl shadow p-4">
+      {presetPlannedAction ? <p className="px-1 text-sm text-gray-700"><span className="font-semibold">Action prévue</span> · {presetPlannedAction.label}</p> : <div className="bg-white rounded-xl shadow p-3">
         <h3 className="font-semibold text-gray-800 mb-3">Que se passe-t-il ?</h3>
 
         {selectedTypes.length > 0 && (
@@ -713,14 +714,13 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
         </div>
       </div>}
 
-      {/* Commentaire / photo / constaté par */}
-      <div className="bg-white rounded-xl shadow p-4 space-y-3">
+      <div className="bg-white rounded-xl shadow p-3 space-y-2">
         <div>
           <label className="text-xs text-gray-500 block mb-1">Commentaire (optionnel)</label>
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            rows={3}
+            rows={2}
             placeholder="Observations, contexte…"
             className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm resize-none"
           />
@@ -751,18 +751,20 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
 
       </div>
 
-      {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-3 py-2">{error}</div>
-      )}
-
-      <button
-        onClick={handleSubmit}
-        disabled={submitting}
-        className="w-full py-3 bg-blue-600 text-white rounded-xl font-semibold disabled:opacity-50 flex items-center justify-center gap-2"
-      >
-        {submitting ? <Loader2 size={16} className="animate-spin" /> : null}
-        {submitting ? "Enregistrement…" : presetPlannedAction ? "Enregistrer le traitement" : "Enregistrer l'événement"}
-      </button>
+      <div className="fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 mx-auto max-w-[40rem] space-y-2 rounded-xl border border-gray-200 bg-white p-2 shadow-lg print:hidden md:bottom-3">
+        {error && (
+          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>
+        )}
+        <button
+          type="button"
+          onClick={handleSubmit}
+          disabled={submitting}
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2 font-semibold text-white disabled:opacity-50"
+        >
+          {submitting ? <Loader2 size={16} className="animate-spin" /> : null}
+          {submitting ? "Enregistrement…" : presetPlannedAction ? "Enregistrer le traitement" : "Enregistrer l'événement"}
+        </button>
+      </div>
     </div>
   );
 }

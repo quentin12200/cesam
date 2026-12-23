@@ -4,8 +4,8 @@
   "description": "Gestion de troupeau — Samuel & Céline",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#15803d",
-  "theme_color": "#15803d",
+  "background_color": "#1f4d45",
+  "theme_color": "#1f4d45",
   "orientation": "portrait-primary",
   "icons": [
     {
