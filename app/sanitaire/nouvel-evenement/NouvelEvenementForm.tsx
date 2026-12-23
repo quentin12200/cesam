@@ -477,7 +477,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
     return <div className="bg-white rounded-xl shadow p-5 text-center space-y-3">
       <CheckCircle2 size={36} className="text-green-600 mx-auto"/>
       <p className="font-semibold">{cancelled.count} soin(s) prévu(s) annulé(s)</p>
-      <p className="text-sm text-gray-700">Aucun médicament enregistré. L'historique est conservé.</p>
+      <p className="text-sm text-gray-700">Aucun médicament enregistré. L’historique est conservé.</p>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <div className="flex flex-wrap justify-center gap-2">
         <button type="button" disabled={submitting} onClick={retour} className="min-h-11 rounded-lg bg-green-700 px-4 text-white">Retour</button>
