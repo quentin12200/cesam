@@ -1,4 +1,4 @@
-import AnimalDeathStatus from "./AnimalDeathStatus";
+import AnimalDeathStatus, { formatAnimalDeathStatus } from "./AnimalDeathStatus";
 import AnimalPostIt from "./AnimalPostIt";
 import { animalPostItId, lireAnimalPostIt } from "@/lib/animal-post-it";
 import { WeighingIcon } from "@/components/CesamActionIcons";
@@ -141,6 +141,7 @@ async function getExploitationDisplayConfig(): Promise<{
 }
 
 async function getAnimal(nutrav: string, onglet: string) {
+  const sortieVeau = { select: { date: true, type: true } } as const;
   // La consultation sanitaire ne doit pas lancer de synchronisation reproductive en écriture.
   if (onglet !== "sante") await syncAutomaticEchoRequests();
   return prisma.animal.findUnique({
@@ -150,7 +151,7 @@ async function getAnimal(nutrav: string, onglet: string) {
       taureau: { select: { id: true, nupere: true, nopere: true, traper: true, present: true } },
       groupe: { select: { id: true, nom: true, couleur: true } },
       veaux: {
-        select: { sevreFait: true, id: true, nutrav: true, nobovi: true, danais: true, sexbov: true, statut: true },
+        select: { sevreFait: true, id: true, nutrav: true, nobovi: true, danais: true, sexbov: true, statut: true, sortie: sortieVeau },
         orderBy: { danais: "desc" },
       },
       vaccinations: {
@@ -170,9 +171,9 @@ async function getAnimal(nutrav: string, onglet: string) {
       velagesVache: {
         orderBy: { date: "desc" },
         include: {
-          veau: { select: { nutrav: true, nobovi: true, danais: true, sexbov: true, statut: true, sevreFait: true, pereNomManuel: true, pereTravailManuel: true, taureau: { select: { nopere: true, nupere: true } } } },
+          veau: { select: { nutrav: true, nobovi: true, danais: true, sexbov: true, statut: true, sevreFait: true, sortie: sortieVeau, pereNomManuel: true, pereTravailManuel: true, taureau: { select: { nopere: true, nupere: true } } } },
           gestation: { select: { saillie: { select: { taureau: { select: { nopere: true, nupere: true } } } } } },
-          veauxDetails: { include: { animal: { select: { nutrav: true, nobovi: true, danais: true, sexbov: true, statut: true, sevreFait: true, pereNomManuel: true, pereTravailManuel: true, taureau: { select: { nopere: true, nupere: true } } } } } },
+          veauxDetails: { include: { animal: { select: { nutrav: true, nobovi: true, danais: true, sexbov: true, statut: true, sevreFait: true, sortie: sortieVeau, pereNomManuel: true, pereTravailManuel: true, taureau: { select: { nopere: true, nupere: true } } } } } },
         },
       },
       velageVeau: {
@@ -629,6 +630,9 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
         title: "Vêlage",
         calves: calves.map(({key, calf, number, name, sex, stillborn}) => {
           const sexe = calf?.sexbov ?? sex;
+          const deathStatus = !stillborn && calf?.sortie?.type === "MORT"
+            ? formatAnimalDeathStatus({ date: calf.sortie.date, naissance: calf.danais, femelle: sexe === "F" })
+            : undefined;
           const label = [calf?.nutrav ?? number, calf?.nobovi?.trim() || name?.trim()].filter(Boolean).join(" ");
           const father = calf?.taureau?.nopere?.trim() || calf?.taureau?.nupere?.trim()
             || calf?.pereNomManuel?.trim() || calf?.pereTravailManuel?.trim()
@@ -639,8 +643,9 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
             key,
             href: calf ? withReturnTo(`/troupeau/${encodeURIComponent(calf.nutrav)}`, tabHref("identite") + "#titre-frise") : undefined,
             label: label || "Veau sans numéro",
+            deathStatus,
             details: [sexe === "M" || sexe === "F" ? sexe : null,
-              stillborn ? "Mort-né" : calf && calf.danais <= dateFrise ? formatAgeTerrain(calf.danais, dateFrise) : null,
+              stillborn ? "Mort-né" : !deathStatus && calf && calf.danais <= dateFrise ? formatAgeTerrain(calf.danais, dateFrise) : null,
               father ? `Père : ${father}` : null].filter(Boolean).join(" · "),
           };
         }),
@@ -1104,7 +1109,11 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
                                     >
                                       <span className="font-mono font-semibold">{veau.nutrav}</span>
                                       {veau.nobovi && <span className="min-w-0 break-words">{veau.nobovi}</span>}
-                                      <span className="ml-auto text-xs text-slate-600">{(veau.sexbov === "M" || veau.sexbov === "F") && `${veau.sexbov} · `}{formatAgeTerrain(veau.danais)} · né le {formatDate(veau.danais)}</span>
+                                      {veau.sortie?.type === "MORT" ? (
+                                        <span className="ml-auto"><AnimalDeathStatus date={veau.sortie.date} naissance={veau.danais} femelle={veau.sexbov === "F"} /></span>
+                                      ) : (
+                                        <span className="ml-auto text-xs text-slate-600">{(veau.sexbov === "M" || veau.sexbov === "F") && `${veau.sexbov} · `}{formatAgeTerrain(veau.danais)} · né le {formatDate(veau.danais)}</span>
+                                      )}
                                     </Link>
                                   </li>
                                 ))}
