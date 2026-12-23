@@ -509,7 +509,7 @@ async function VersionV4({ data, notesTerrain, lotBoucles }: {
     </div>
     <Link href="/?vue=classique" className="text-sm underline">Retrouver l’ancien accueil</Link>
   </div>;
-  return <AccueilV4Live tasks={tasks} todayIso={todayIso} heat={heat} reminders={rappels.length?<RappelsVelage rappels={rappels}/>:null} weighing={weighing} vaccines={<VaccinsAccueil actions={vaccinsAccueil} aujourdHui={todayIso} lireDecisions={true} lienDirect/>} followUp={followUp}/>;
+  return <AccueilV4Live tasks={tasks} todayIso={todayIso} heat={heat} heatObserved={data.activeHeats.length} heatReturns={data.heatReturnReminders.length} reminders={rappels.length?<RappelsVelage rappels={rappels}/>:null} weighing={weighing} vaccines={<VaccinsAccueil actions={vaccinsAccueil} aujourdHui={todayIso} lireDecisions={true} lienDirect/>} followUp={followUp}/>;
 }
 
 interface PageProps {

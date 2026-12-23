@@ -322,13 +322,13 @@ export default function VaccinsAccueil({ actions, aujourdHui, lireDecisions, lie
         </div>
       )}
       {organiser && <p className="mb-2 rounded-lg bg-[#edf3ec] px-3 py-2 text-xs text-[#275a43]">Glisse les icônes ou utilise les flèches. Déplace-les aussi d’un groupe à l’autre.</p>}
-      <div className="space-y-3">
+      <div className="space-y-2">
       {categories.map(groupe => {
         const membres = visibles.filter(v => v.groupe === groupe);
         if (!membres.length && !organiser) return null;
         return <section key={groupe} data-vaccin-groupe={groupe} className={`rounded-xl ${organiser ? "border border-dashed p-2 " + (survol === groupe ? "border-[#275a43] bg-[#edf3ec]" : "border-[#c9d8cb]") : "border-t border-[#edf0eb] pt-2"}`}>
           <h4 className="mb-1.5 px-1 text-[11px] font-bold uppercase tracking-[.12em] text-[#52665a]">{groupe}</h4>
-          <div className="grid min-h-12 grid-cols-3 gap-x-1 gap-y-2 sm:grid-cols-4 xl:grid-cols-5">
+          <div className="grid gap-x-1 gap-y-1" style={{gridTemplateColumns:"repeat(auto-fill,minmax(74px,1fr))"}}>
             {membres.map(({ nom, court, details }, index) => {
           const prioritaire = details[0];
           const rang = rangAccueil(prioritaire);
@@ -357,9 +357,9 @@ export default function VaccinsAccueil({ actions, aujourdHui, lireDecisions, lie
               onClick={() => { if (!organiser) { if (lienDirect) router.push(lienFocusVaccin({type:prioritaire.type==="FIN_PROCHE"?"PRETS":prioritaire.type,vaccin:nom,jour:prioritaire.jours})); else setOuvert(active ? null : nom); } }}
               onPointerDown={e => debutGlisse(e, nom)} onPointerMove={pendantGlisse} onPointerUp={finGlisse} onPointerCancel={annulerGlisse}
               className={`group flex w-full min-w-0 flex-col items-center rounded-2xl px-1 pb-1.5 pt-1 text-center transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${organiser ? "touch-none cursor-grab active:cursor-grabbing" : active ? "bg-[#f0f3ee]" : "hover:bg-[#f7f8f5]"}`}>
-              <span className={`relative mb-1.5 grid size-[3.55rem] shrink-0 place-items-center rounded-[1.05rem] border text-[1.15rem] font-black tracking-[-0.06em] shadow-[0_3px_8px_rgba(27,54,43,.07)] transition group-hover:-translate-y-0.5 sm:size-16 ${critique ? "border-[#fac9ca] bg-[#fee2e2] text-[#a51e29]" : proche ? "border-[#f9dd85] bg-[#fff4cc] text-[#945500]" : "border-[#dbe4d9] bg-[#edf2e9] text-[#275a43]"}`}>
+              <span className={`relative mb-1 grid size-12 shrink-0 place-items-center rounded-[0.85rem] border text-base font-black tracking-[-0.06em] shadow-[0_3px_8px_rgba(27,54,43,.07)] transition group-hover:-translate-y-0.5 ${critique ? "border-[#fac9ca] bg-[#fee2e2] text-[#a51e29]" : proche ? "border-[#f9dd85] bg-[#fff4cc] text-[#945500]" : "border-[#dbe4d9] bg-[#edf2e9] text-[#275a43]"}`}>
                 <span className={monogramme(nom, court).length >= 4 ? "text-sm" : ""}>{monogramme(nom, court)}</span>
-                <span className={`absolute -right-2 -top-1.5 inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-bold tracking-normal tabular-nums ring-2 ring-white ${badge}`}>{prioritaire.nombre}</span>
+                <span className={`absolute -right-2 -top-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-bold tracking-normal tabular-nums ring-2 ring-white ${badge}`}>{prioritaire.nombre}</span>
               </span>
               <span className="line-clamp-2 max-w-full break-words text-xs font-bold leading-tight text-[#193e33]">{court}</span>
               <span className={`mt-1 text-[10px] leading-tight ${critique ? "font-bold text-[#b91c2c]" : proche ? "font-semibold text-[#995500]" : "font-medium text-[#52665a]"}`}>{courtStatut}</span>
