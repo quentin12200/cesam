@@ -134,7 +134,7 @@ export async function getPreparationsVaccinales(date = new Date()): Promise<Grou
           where: { gestation: { is: { dateVelagePrevue: { not: null }, etat: { in: ["VERT", "ROSE"] } } } },
           orderBy: { date: "desc" },
           take: 1,
-          select: { gestation: { select: { id: true, dateVelagePrevue: true } } },
+          select: { date: true, gestation: { select: { id: true, dateVelagePrevue: true } } },
         },
         vaccinations: { select: { date: true, vaccin: true, medicamentId: true, protocoleId: true, etapeProtocoleId: true, gestationId: true, statut: true } },
         // Un vaccin peut être saisi comme simple Traitement (hors séance structurée) : il doit
@@ -182,7 +182,7 @@ export async function getPreparationsVaccinales(date = new Date()): Promise<Grou
         : protocole.etapes.some((etape) => etape.reference === "VELAGE");
       const interpretation = interpreterHistoriqueVaccinal(actes,
         { ...correspondanceHistorique, etapes: protocole.etapes, configurationQuestionnaireJson: protocole.configurationQuestionnaireJson },
-        { protocoleLieAuVelage, medicamentPartage, gestationId: gestation?.id ?? null });
+        { protocoleLieAuVelage, medicamentPartage, gestationId: gestation?.id ?? null, dateSaillieCourante: animal.saillies[0]?.date ?? null });
       const historiqueRattache = interpretation.historique;
       const vaccinations = interpretation.vaccinations;
       const acteInfere = interpretation.acteInfere;

@@ -378,6 +378,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
     categorie: getCategorie(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie),
     nombreVelages: animal.velagesVache.length, groupeNom: animal.groupe?.nom ?? null,
     gestationId: confirmedGestation?.id ?? null, dateVelagePrevueIso: confirmedGestation?.dateVelagePrevue?.toISOString() ?? null,
+    dateSaillieCouranteIso: confirmedGestation ? currentBreeding?.date?.toISOString() ?? null : null,
     statutsProtocoles: animal.statutsProtocolesVaccinaux.map(s => ({ ...s, statut: s.statut as StatutProtocoleVaccinal })),
     actes: actesVaccinaux,
   }], gridProtocols, []);

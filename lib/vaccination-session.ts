@@ -39,8 +39,18 @@ export function vaccinationAppartientAuCycleCourant(
   protocoleLieAuVelage: boolean,
   vaccinationGestationId: string | null,
   gestationIdCourante: string | null | undefined,
+  dateVaccination?: Date | null,
+  dateSaillieCourante?: Date | null,
 ): boolean {
-  return !protocoleLieAuVelage || vaccinationGestationId === gestationIdCourante;
+  if (!protocoleLieAuVelage) return true;
+  if (!gestationIdCourante || vaccinationGestationId !== gestationIdCourante) return false;
+  // Un rattachement peut avoir été enregistré rétrospectivement sur la mauvaise gestation.
+  // Un acte antérieur à la saillie ne peut jamais valider le cycle courant.
+  const jour = (d: Date) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(d);
+  if (dateVaccination && dateSaillieCourante && Number.isFinite(dateVaccination.getTime()) && Number.isFinite(dateSaillieCourante.getTime())) {
+    return jour(dateVaccination) >= jour(dateSaillieCourante);
+  }
+  return true;
 }
 
 export function regrouperActesVaccinaux<T>(

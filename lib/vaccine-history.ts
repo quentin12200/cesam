@@ -117,7 +117,7 @@ export function vaccinationsSansEtapeFiable<T extends VaccinationHistorique>(
  * ou à confirmer. Utilisée avant le planner, y compris pour un questionnaire. */
 export function interpreterHistoriqueVaccinal<T extends VaccinationHistorique>(
   actes: readonly T[], protocole: ProtocoleHistorique & { noms: readonly string[]; medicamentIds: readonly string[] },
-  options: { protocoleLieAuVelage: boolean; medicamentPartage: boolean; gestationId: string | null },
+  options: { protocoleLieAuVelage: boolean; medicamentPartage: boolean; gestationId: string | null; dateSaillieCourante?: Date | null },
 ) {
   const ids = protocole.etapes.map((e) => e.id);
   const configurationEtapes = { etapes: protocole.etapes.map((etape) => ({
@@ -141,7 +141,7 @@ export function interpreterHistoriqueVaccinal<T extends VaccinationHistorique>(
   return {
     acteInfere,
     historique,
-    vaccinations: historique.filter((v) => vaccinationAppartientAuCycleCourant(options.protocoleLieAuVelage, v.gestationId ?? null, options.gestationId)),
+    vaccinations: historique.filter((v) => vaccinationAppartientAuCycleCourant(options.protocoleLieAuVelage, v.gestationId ?? null, options.gestationId, v.date, options.dateSaillieCourante)),
     aConfirmer: [...vaccinationsSansEtapeFiable(actes, { ...protocole, etapeIds: ids }).filter((v) => v !== acteInfere), ...incompatibles],
   };
 }

@@ -22,7 +22,7 @@ export async function chargerGrilleVaccinale(){
           where: { gestation: { is: { etat: { in: ["VERT", "ROSE"] } } } },
           orderBy: { date: "desc" },
           take: 1,
-          select: { gestation: { select: { id: true, dateVelagePrevue: true } } },
+          select: { date: true, gestation: { select: { id: true, dateVelagePrevue: true } } },
         },
         vaccinations: { where: { statut: "FAIT" }, select: { id: true, vaccin: true, date: true, statut: true, voie: true, dose: true, medicamentId: true, protocoleId: true, etapeProtocoleId: true, gestationId: true }, orderBy: { date: "asc" } },
         // Un vaccin peut être saisi comme simple Traitement (hors séance structurée) : il doit
@@ -53,6 +53,7 @@ export async function chargerGrilleVaccinale(){
       mereLiee: Boolean(animal.mere),
       categorie, nombreVelages: animal._count.velagesVache, groupeNom: animal.groupe?.nom ?? null,
       gestationId: gestation?.id ?? null, dateVelagePrevueIso: gestation?.dateVelagePrevue?.toISOString() ?? null,
+      dateSaillieCouranteIso: animal.saillies[0]?.date?.toISOString() ?? null,
       statutsProtocoles: animal.statutsProtocolesVaccinaux.map((statut) => ({
         protocoleId: statut.protocoleId,
         statut: statut.statut as StatutProtocoleVaccinal,

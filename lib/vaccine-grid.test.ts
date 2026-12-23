@@ -365,6 +365,17 @@ test("PALUCHE : l'entretien CRYPTIUM historique reste visible et seul l'entretie
   assert.equal(actesHistoriquesEtape(ligne.actes.map((acte) => ({ ...acte, date: acte.date.toISOString() })), entretien.id).length, 1);
   assert.equal(ligne.actes.some((acte) => acte.date.getTime() === entretienHistorique.getTime() && acte.etapeProtocoleId === entretien.id), true);
   assert.deepEqual(extraireActionsPrevues(grille).map((action) => ({ etapeId: action.etapeId, statut: action.statut })), [{ etapeId: entretien.id, statut: "A_FAIRE" }]);
+  // Un ancien rappel attaché par erreur à la gestation actuelle ne couvre pas ce vêlage.
+  const contexteTamaris = { ...paluche, dateSaillieCouranteIso: "2026-04-28T12:00:00Z", dateVelagePrevueIso: "2027-02-07T12:00:00Z", actes: paluche.actes.map(a => ({...a,date:new Date("2026-02-19T12:00:00Z"),gestationId:paluche.gestationId})) };
+  const tamaris = construireGrilleVaccinale([contexteTamaris], [protocole], [], new Date("2026-12-23T12:00:00Z"));
+  assert.equal(tamaris.lignes[0].cellules[entretien.id].statut,"A_FAIRE");
+  assert.equal(tamaris.lignes[0].cellules[entretien.id].actes.length,0);
+  assert.equal(tamaris.lignes[0].actes.length,1);
+  assert.deepEqual(extraireActionsPrevues(tamaris).map(a=>a.etapeId),[entretien.id]);
+  assert.equal(extraireActionsPrevues(tamaris)[0].dateMax.toISOString().slice(0,10),"2027-01-17");
+  const faitCourant = construireGrilleVaccinale([{...contexteTamaris,actes:[...contexteTamaris.actes,{...contexteTamaris.actes[0],date:new Date("2026-12-20T12:00:00Z")}]}],[protocole],[],new Date("2026-12-23T12:00:00Z"));
+  assert.equal(faitCourant.lignes[0].cellules[entretien.id].statut,"FAIT");
+  assert.equal(extraireActionsPrevues(faitCourant).length,0);
 });
 
 test("un entretien du cycle courant acquiert l'initial et ne crée aucune nouvelle échéance", () => {
@@ -753,6 +764,10 @@ test("ROTAVEC : une seule colonne et une nouvelle dose pour chaque gestation", (
     [protocole], [], new Date("2026-11-13T12:00:00Z"));
   assert.equal(fait.lignes[0].cellules[dose.id].statut, "FAIT");
   assert.equal(extraireActionsPrevues(fait).filter((a) => a.etapeId === dose.id).length, 0);
+  const mauvaisLien = construireGrilleVaccinale([animal({...contexte,dateSaillieCouranteIso:"2026-03-01T12:00:00Z",actes:[{...ancienneInjection,gestationId:"g-2026"}]})],[protocole],[],new Date("2026-11-13T12:00:00Z"));
+  assert.notEqual(mauvaisLien.lignes[0].cellules[dose.id].statut,"FAIT");
+  assert.equal(mauvaisLien.lignes[0].actes.length,1);
+  assert.equal(extraireActionsPrevues(mauvaisLien).filter(a=>a.etapeId===dose.id).length,1);
 
   const gestationSuivante = construireGrilleVaccinale([animal({ ...contexte, gestationId: "g-2027",
     dateVelagePrevueIso: "2027-12-15T12:00:00Z", actes: [ancienneInjection, nouvelleInjection] })],

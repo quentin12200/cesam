@@ -868,8 +868,9 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
     })() : saisieLibre
       ? <div className="text-center text-[10px] text-gray-600"><span className="block">Sans protocole</span><button type="button" disabled={!disponible} aria-pressed={selectionne} onClick={() => basculerActe(ligne, etape)} title="Enregistrer une vaccination faite sans échéance calculée" className={`mt-0.5 min-h-9 rounded border border-gray-400 bg-gray-50 px-2 font-semibold text-gray-800 ${selectionne ? "ring-2 ring-gray-700" : ""} disabled:cursor-not-allowed disabled:opacity-50`}>{selectionne ? "☑" : "+"} enregistrer</button></div>
       : null;
+    const uniquementAnciens = cellule.historiquesAValider.length > 0 && cellule.historiquesAValider.every(h=>h.raison.startsWith("Acte réel rattaché à une autre gestation"));
     const aRattacher = cellule.historiquesAValider.length > 0 && bloc
-      ? <button type="button" title="Historique à rattacher" onClick={() => ouvrirHistorique(ligne, bloc, etape)} className="vaccin-print-hidden flex min-h-9 w-full items-center justify-center rounded border-2 border-amber-700 bg-amber-50 px-1 text-[11px] font-bold text-amber-950">À rattacher</button>
+      ? <button type="button" title={uniquementAnciens ? "Ancien cycle : voir les injections sans valider la gestation actuelle" : "Historique à rattacher"} onClick={() => ouvrirHistorique(ligne, bloc, etape)} className={uniquementAnciens ? "vaccin-print-hidden block w-full text-center text-[10px] text-slate-600 underline" : "vaccin-print-hidden flex min-h-9 w-full items-center justify-center rounded border-2 border-amber-700 bg-amber-50 px-1 text-[11px] font-bold text-amber-950"}>{uniquementAnciens ? "Historique" : "À rattacher"}</button>
       : null;
 
     const libellesCriteres = {
@@ -878,11 +879,9 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
     const raisonsHorsCible = cellule.raisonsHorsCible ?? [];
     const motifSansEcheance = !cellule.aValider && cellule.statut === "VIDE" && !historiqueEtape.length && cellule.motifSansEcheance
       ? cellule.motifSansEcheance === "HORS_CIBLE"
-        ? <details className="rounded border border-amber-500 bg-amber-50 px-1 py-1 text-center text-[10px] font-semibold text-amber-950">
-            <summary className="cursor-pointer" title="Ouvrir les critères du protocole qui excluent cet animal">
-              Hors cible : {raisonsHorsCible.length ? [...new Set(raisonsHorsCible.map((raison) => libellesCriteres[raison.critere]))].join(", ") : "vérifier"}
-            </summary>
-            <div className="mt-1 space-y-1 border-t border-amber-200 pt-1 text-left font-normal">
+        ? <details className="text-center text-[10px] text-gray-500">
+            <summary className="cursor-pointer list-none text-gray-400" aria-label="Hors cible : consulter les critères du protocole" title="Hors cible : consulter les critères">—</summary>
+            <div className="mt-1 space-y-1 border-t border-gray-200 pt-1 text-left font-normal"><p className="font-semibold">Hors cible : {raisonsHorsCible.length ? [...new Set(raisonsHorsCible.map((raison) => libellesCriteres[raison.critere]))].join(", ") : "vérifier"}</p>
               {raisonsHorsCible.length
                 ? raisonsHorsCible.map((raison, index) => <p key={index}>{raison.detail}</p>)
                 : <p>Vérifie la catégorie, le sexe, la gestation, le lot et le rang de vêlage définis dans le protocole.</p>}

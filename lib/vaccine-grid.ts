@@ -16,6 +16,7 @@ import type { ActeVaccination } from "./vaccine-acts.ts";
 import { medicamentCompatibleAvecEtape } from "./vaccine-attachment.ts";
 import { protocoleInitialAcquisDepuisHistorique } from "./vaccine-statut.ts";
 import { rotavecUneDoseParGestation } from "./rotavec-cycle.ts";
+import { vaccinationAppartientAuCycleCourant } from "./vaccination-session.ts";
 
 export interface EtapeGrille extends EtapeVaccinaleConfig {
   medicamentId: string | null;
@@ -65,6 +66,7 @@ export interface AnimalGrille {
   groupeNom: string | null;
   gestationId: string | null;
   dateVelagePrevueIso: string | null;
+  dateSaillieCouranteIso?: string | null;
   /** Statuts existants, lus uniquement : la grille ne les modifie jamais. */
   statutsProtocoles?: readonly { protocoleId: string; statut: StatutProtocoleVaccinal; brancheInitialeId?: string | null }[];
   /** Historique déjà fusionné (Vaccination + Traitement VACCIN), voir lib/vaccine-acts.ts. */
@@ -358,7 +360,7 @@ function celluleProtocole(
   };
   const interpretation = interpreterHistoriqueVaccinal(animal.actes, {
     ...correspondanceHistorique, etapes, configurationQuestionnaireJson: protocole.configurationQuestionnaireJson,
-  }, { protocoleLieAuVelage, medicamentPartage: medicamentPartageEntreProtocoles(protocole, protocoles), gestationId: animal.gestationId });
+  }, { protocoleLieAuVelage, medicamentPartage: medicamentPartageEntreProtocoles(protocole, protocoles), gestationId: animal.gestationId, dateSaillieCourante: animal.dateSaillieCouranteIso ? new Date(animal.dateSaillieCouranteIso) : null });
   const actesHistoriquesDuProtocole = interpretation.historique;
   const actesUtiles = interpretation.vaccinations;
   // Les statuts « acquis » sont globaux à la vache, pas à sa nouvelle gestation.
@@ -399,7 +401,7 @@ function celluleProtocole(
     // Les faits déjà structurés d'une autre gestation restent visibles sans couvrir ce cycle.
     for (const acte of interpretation.historique.filter((v) => !actesUtiles.includes(v))) {
       const cellule = cellules.get(acte.etapeProtocoleId!);
-      if (cellule) cellule.historiquesAValider.push(versHistorique(acte, "Acte réel rattaché à une autre gestation : il ne couvre pas le cycle courant."));
+      if (cellule) cellule.historiquesAValider.push(versHistorique(acte, "Acte réel rattaché à une autre gestation : il ne couvre pas le cycle courant (identifiant ou date de saillie)."));
     }
     if (interpretation.aConfirmer.length && etapes[0]) {
       for (const [id, cellule] of cellules) {
@@ -567,7 +569,7 @@ export function construireGrilleVaccinale(
       const actes = animal.actes.filter((acte) => acte.statut === "FAIT" &&
         (acte.medicamentId ? acte.medicamentId === medicamentId :
           etape.medicaments.some((m) => nomVaccinComparable(m.medicament.nom) === nomVaccinComparable(acte.vaccin))) &&
-        acte.gestationId === animal.gestationId)
+        vaccinationAppartientAuCycleCourant(true, acte.gestationId, animal.gestationId, acte.date, animal.dateSaillieCouranteIso ? new Date(animal.dateSaillieCouranteIso) : null))
         .sort((a, b) => b.date.getTime() - a.date.getTime());
       if (!actes.length) {
         // Un ancien FAIT n'atteste pas la gestation actuelle.
