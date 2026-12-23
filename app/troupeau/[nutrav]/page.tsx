@@ -1,3 +1,4 @@
+import AnimalDeathStatus from "./AnimalDeathStatus";
 import AnimalPostIt from "./AnimalPostIt";
 import { animalPostItId, lireAnimalPostIt } from "@/lib/animal-post-it";
 import FicheVacheTerrain from "./FicheVacheTerrain";
@@ -223,6 +224,8 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
   ]);
 
   if (!animal) notFound();
+  const deces = animal.sortie?.type === "MORT" ? animal.sortie : null;
+  const statutDeces = deces && <AnimalDeathStatus date={deces.date} naissance={animal.danais} femelle={animal.sexbov === "F"} />;
   const noteEpinglee = await prisma.noteTerrain.findUnique({ where: { id: animalPostItId(animal.id) }, select: { texte: true } });
   // Read-only, using existing animal, weighing and exit records.
   const growthAnimals = onglet === "identite" && animal.veaux.length > 0
@@ -462,10 +465,10 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${getCategorieColor(getCategorie(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie))}`}>
                 {getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie)}
               </span>
-              <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">{formatAge(animal.danais)}</span>
+              {statutDeces || <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">{formatAge(animal.danais)}</span>}
               <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">{animal.sexbov === "F" ? "Femelle" : "Mâle"}</span>
-              {etat && <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${getBadgeClass(etat)}`}>{getEtatLabel(etat)}</span>}
-              {animal.demandesEchographie.length > 0 && (
+              {!deces && etat && <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${getBadgeClass(etat)}`}>{getEtatLabel(etat)}</span>}
+              {!deces && animal.demandesEchographie.length > 0 && (
                 <EchoStatusBadge
                   nutrav={animal.nutrav}
                   canCancel={activeEchoRequest?.origine === "MANUELLE"}
@@ -473,7 +476,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
                   saillieDate={currentBreeding?.date.toISOString() ?? null}
                 />
               )}
-              {animal.statut !== "ACTIF" && (
+              {!deces && animal.statut !== "ACTIF" && (
                 <span className="rounded-full bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-600">{animal.statut}</span>
               )}
             </div>
