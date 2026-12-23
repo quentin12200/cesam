@@ -140,6 +140,8 @@ export default function ChaleursHistory({ initialChaleurs, testReproEnabled, inl
     }
   }
 
+  if (inlineTrigger && chaleurs.length === 0) return null;
+
   return (
     <>
       {inlineTrigger ? (
