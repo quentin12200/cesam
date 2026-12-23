@@ -39,14 +39,14 @@ export default function AccueilV4(){
  const pending=tasks.filter(t=>!done.includes(t.id));
  const daily=pending.filter(t=>t.day===day);
  const today=pending.filter(t=>t.day===0);
- const due=today.filter(t=>t.kind!=="identification");
+ const todayCount=(kind:Kind)=>today.filter(t=>t.kind===kind).reduce((n,t)=>n+t.count,0);
+ const lateCount=today.filter(t=>t.kind==="velage"&&t.late).length;
+ const todayVaccine=today.filter(t=>t.kind==="vaccin").map(t=>t.title).join(" · ");
  const upcoming=pending.filter(t=>t.day!==null && t.day>day).sort((a,b)=>(a.day??0)-(b.day??0));
  const ready=pending.filter(t=>t.day===null&&t.kind==="vaccin"&&(group==="Tous"||t.group===group));
  const work=pending.filter(t=>t.day===null&&t.kind!=="vaccin");
  const priority=daily.filter(t=>t.kind!=="identification");
  const extra=daily.filter(t=>t.kind==="identification");
- const progress=tasks.filter(t=>t.day===0).length-today.length;
- const total=tasks.filter(t=>t.day===0).length;
  function card(t:Task){
   const Icon=meta[t.kind].icon;
   return <button key={t.id} className={"task "+(t.late?"late":"")} onClick={()=>setActive(t)}><span className="glyph" style={{background:meta[t.kind].color}}><Icon size={20} strokeWidth={1.8}/></span><span className="task-main"><span className="eyebrow">{meta[t.kind].label}</span><strong>{t.title}</strong><small>{t.subtitle}</small></span><span className="task-count"><b>{t.count}</b><small>{t.unit}</small></span><ChevronRight size={17} className="chev"/></button>
@@ -55,16 +55,18 @@ export default function AccueilV4(){
  <div className="wrap">
  <section className="hero">
   <div className="herotop"><div className="date"><span className="live"/> MERCREDI 23 DÉCEMBRE <span className="demo">V4 · DÉMO</span></div><button className="reset" onClick={()=>{setDone([]);setDay(0);setActive(null);setGroup("Tous")}} aria-label="Réinitialiser la simulation"><RefreshCw size={15}/></button></div>
-  <div className="headline">
-   <div className="caption-group"><h1><span className="priority-number">{due.length}</span> <span className="priority-label">{due.length===1?"priorité":"priorités"}<small>aujourd’hui</small></span></h1><div className="hero-upcoming"><span className="dot amber"/> {pending.filter(t=>t.day!==null&&t.day>0).length} à venir cette semaine</div></div>
-   <div className="ring" style={{background:"conic-gradient(#d3ed9c "+progress/total*100+"%, #ffffff19 0)"}}><div><b>{progress}<i>/{total}</i></b><small>traitées</small></div></div>
+  <div className="today-summary" aria-label="Actions aujourd’hui">
+   <div className="summary-cell"><strong>{todayCount("velage")}</strong><b>{todayCount("velage")===1?"Vêlage":"Vêlages"}</b><small className={lateCount?"summary-late":""}>{lateCount?lateCount+" terme dépassé"+(lateCount>1?"s":""):"À surveiller"}</small></div>
+   <div className="summary-cell"><strong>{todayCount("vaccin")}</strong><b>À vacciner</b><small>{todayVaccine||"Aucun vaccin"}</small></div>
+   <div className="summary-cell"><strong>{todayCount("soin")}</strong><b>{todayCount("soin")===1?"Soin":"Soins"}</b><small>À faire</small></div>
   </div>
+  {todayCount("identification")>0&&<div className="summary-other"><Tag size={13}/> {todayCount("identification")} veau{todayCount("identification")>1?"x":""} à boucler</div>}
  </section>
  <section className="timeline" aria-label="Échéances sur sept jours"><div className="sectiontop timeline-title"><h2>7 jours</h2><span>Choisis un jour <ArrowDownRight size={13}/></span></div>
  <div className="days">{dates.map((d,i)=>{const a=pending.filter(t=>t.day===i);return <button key={i} aria-pressed={i===day} className={"day "+(i===day?"selected":"")} onClick={()=>setDay(i)}><span>{i===0?"Auj.":d.split(" ")[0]}</span><b>{23+i}</b><div className="daybars" aria-hidden="true">{a.length?Array.from({length:Math.min(a.length,5)},(_,n)=><i key={n} style={{background:i===0?"#fa8673":"#eab16d"}}/>):<i className="emptybar"/>}</div><small className="daycount">{a.length||"–"}</small></button>})}</div>
  </section>
  <div className="dashboard">
- <section className="focus"><div className="sectiontop"><h2>{day===0?"À faire aujourd’hui":dates[day]}</h2><span className="pill">{daily.length} échéances</span></div>
+ <section className="focus"><div className="sectiontop"><h2>{day===0?"À faire aujourd’hui":dates[day]}</h2></div>
  {priority.length?<div className="focuscards">{priority.map(card)}</div>:<div className="quiet"><Check size={23}/> Aucune échéance prioritaire ce jour.</div>}
  {extra.length>0&&<div className="extra">{extra.map(card)}</div>}
  </section>
@@ -81,7 +83,14 @@ export default function AccueilV4(){
  @media(max-width:680px){.cesam-v4{padding:8px 10px 60px}.cesam-v4 .hero{border-radius:17px;padding:10px 12px}.cesam-v4 .headline{padding:7px 0 0}.cesam-v4 .headline h1 .priority-number{font-size:39px}.cesam-v4 .headline h1 .priority-label{font-size:19px}.cesam-v4 .ring{width:61px}.cesam-v4 .ring b{font-size:23px}.cesam-v4 .ring small{font-size:8px}.cesam-v4 .timeline{margin:10px 0 13px}.cesam-v4 .day{border-radius:10px;min-height:48px}.cesam-v4 .day>b{font-size:17px}.cesam-v4 .day>span{font-size:9px}.cesam-v4 .focus .sectiontop h2{font-size:16px}.cesam-v4 .task{padding:7px 9px;min-height:57px;gap:8px}.cesam-v4 .task-main strong{font-size:16px}.cesam-v4 .glyph{width:32px;height:32px;border-radius:9px}.cesam-v4 .task-count b{font-size:22px}
  }
  @media(max-width:350px){.cesam-v4 .date{font-size:8px;gap:4px}.cesam-v4 .headline h1 .priority-label{font-size:17px}.cesam-v4 .demo{font-size:8px}}
-
+ .cesam-v4 .today-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:9px 0 0}
+ .cesam-v4 .summary-cell{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;min-width:0;background:#ffffff0d;border:1px solid #ffffff20;border-radius:12px;padding:8px 10px}
+ .cesam-v4 .summary-cell strong{font-size:30px;font-weight:800;line-height:1;letter-spacing:-.06em;color:#d3ed9c}
+ .cesam-v4 .summary-cell b{font-size:13px;font-weight:750;color:#f4f6ed;line-height:1.15}
+ .cesam-v4 .summary-cell small{font-size:10px;color:#d2e3cf;line-height:1.15}
+ .cesam-v4 .summary-cell .summary-late{color:#ffb6a4;font-weight:750}
+ .cesam-v4 .summary-other{font-size:11px;color:#d9e7d4;display:flex;align-items:center;gap:5px;margin:8px 1px 0}
+ @media(max-width:680px){.cesam-v4 .summary-cell{padding:7px 8px;gap:2px}.cesam-v4 .summary-cell strong{font-size:27px}.cesam-v4 .summary-cell b{font-size:12px}.cesam-v4 .summary-cell small{font-size:10px}.cesam-v4 .today-summary{gap:5px;margin-top:6px}.cesam-v4 .summary-other{margin-top:5px}}
  `}</style>
  </main>
 }
