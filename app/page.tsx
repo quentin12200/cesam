@@ -1,4 +1,14 @@
 import CalvingIcon from "@/components/CalvingIcon";
+import AccueilV4Live, { type Task } from "@/app/components/AccueilV4Live";
+import VaccinsAccueil from "@/app/components/VaccinsAccueil";
+import RappelsVelage from "@/app/components/RappelsVelage";
+import { getGestationCalendar, getRappelsVelage } from "@/lib/gestation-calendar";
+import { ANIMAL_POST_IT_PREFIX } from "@/lib/animal-post-it";
+import { chargerGrilleVaccinale } from "@/lib/vaccine-grid-data";
+import { extraireActionsPrevues } from "@/lib/vaccine-grid";
+import { cleEcheance } from "@/lib/vaccine-agenda-decisions";
+import { ecartJoursVaccin, jourVaccinAccueil, type ActionVaccinAccueil } from "@/lib/vaccine-home-summary";
+import { getReproductionListData } from "@/lib/reproduction-list-data";
 import { ECHO_ACTION_CATEGORY } from "@/lib/echo-session-extras";
 import { effectiveManualReproduction } from "@/lib/calving-reproduction-reset";
 import BackButton from "@/app/components/BackButton";
@@ -45,8 +55,8 @@ import {
   Scale,
   } from "lucide-react";
 
-async function getDashboardData() {
-  await syncAutomaticEchoRequests();
+async function getDashboardData(readOnly = false) {
+  if (!readOnly) await syncAutomaticEchoRequests();
   const now = new Date();
   const sevenDaysLater = addDays(now, 7);
   const thirtyDaysLater = addDays(now, 30);
@@ -94,7 +104,7 @@ async function getDashboardData() {
       include: { vaccinations: { select: { vaccin: true, date: true } } },
     }),
     prisma.evenementSanitaire.findMany({
-      where: { resolu: false },
+      where: { resolu: false, ...(readOnly ? { animal: { statut: "ACTIF" } } : {}) },
       orderBy: { date: "desc" },
       select: {
         id: true,
@@ -376,18 +386,126 @@ async function getNotesTerrain() {
   }
 }
 
+
+async function VersionV4({ data, notesTerrain, lotBoucles }: {
+  data: Awaited<ReturnType<typeof getDashboardData>>;
+  notesTerrain: Awaited<ReturnType<typeof getNotesTerrain>>;
+  lotBoucles: Awaited<ReturnType<typeof obtenirLotBouclesActif>>;
+}) {
+  const now = new Date();
+  const todayIso = jourVaccinAccueil(now);
+  const dayOf = (d: Date | string) => ecartJoursVaccin(new Date(d), todayIso);
+  const tasks: Task[] = [];
+  const [calendrier, { grille }, reproduction] = await Promise.all([
+    getGestationCalendar(), chargerGrilleVaccinale(), getReproductionListData(false),
+  ]);
+  const rappels = await getRappelsVelage(now, calendrier);
+  const capteurs = new Set(data.capteurs.filter(c => c.actif).map(c => c.animalNutrav));
+  const animalHref = (nutrav:string) => "/troupeau/" + encodeURIComponent(nutrav);
+  const dateLabel = (d: Date) => new Intl.DateTimeFormat("fr-FR", {day:"numeric",month:"short",timeZone:"Europe/Paris"}).format(d);
+  for (const v of calendrier) {
+    const j = dayOf(v.dateVelagePrevue);
+    if (j > 13) continue;
+    const recap = j < 0 ? "Terme dépassé de " + (-j) + " j" : j === 0 ? "Terme aujourd’hui" : "Terme dans " + j + " j";
+    tasks.push({id:"v-"+v.id,kind:"velage",title:v.nutrav+(v.nobovi?" · "+v.nobovi:""),subtitle:recap,count:1,day:Math.max(0,j),unit:"vache",detail:dateLabel(v.dateVelagePrevue)+" · "+(capteurs.has(v.nutrav)?"Capteur posé":"Sans capteur"),animals:[v.nutrav],late:j<0,href:animalHref(v.nutrav),action:"Ouvrir la fiche"});
+  }
+  // La même grille (et le même protocole) que le tableau vaccinal Beta.
+  const actions = extraireActionsPrevues(grille);
+  const vaccinsAccueil: ActionVaccinAccueil[] = [];
+  const vaccineGroups = new Map<string, {title:string;subtitle:string;day:number;late:boolean;animals:Set<string>;detail:string}>();
+  for (const a of actions) {
+    const rappel = a.typeEtape === "ENTRETIEN" || /\b(?:rappel|primo\s*2)\b/i.test(a.etapeLabel);
+    const debut = dayOf(a.dateMin);
+    const fin = dayOf(a.dateMax);
+    const cle = cleEcheance({...a,dateMin:a.dateMin.toISOString(),dateMax:a.dateMax.toISOString(),dateVelageReference:a.dateVelageReference?.toISOString()??null});
+    vaccinsAccueil.push({cle,animalId:a.animalId,vaccin:a.medicamentNom,rappel,debut,fin});
+    if (fin < 0 && !rappel && !a.dateVelageReference) continue;
+    const day = Math.max(0, rappel ? debut : fin);
+    if (day > 13) continue;
+    const late = fin < 0;
+    const subtitle = late ? "Fenêtre dépassée · à vérifier" : rappel ? (debut < 0 ? "Rappel à faire" : "Rappel prévu") : "Fin de fenêtre";
+    const key = JSON.stringify([a.medicamentNom,subtitle,day]);
+    const g = vaccineGroups.get(key) ?? {title:a.medicamentNom,subtitle,day,late,animals:new Set<string>(),detail:late?"Vérifier le protocole et le tableau vaccinal; aucune administration n’est présumée.":"Échéance issue du protocole vaccinal enregistré."};
+    g.animals.add(a.nutrav);
+    vaccineGroups.set(key,g);
+  }
+  for (const [id,g] of vaccineGroups) {
+    tasks.push({id:"vaccin-"+id,kind:"vaccin",title:g.title,subtitle:g.subtitle,count:g.animals.size,day:g.day,unit:g.animals.size===1?"animal":"animaux",detail:g.detail,animals:[...g.animals].sort(),late:g.late,href:"/sanitaire/vaccins",action:"Voir le tableau vaccinal"});
+  }
+
+  // Les actions explicitement planifiées possèdent une date d’échéance. Les
+  // observations non résolues gardent leur statut de suivi sans inventer une date.
+  const soins = data.interventionsSanitairesUrgentes.filter(i=>i.categorie===ECHO_ACTION_CATEGORY);
+  for (const soin of soins) {
+    const j=dayOf(soin.date);
+    if(j>13)continue;
+    tasks.push({id:"soin-"+soin.id,kind:"soin",title:soin.type,subtitle:soin.animal.nutrav+" · "+dateLabel(soin.date),count:1,unit:"animal",day:Math.max(0,j),detail:(j<0?"Action prévue en retard":"Action sanitaire prévue")+" · Ouvrir la fiche santé pour consulter l’action.",animals:[soin.animal.nutrav],late:j<0,href:animalHref(soin.animal.nutrav)+"?onglet=sante",action:"Voir le suivi prévu"});
+  }
+  const autresSoins=data.interventionsSanitairesUrgentes.filter(i=>i.categorie!==ECHO_ACTION_CATEGORY);
+  if(autresSoins.length) tasks.push({id:"suivi-sante",kind:"soin",title:"Autres suivis sanitaires",subtitle:"Événements non résolus",count:autresSoins.length,unit:"suivis",day:null,detail:"Les événements non résolus sont à consulter dans le module sanitaire.",animals:[],href:"/sanitaire",action:"Ouvrir le suivi sanitaire"});
+  if (data.bolusPreVelage>0) tasks.push({id:"bolus",kind:"soin",title:"Bolus / Métrabol pré-vêlage",subtitle:"À vérifier",count:data.bolusPreVelage,unit:"vaches",day:null,detail:"Suivi avant vêlage selon les règles de Césame.",animals:[],href:"/sanitaire"});
+  const capteursManquants=data.vachesACapteur.filter(g=>!capteurs.has(g.saillie.animal.nutrav));
+  if(capteursManquants.length)tasks.push({id:"capteurs",kind:"capteur",title:"Capteurs à poser",subtitle:"Vêlages à surveiller",count:capteursManquants.length,unit:"vaches",day:null,detail:"Vaches aux termes proches sans capteur actif.",animals:capteursManquants.map(g=>g.saillie.animal.nutrav),href:"/velage"});
+  const identifications=new Map<number,string[]>();
+  for(const a of data.bouclageItems){
+    const age=Number.parseInt(a.ageLabel,10);
+    if(!Number.isFinite(age))continue;
+    const day=Math.max(0,15-age);
+    if(day>13)continue;
+    const list=identifications.get(day)??[];
+    list.push(a.nutrav);identifications.set(day,list);
+  }
+  for(const [day,animals] of identifications)tasks.push({id:"id-"+day,kind:"identification",title:"Bouclage",subtitle:day===0?"Seuil atteint":"Seuil de 15 jours",count:animals.length,day,unit:"veaux",detail:"Veaux non bouclés · seuil opérationnel de Césame : 15 jours.",animals,href:"/troupeau/identification"});
+  const sevrages=new Map<number,string[]>();
+  for(const c of data.weaningDryOff.candidates){
+    if(c.recentlyWeaned||!c.needsWeaning)continue;
+    const day=Math.max(0,dayOf(c.thresholdDate));
+    if(day>13)continue;
+    const list=sevrages.get(day)??[];
+    list.push(c.calf.nutrav);sevrages.set(day,list);
+  }
+  for(const [day,animals] of sevrages)tasks.push({id:"sevr-"+day,kind:"sevrage",title:"Sevrage",subtitle:day===0?"Veaux au seuil configuré":"Seuil prévu",count:animals.length,day,unit:"veaux",detail:"Ouvrir le suivi sevrage et tarissement : âge et mères repris de Césame.",animals,href:"/troupeau/sevrage"});
+  const echoCows=reproduction.vaches.filter(v=>v.aEchographier);
+  if(echoCows.length)tasks.push({id:"echo",kind:"echo",title:"Échographies à faire",subtitle:"Ouvrir la séance",count:echoCows.length,unit:"vaches",day:null,detail:"Liste des demandes de la reproduction.",animals:echoCows.map(v=>v.nutrav),href:"/reproduction?filtre=JAUNE&action=echos&returnTo=%2F%3Fvue%3Dv4",action:"Démarrer la séance"});
+  if(data.vachesVidesEnRetard>0)tasks.push({id:"retard-repro",kind:"repro",title:"Vaches vides en retard",subtitle:"Reproduction",count:data.vachesVidesEnRetard,unit:"vaches",day:null,detail:"Suivi de reproduction selon les règles de l’exploitation.",animals:[],href:"/reproduction?filtre=ROUGE"});
+  if(data.genissesArapatrier.length)tasks.push({id:"genisses",kind:"autre",title:"Génisses à rapatrier",subtitle:"Primipares",count:data.genissesArapatrier.length,unit:"génisses",day:null,detail:"Surveillance renforcée avant le vêlage.",animals:data.genissesArapatrier.map(g=>g.saillie.animal.nutrav),href:"/velage"});
+  if(data.neverWeighedCount)tasks.push({id:"pesees-jamais",kind:"autre",title:"Veaux jamais pesés",subtitle:"Animaux de 10 mois ou plus",count:data.neverWeighedCount,unit:"animaux",day:null,detail:"Ouvrir la liste de suivi des pesées.",animals:[],href:"/troupeau/pesee/jamais-peses"});
+  const heat = (data.activeHeats.length||data.heatReturnReminders.length)?<>
+    {data.activeHeats.map(({animal,heat})=><ActiveHeatAction key={animal.id} animalId={animal.id} animalLabel={animal.nutrav+(animal.nobovi?" · "+animal.nobovi:"")} observedAt={heat.date.toISOString()} variant="home"/>)}
+    {data.heatReturnReminders.map(({animal,reminder})=><HeatReturnReminder key={animal.id} animalId={animal.id} animalNumber={animal.nutrav} animalName={animal.nobovi} heatDate={reminder.heat.date.toISOString()} day={reminder.day} hasBreedingAfterHeat={reminder.hasBreedingAfterHeat} variant="home"/>)}
+  </>:null;
+  const session=data.activeWeighingSession;
+  const weighing=session&&shouldShowActiveWeighingNews({status:session.status,weightCount:session._count.pesees})?<HomeActiveWeighingNews session={{id:session.id,startedAt:session.startedAt.toISOString(),weightCount:session._count.pesees}}/>:null;
+  const notes=notesTerrain.filter(n=>!n.id.startsWith(ANIMAL_POST_IT_PREFIX));
+  const followUp=<div className="space-y-3">
+    {lotBoucles&&lotBoucles.prochainIndex>=Math.ceil(lotBoucles.quantite*.75)&&<p className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">{lotBoucles.prochainIndex>=lotBoucles.quantite?"Lot de boucles épuisé":"Le lot de boucles arrive bientôt à sa fin"}.</p>}
+    {notes.length>0&&<NotesTerrain initialNotes={notes.map(n=>({...n,createdAt:n.createdAt.toISOString()}))}/>}
+    {data.weaningDryOff.candidates.length>0&&<WeaningDryOffPanel initialCandidates={data.weaningDryOff.candidates} thresholdMonths={data.weaningDryOff.thresholdMonths} motherReproductionStatuses={data.motherReproductionStatuses} compact/>}
+    <div className="grid grid-cols-2 gap-2 text-sm">
+      <Link href="/troupeau" className="rounded-lg bg-green-50 p-3"><strong>{data.vachesActives}</strong> vaches actives</Link>
+      <Link href="/reproduction" className="rounded-lg bg-green-50 p-3"><strong>{data.pctPleine}%</strong> gestantes</Link>
+      <Link href="/velage" className="rounded-lg bg-rose-50 p-3"><strong>{calendrier.filter(v=>dayOf(v.dateVelagePrevue)<=30).length}</strong> vêlages sous 30 j</Link>
+      <Link href="/troupeau/pesee" className="rounded-lg bg-amber-50 p-3">Démarrer une pesée</Link>
+    </div>
+    <Link href="/" className="text-sm underline">Retrouver toutes les rubriques de l’accueil actuel</Link>
+  </div>;
+  return <AccueilV4Live tasks={tasks} todayIso={todayIso} heat={heat} reminders={rappels.length?<RappelsVelage rappels={rappels}/>:null} weighing={weighing} vaccines={<VaccinsAccueil actions={vaccinsAccueil} aujourdHui={todayIso} lireDecisions={false}/>} followUp={followUp}/>;
+}
+
 interface PageProps {
-  searchParams: Promise<{ imprimer?: string }>;
+  searchParams: Promise<{ imprimer?: string; vue?: string }>;
 }
 
 export default async function Dashboard({ searchParams }: PageProps) {
-  const { imprimer } = await searchParams;
+  const { imprimer, vue } = await searchParams;
   const printMode = Boolean(imprimer);
+  const v4 = vue === "v4" && !printMode;
   const [data, notesTerrain, lotBoucles] = await Promise.all([
-    getDashboardData(),
+    getDashboardData(v4),
     getNotesTerrain(),
-    obtenirLotBouclesActif(),
+    v4 ? prisma.lotBoucles.findFirst({ where: { actif: true }, orderBy: { createdAt: "asc" } }) : obtenirLotBouclesActif(),
   ]);
+  if (v4) return <VersionV4 data={data} notesTerrain={notesTerrain} lotBoucles={lotBoucles} />;
   const capteursActifs = data.capteurs.filter((c) => c.actif);
   const capteursActifsNutravs = new Set(capteursActifs.map((c) => c.animalNutrav).filter(Boolean));
   const weaningThresholdNews = data.weaningDryOff.candidates.filter(
