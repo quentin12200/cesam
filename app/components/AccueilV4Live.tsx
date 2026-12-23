@@ -45,6 +45,9 @@ export default function AccueilV4({ tasks, todayIso, heat, reminders, weighing, 
  const work=pending.filter(t=>t.day===null&&(t.kind==="echo"||t.kind==="pesee"));
  const otherWork=pending.filter(t=>t.day===null&&!["echo","pesee","vaccin"].includes(t.kind));
  const priority=daily.filter(t=>t.kind!=="identification"&&t.kind!=="sevrage");
+ const firstByKind = [...new Set(priority.map(t=>t.kind))].map(kind=>priority.find(t=>t.kind===kind)!);
+ const firstIds = new Set(firstByKind.map(t=>t.id));
+ const balancedPriority = [...firstByKind, ...priority.filter(t=>!firstIds.has(t.id))];
  const extra=daily.filter(t=>t.kind==="identification"||t.kind==="sevrage");
  function card(t:Task){
   const Icon=meta[t.kind].icon;
@@ -68,7 +71,7 @@ export default function AccueilV4({ tasks, todayIso, heat, reminders, weighing, 
  </section>
  <div className="dashboard">
  <section className="focus"><div className="sectiontop"><h2>{day===0?"À faire aujourd’hui":dates[day].long}</h2></div>
- {priority.length?<div className="focuscards">{priority.slice(0,6).map(card)}{priority.length>6&&<details className="overflowlist"><summary>Voir les {priority.length-6} autres échéances</summary><div className="focuscards">{priority.slice(6).map(card)}</div></details>}</div>:<div className="quiet"><Check size={23}/> Aucune échéance datée ce jour.</div>}
+ {priority.length?<div className="focuscards">{balancedPriority.slice(0,6).map(card)}{priority.length>6&&<details className="overflowlist"><summary>Voir les {priority.length-6} autres échéances</summary><div className="focuscards">{balancedPriority.slice(6).map(card)}</div></details>}</div>:<div className="quiet"><Check size={23}/> Aucune échéance datée ce jour.</div>}
  {extra.length>0&&<div className="extra extra-pair">{extra.map(t=>{const Icon=meta[t.kind].icon;return <button key={t.id} className="extra-card" onClick={()=>setActive(t)}><span className="extra-glyph" style={{background:meta[t.kind].color}}><Icon size={17}/></span><span className="extra-copy"><strong>{t.count} <small>veaux</small></strong><span>{t.kind==="sevrage"?"À sevrer":"À boucler"}</span></span><ChevronRight size={15}/></button>})}</div>}
  </section>
  <aside className="aside"><div className="sectiontop"><h2>{debutSemaine===0?"Dans la semaine":"La semaine suivante"}</h2><Clock size={17}/></div>
