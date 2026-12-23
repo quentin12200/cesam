@@ -484,7 +484,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5">
       {voiceDraft && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 shadow-sm">
           <div className="flex items-center gap-2 font-semibold"><Mic size={16} /> Brouillon vocal à vérifier</div>
@@ -543,7 +543,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
       </div>
 
       {/* Traitement (optionnel) */}
-      <div className="bg-white rounded-xl shadow p-4">
+      <div className="bg-white rounded-xl shadow p-3">
         <label className="flex items-center gap-2 cursor-pointer">
           <input type="checkbox" disabled={!!presetPlannedAction} checked={traitementActif}
             onChange={(e) => setTraitementActif(e.target.checked)} className="w-4 h-4" />
@@ -553,7 +553,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
         </label>
 
         {traitementActif && (
-          <div className="mt-3 space-y-2.5">
+          <div className="mt-2 space-y-2">
             {traitementsDrafts.map((d) => (
               <TraitementDraftRow
                 key={d.key}
@@ -577,7 +577,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
       </div>
 
       {/* Que se passe-t-il ? */}
-      {presetPlannedAction ? <div className="bg-white rounded-xl shadow p-3"><h3 className="font-semibold text-sm text-gray-800">Action prévue</h3><p className="mt-1 text-sm">{presetPlannedAction.label}</p></div> : <div className="bg-white rounded-xl shadow p-4">
+      {presetPlannedAction ? <p className="px-1 text-sm text-gray-700"><span className="font-semibold">Action prévue</span> · {presetPlannedAction.label}</p> : <div className="bg-white rounded-xl shadow p-3">
         <h3 className="font-semibold text-gray-800 mb-3">Que se passe-t-il ?</h3>
 
         {selectedTypes.length > 0 && (
@@ -714,14 +714,13 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
         </div>
       </div>}
 
-      {/* Commentaire / photo / constaté par */}
-      <div className="bg-white rounded-xl shadow p-4 space-y-3">
+      <div className="bg-white rounded-xl shadow p-3 space-y-2">
         <div>
           <label className="text-xs text-gray-500 block mb-1">Commentaire (optionnel)</label>
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            rows={3}
+            rows={2}
             placeholder="Observations, contexte…"
             className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm resize-none"
           />
@@ -752,18 +751,20 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
 
       </div>
 
-      {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-3 py-2">{error}</div>
-      )}
-
-      <button
-        onClick={handleSubmit}
-        disabled={submitting}
-        className="w-full py-3 bg-blue-600 text-white rounded-xl font-semibold disabled:opacity-50 flex items-center justify-center gap-2"
-      >
-        {submitting ? <Loader2 size={16} className="animate-spin" /> : null}
-        {submitting ? "Enregistrement…" : presetPlannedAction ? "Enregistrer le traitement" : "Enregistrer l'événement"}
-      </button>
+      <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 md:bottom-0 space-y-2 rounded-xl border border-gray-200 bg-white p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-lg print:hidden">
+        {error && (
+          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>
+        )}
+        <button
+          type="button"
+          onClick={handleSubmit}
+          disabled={submitting}
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2 font-semibold text-white disabled:opacity-50"
+        >
+          {submitting ? <Loader2 size={16} className="animate-spin" /> : null}
+          {submitting ? "Enregistrement…" : presetPlannedAction ? "Enregistrer le traitement" : "Enregistrer l'événement"}
+        </button>
+      </div>
     </div>
   );
 }
