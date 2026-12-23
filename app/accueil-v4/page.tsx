@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowDownRight, ArrowUpRight, Baby, Check, ChevronRight, ClipboardList, Clock, RefreshCw, Scissors, Stethoscope, Syringe, Tag, X } from "lucide-react";
+import { ArrowUpRight, Baby, Check, ChevronLeft, ChevronRight, ClipboardList, Clock, RefreshCw, Scissors, Stethoscope, Syringe, Tag, X } from "lucide-react";
 
 type Kind = "velage" | "vaccin" | "soin" | "echo" | "identification" | "sevrage" | "pesee";
 type Task = {id:string; kind:Kind; title:string; subtitle:string; count:number; day:number|null; unit:string; detail:string; animals:string[]; group?:string; late?:boolean};
@@ -17,6 +17,8 @@ const tasks:Task[] = [
  {id:"bg",kind:"vaccin",title:"Bovigrip",subtitle:"Fin de fenêtre · Veaux",count:3,day:2,unit:"animaux",group:"Veaux",detail:"3 parmi 8 animaux prêts à vacciner",animals:["8005","8009","8014"]},
  {id:"rota",kind:"vaccin",title:"Rotavec",subtitle:"Fin de fenêtre · Adultes",count:2,day:3,unit:"animaux",group:"Adultes",detail:"2 parmi 9 animaux prêts à vacciner",animals:["7030","7034"]},
  {id:"s2",kind:"soin",title:"Contrôle",subtitle:"7081 · Nina",count:1,day:4,unit:"animal",detail:"Contrôle programmé",animals:["7081 · Nina"]},
+ {id:"v4",kind:"velage",title:"Margot",subtitle:"7076 · Terme prévu",count:1,day:8,unit:"vache",detail:"Exemple de terme dans la deuxième semaine",animals:["7076 · Margot"]},
+ {id:"vaxnext",kind:"vaccin",title:"Bovigrip",subtitle:"Rappel · Veaux",count:4,day:11,unit:"animaux",group:"Veaux",detail:"Exemple de rappel dans la deuxième semaine",animals:["8024","8027","8031","8034"]},
  {id:"echo",kind:"echo",title:"Échographies",subtitle:"Séance à organiser",count:5,day:null,unit:"vaches",detail:"5 échographies à faire cette semaine, date à choisir",animals:["7010","7033","7040","7061","7072"]},
  {id:"pesee",kind:"pesee",title:"Pesée en cours",subtitle:"15 / 24 déjà pesés",count:9,day:null,unit:"restants",detail:"Reprendre la séance de pesée",animals:[]},
  {id:"mhe",kind:"vaccin",title:"MHE",subtitle:"Prêts · Veaux",count:12,day:null,unit:"animaux",group:"Veaux",detail:"Animaux dans la fenêtre de vaccination, sans échéance affichée dans cette simulation",animals:[]},
@@ -31,7 +33,10 @@ const meta = {
  sevrage:{label:"Sevrage",icon:Scissors,color:"#D5E6CB"},
  pesee:{label:"Pesée",icon:ClipboardList,color:"#E1D9B6"},
 };
-const dates=["Aujourd’hui","Jeu. 24","Ven. 25","Sam. 26","Dim. 27","Lun. 28","Mar. 29"];
+const dateDuJour=(offset:number)=>new Date(Date.UTC(2026,11,23+offset));
+const formaterJour=new Intl.DateTimeFormat("fr-FR",{weekday:"short",day:"numeric",month:"short",timeZone:"UTC"});
+const formaterSemaine=new Intl.DateTimeFormat("fr-FR",{day:"numeric",month:"short",timeZone:"UTC"});
+const dates=Array.from({length:14},(_,i)=>({offset:i,numero:dateDuJour(i).getUTCDate(),nom:i===0?"Auj.":new Intl.DateTimeFormat("fr-FR",{weekday:"short",timeZone:"UTC"}).format(dateDuJour(i)),long:formaterJour.format(dateDuJour(i))}));
 const dateText=(day:number|null)=>day===null?"À organiser":day===0?"Aujourd’hui":day===1?"Demain":"Dans "+day+" j";
 export default function AccueilV4(){
  const [day,setDay]=useState(0);
@@ -44,7 +49,8 @@ export default function AccueilV4(){
  const todayCount=(kind:Kind)=>today.filter(t=>t.kind===kind).reduce((n,t)=>n+t.count,0);
  const lateCount=today.filter(t=>t.kind==="velage"&&t.late).length;
  const todayVaccine=today.filter(t=>t.kind==="vaccin").map(t=>t.title).join(" · ");
- const upcoming=pending.filter(t=>t.day!==null && t.day>day).sort((a,b)=>(a.day??0)-(b.day??0));
+ const debutSemaine=Math.floor(day/7)*7;
+ const upcoming=pending.filter(t=>t.day!==null && t.day>day && t.day<debutSemaine+7).sort((a,b)=>(a.day??0)-(b.day??0));
  const ready=pending.filter(t=>t.day===null&&t.kind==="vaccin"&&(group==="Tous"||t.group===group));
  const work=pending.filter(t=>t.day===null&&t.kind!=="vaccin");
  const priority=daily.filter(t=>t.kind!=="identification"&&t.kind!=="sevrage");
@@ -64,15 +70,16 @@ export default function AccueilV4(){
   </div>
   {(todayCount("identification")>0||todayCount("sevrage")>0)&&<div className="summary-pair">{todayCount("identification")>0&&<div className="summary-other"><Tag size={13}/> <b>{todayCount("identification")}</b> à boucler</div>}{todayCount("sevrage")>0&&<div className="summary-other"><Scissors size={13}/> <b>{todayCount("sevrage")}</b> à sevrer</div>}</div>}
  </section>
- <section className="timeline" aria-label="Échéances sur sept jours"><div className="sectiontop timeline-title"><h2>7 jours</h2><span>Choisis un jour <ArrowDownRight size={13}/></span></div>
- <div className="days">{dates.map((d,i)=>{const a=pending.filter(t=>t.day===i);return <button key={i} aria-pressed={i===day} className={"day "+(i===day?"selected":"")} onClick={()=>setDay(i)}><span>{i===0?"Auj.":d.split(" ")[0]}</span><b>{23+i}</b><div className="daybars" aria-hidden="true">{a.length?Array.from({length:Math.min(a.length,5)},(_,n)=><i key={n} style={{background:i===0?"#fa8673":"#eab16d"}}/>):<i className="emptybar"/>}</div><small className="daycount">{a.length||"–"}</small></button>})}</div>
+ <section className="timeline" aria-label="Échéances sur quatorze jours">
+ <div className="sectiontop timeline-title"><div className="week-heading"><h2>{debutSemaine===0?"7 prochains jours":"7 jours suivants"}</h2><span>{formaterSemaine.format(dateDuJour(debutSemaine))} – {formaterSemaine.format(dateDuJour(debutSemaine+6))}</span></div><div className="week-controls"><button aria-label="Revenir aux 7 premiers jours" disabled={debutSemaine===0} onClick={()=>setDay(0)}><ChevronLeft size={19}/></button><button aria-label="Voir les 7 jours suivants" disabled={debutSemaine===7} onClick={()=>setDay(7)}><ChevronRight size={19}/></button></div></div>
+ <div className="days">{dates.slice(debutSemaine,debutSemaine+7).map(d=>{const i=d.offset;const a=pending.filter(t=>t.day===i);return <button key={i} aria-label={d.long+" : "+a.length+" échéance"+(a.length===1?"":"s")} aria-pressed={i===day} className={"day "+(i===day?"selected":"")} onClick={()=>setDay(i)}><span>{d.nom}</span><b>{d.numero}</b><div className="daybars" aria-hidden="true">{a.length?Array.from({length:Math.min(a.length,5)},(_,n)=><i key={n} style={{background:i===0?"#fa8673":"#eab16d"}}/>):<i className="emptybar"/>}</div><small className="daycount">{a.length||"–"}</small></button>})}</div>
  </section>
  <div className="dashboard">
- <section className="focus"><div className="sectiontop"><h2>{day===0?"À faire aujourd’hui":dates[day]}</h2></div>
+ <section className="focus"><div className="sectiontop"><h2>{day===0?"À faire aujourd’hui":dates[day].long}</h2></div>
  {priority.length?<div className="focuscards">{priority.map(card)}</div>:<div className="quiet"><Check size={23}/> Aucune échéance prioritaire ce jour.</div>}
  {extra.length>0&&<div className="extra extra-pair">{extra.map(t=>{const Icon=meta[t.kind].icon;return <button key={t.id} className="extra-card" onClick={()=>setActive(t)}><span className="extra-glyph" style={{background:meta[t.kind].color}}><Icon size={17}/></span><span className="extra-copy"><strong>{t.count} <small>veaux</small></strong><span>{t.kind==="sevrage"?"À sevrer":"À boucler"}</span></span><ChevronRight size={15}/></button>})}</div>}
  </section>
- <aside className="aside"><div className="sectiontop"><h2>Dans la semaine</h2><Clock size={17}/></div>
+ <aside className="aside"><div className="sectiontop"><h2>{debutSemaine===0?"Dans la semaine":"La semaine suivante"}</h2><Clock size={17}/></div>
  <div className="weeklist">{upcoming.length?upcoming.slice(0,5).map(t=>{const Icon=meta[t.kind].icon;return <button key={t.id} onClick={()=>setActive(t)}><span className="mini-icon" style={{background:meta[t.kind].color}}><Icon size={17}/></span><span><b>{t.title}</b><small>{dateText(t.day)} · {t.count} {t.unit}</small></span><ArrowUpRight size={16}/></button>}):<p>Plus d’échéance datée après ce jour.</p>}</div>
  </aside>
  </div>
@@ -104,6 +111,13 @@ export default function AccueilV4(){
  .cesam-v4 .extra-copy small{font-size:10px;font-weight:600;letter-spacing:0}
  .cesam-v4 .extra-copy>span{font-size:11px;font-weight:650}
  @media(max-width:350px){.cesam-v4 .extra-card{padding:7px 5px;gap:5px}.cesam-v4 .extra-glyph{width:26px;height:26px}}
-`}</style>
+
+ .cesam-v4 .week-heading{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap}
+ .cesam-v4 .week-heading span{font-size:10px;font-weight:600;color:#65796e;white-space:nowrap}
+ .cesam-v4 .week-controls{display:flex;gap:4px;flex-shrink:0}
+ .cesam-v4 .week-controls button{display:grid;place-items:center;background:#e4eae0;color:#315b44;border:0;border-radius:10px;width:36px;height:34px;cursor:pointer}
+ .cesam-v4 .week-controls button:disabled{opacity:.35;cursor:default}
+ @media(max-width:680px){.cesam-v4 .week-heading{gap:4px}.cesam-v4 .week-heading h2{font-size:13px}.cesam-v4 .week-controls button{width:37px;height:34px}}
+ `}</style>
  </main>
 }
