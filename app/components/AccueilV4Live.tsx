@@ -43,15 +43,17 @@ export default function AccueilV4({ tasks, todayIso, heat, reminders, weighing, 
  const daily=pending.filter(t=>t.day===day);
  const today=pending.filter(t=>t.day===0);
  const todayCount=(kind:Kind)=>today.filter(t=>t.kind===kind).reduce((n,t)=>n+t.count,0);
- const lateCount=today.filter(t=>t.kind==="velage"&&t.late).length;
+ const lateCalvings=today.filter(t=>t.kind==="velage"&&t.late);
+ const lateCount=lateCalvings.length;
+ const lateNumbers=lateCalvings.flatMap(t=>t.animals);
  const todayVaccinees=new Set(today.filter(t=>t.kind==="vaccin").flatMap(t=>t.animals)).size;
  const todayVaccine=[...new Set(today.filter(t=>t.kind==="vaccin").map(t=>t.title))].join(" · ");
  const debutSemaine=Math.floor(day/7)*7;
- const upcoming=pending.filter(t=>t.day!==null && t.day>day && t.day<debutSemaine+7).sort((a,b)=>(a.day??0)-(b.day??0));
+ const upcoming=pending.filter(t=>t.day!==null && t.day>day && t.day<debutSemaine+7).sort((a,b)=>(a.day??0)-(b.day??0)||Number(b.kind==="velage")-Number(a.kind==="velage"));
  const work=pending.filter(t=>t.day===null&&(t.kind==="echo"||t.kind==="pesee"));
  const otherWork=pending.filter(t=>t.day===null&&!["echo","pesee","vaccin"].includes(t.kind));
  const priority=daily.filter(t=>t.kind!=="identification"&&t.kind!=="sevrage");
- const ordre:Kind[]=["soin","vaccin","velage","echo","repro","capteur","pesee","autre"];
+ const ordre:Kind[]=["velage","soin","vaccin","echo","repro","capteur","pesee","autre"];
  const groupesPriorites=ordre.map(kind=>({kind,items:priority.filter(t=>t.kind===kind).sort((a,b)=>Number(!!b.late)-Number(!!a.late))})).filter(g=>g.items.length);
  function voirGroupe(kind:Kind){setDay(0);requestAnimationFrame(()=>document.getElementById("groupe-"+kind)?.scrollIntoView({block:"start",behavior:"smooth"}))}
  function semaine(t:Task){const Icon=meta[t.kind].icon;return <button key={t.id} onClick={()=>router.push(t.href)}><span className="mini-icon" style={{background:meta[t.kind].color}}><Icon size={17}/></span><span><b>{t.kind==="velage"?"Vêlage · ":t.kind==="vaccin"?"Vaccin · ":""}{t.title}</b><small className="date-semaine">{dateText(t.day)}{t.kind!=="velage"?" · "+t.count+" "+t.unit:""}</small></span><ArrowUpRight size={16}/></button>}
@@ -60,12 +62,13 @@ export default function AccueilV4({ tasks, todayIso, heat, reminders, weighing, 
   const Icon=meta[t.kind].icon;
   return <button key={t.id} className={"task "+(t.late?"late":"")} onClick={()=>router.push(t.href)}><span className="glyph" style={{background:meta[t.kind].color}}><Icon size={20}/></span><span className="task-main"><span className="eyebrow">{meta[t.kind].label}</span><strong>{t.title}</strong><small>{t.subtitle}</small></span>{t.kind!=="velage"&&<span className="task-count"><b>{t.count}</b><small>{t.unit}</small></span>}<ChevronRight size={17} className="chev"/></button>
  }
+ function renderGroup(g:{kind:Kind;items:Task[]}){return <section key={g.kind} id={"groupe-"+g.kind} className="task-group"><h3>{g.kind==="velage"?"Vêlages à surveiller":g.kind==="soin"?"Soins à réaliser":g.kind==="vaccin"?"Vaccins à faire":meta[g.kind].label} <small>{g.items.length}</small></h3><div className="focuscards">{g.items.slice(0,2).map(card)}{g.items.length>2&&<details className="overflowlist"><summary>Voir {g.items.length-2} autres {meta[g.kind].label.toLowerCase()}</summary><div className="focuscards">{g.items.slice(2).map(card)}</div></details>}</div></section>;}
  return <main className="cesam-v4">
  <div className="wrap">
  <section className="hero">
   <div className="herotop"><div className="date"><span className="live"/> {todayLabel.toUpperCase()} <span className="demo">MA JOURNÉE</span></div><button className="reset" onClick={()=>{setActive(null);router.refresh()}} aria-label="Actualiser les données"><RefreshCw size={15}/></button></div>
   <div className="today-summary" aria-label="Actions aujourd’hui">
-   <button type="button" className="summary-cell summary-link" onClick={()=>voirGroupe("velage")}><strong>{todayCount("velage")}</strong><b>{todayCount("velage")===1?"Vêlage":"Vêlages"}</b><small className={lateCount?"summary-late":""}>{lateCount?lateCount+" terme dépassé"+(lateCount>1?"s":""):"À surveiller"}</small></button>
+   <button type="button" className="summary-cell summary-link" onClick={()=>voirGroupe("velage")}><strong>{todayCount("velage")}</strong><b>{todayCount("velage")===1?"Vêlage":"Vêlages"}</b><small className={lateCount?"summary-late":""}>{lateCount?lateCount+" terme dépassé"+(lateCount>1?"s":""):"À surveiller"}</small>{lateNumbers.length>0&&<span className="summary-cow-numbers">{lateNumbers.join(" · ")}</span>}</button>
    <Link href={lienFocusVaccin({type:"jour",jour:0})} aria-label={`${todayVaccinees} animaux concernés aujourd’hui — ouvrir le tableau vaccinal`} className="summary-cell summary-link"><strong>{decisions?todayVaccinees:"–"}</strong><b>Suivi vaccins <ChevronRight size={13} aria-hidden="true"/></b><small>{decisions?(todayVaccine||"Aucun vaccin"):"Vérification des échéances"}</small></Link>
    <button type="button" className="summary-cell summary-link" onClick={()=>voirGroupe("soin")}><strong>{todayCount("soin")}</strong><b>{todayCount("soin")===1?"Soin":"Soins"}</b><small>À faire</small></button>
   </div>
@@ -78,7 +81,10 @@ export default function AccueilV4({ tasks, todayIso, heat, reminders, weighing, 
  </section>
  <div className="dashboard">
  <section className="focus"><div className="sectiontop"><h2>{day===0?"À faire aujourd’hui":dates[day].long}</h2></div>
- {priority.length?<div className="focuscards grouped-tasks">{groupesPriorites.map(g=><section key={g.kind} id={"groupe-"+g.kind} className="task-group"><h3>{g.kind==="velage"?"Vêlages à surveiller":g.kind==="soin"?"Soins à réaliser":g.kind==="vaccin"?"Vaccins à faire":meta[g.kind].label} <small>{g.items.length}</small></h3><div className="focuscards">{g.items.slice(0,2).map(card)}{g.items.length>2&&<details className="overflowlist"><summary>Voir {g.items.length-2} autres {meta[g.kind].label.toLowerCase()}</summary><div className="focuscards">{g.items.slice(2).map(card)}</div></details>}</div></section>)}</div>:<div className="quiet"><Check size={23}/> Aucune échéance datée ce jour.</div>}
+ {groupesPriorites.some(g=>g.kind==="velage")&&<div className="focuscards grouped-tasks">{groupesPriorites.filter(g=>g.kind==="velage").map(renderGroup)}</div>}
+ {day===0&&heat&&<section className="home-slot heat-v4"><div className="sectiontop"><h2>Chaleurs & retours</h2></div><div className="focuscards">{heat}</div></section>}
+ {groupesPriorites.some(g=>g.kind!=="velage")&&<div className="focuscards grouped-tasks">{groupesPriorites.filter(g=>g.kind!=="velage").map(renderGroup)}</div>}
+ {!priority.length&&<div className="quiet"><Check size={23}/> Aucune échéance datée ce jour.</div>}
  {extra.length>0&&<div className="extra extra-pair">{extra.map(t=>{const Icon=meta[t.kind].icon;return <button key={t.id} className="extra-card" onClick={()=>router.push(t.href)}><span className="extra-glyph" style={{background:meta[t.kind].color}}><Icon size={17}/></span><span className="extra-copy"><strong>{t.count} <small>veaux</small></strong><span>{t.kind==="sevrage"?"À sevrer":"À boucler"}</span></span><ChevronRight size={15}/></button>})}</div>}
  </section>
  <aside className="aside"><div className="sectiontop"><h2>{debutSemaine===0?"Dans la semaine":"La semaine suivante"}</h2><Clock size={17}/></div>
@@ -86,7 +92,6 @@ export default function AccueilV4({ tasks, todayIso, heat, reminders, weighing, 
  </aside>
  </div>
  {reminders&&<div className="home-slot">{reminders}</div>}
- {heat&&<section className="home-slot"><div className="sectiontop"><h2>Chaleurs & retour</h2></div><div className="focuscards">{heat}</div></section>}
  <section className="work"><div className="sectiontop"><h2>À organiser</h2><span>Sans date imposée</span></div>{weighing&&<div className="home-slot">{weighing}</div>}<div className="workgrid">{work.map(t=>{const Icon=meta[t.kind].icon;return <Link key={t.id} href={t.href} className="workcard"><Icon size={23}/><ArrowUpRight size={19} className="corner"/><b>{t.count}</b><strong>{t.title}</strong><span>{t.subtitle}</span></Link>})}</div>{!weighing&&!work.length&&<div className="quiet"><Check size={21}/> Aucune séance à organiser.</div>}</section>
  <section className="vaccines"><div className="sectiontop"><h2>Vaccins</h2><Link href="/sanitaire/vaccins" className="home-link">Tableau vaccinal ›</Link></div>{vaccines}</section>
  {(otherWork.length>0||followUp)&&<details className="home-fold"><summary>Suivi et aperçu du troupeau</summary>{otherWork.length>0&&<div className="focuscards">{otherWork.map(card)}</div>}{followUp}</details>}
@@ -106,7 +111,7 @@ export default function AccueilV4({ tasks, todayIso, heat, reminders, weighing, 
  .cesam-v4 .summary-other{font-size:11px;color:#d9e7d4;display:flex;align-items:center;gap:5px;margin:8px 1px 0}
  @media(max-width:680px){.cesam-v4 .summary-cell{padding:7px 8px;gap:2px}.cesam-v4 .summary-cell strong{font-size:27px}.cesam-v4 .summary-cell b{font-size:12px}.cesam-v4 .summary-cell small{font-size:10px}.cesam-v4 .today-summary{gap:5px;margin-top:6px}.cesam-v4 .summary-other{margin-top:5px}}
  
- .cesam-v4 .summary-pair{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+ .cesam-v4 .summary-cow-numbers{display:block;color:#fff4f6;font-weight:850;font-size:13px;margin-top:3px;letter-spacing:.25px;overflow-wrap:anywhere}.cesam-v4 .heat-v4{margin:8px 0 11px}.cesam-v4 .heat-v4 .sectiontop h2{font-size:13px;color:#213b30}.cesam-v4 .summary-pair{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
  .cesam-v4 .summary-other b{font-weight:750;color:#f4f6ed}
  .cesam-v4 .extra-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
  .cesam-v4 .extra-card{width:100%;min-height:61px;display:flex;gap:7px;align-items:center;justify-content:space-between;text-align:left;background:#f9faf7;border:1px solid #e1e8df;border-radius:13px;padding:8px;color:#294536;cursor:pointer}

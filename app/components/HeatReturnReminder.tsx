@@ -14,6 +14,7 @@ interface Props {
   variant: "animal" | "home";
   simulation?: boolean;
   onHide?: () => void;
+  compact?: boolean;
 }
 
 export default function HeatReturnReminder({
@@ -26,6 +27,7 @@ export default function HeatReturnReminder({
   variant,
   simulation = false,
   onHide,
+  compact = false,
 }: Props) {
   const { openReproductionModal } = useReproductionModal();
   if (simulation) return null;
@@ -45,6 +47,13 @@ export default function HeatReturnReminder({
     });
   };
 
+  if (compact) return (
+    <section aria-label="Surveillance du retour en chaleur" className="rounded-xl border border-amber-100 bg-white p-2 flex flex-wrap items-center gap-2">
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-amber-100 text-amber-800"><Eye size={19}/></span>
+      <Link href={`/troupeau/${encodeURIComponent(animalNumber)}`} className="min-w-0 flex-1"><p className="font-bold text-sm text-slate-900">{animalLabel}</p><p className="text-xs font-medium text-amber-900">{hasBreedingAfterHeat?'Retour après saillie/IA':'Chaleur possible'} · J{day}</p><p className="text-[11px] text-slate-600">Chaleur du {formattedHeatDate}</p></Link>
+      <div className="flex gap-1"><button type="button" onClick={openHeatForm} className="min-h-11 rounded-lg bg-[#1f4d45] px-3 text-xs font-bold text-white">+ Chaleur</button>{onHide&&<button type="button" onClick={onHide} aria-label={`Masquer le rappel pour ${animalLabel}`} className="min-h-11 rounded-lg px-2 text-xs font-semibold text-slate-600">Masquer</button>}</div>
+    </section>
+  );
   return (
     <section
       aria-label="Surveillance du retour en chaleur"

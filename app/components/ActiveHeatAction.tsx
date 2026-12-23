@@ -10,6 +10,7 @@ interface Props {
   observedAt: string;
   variant: "animal" | "home";
   simulationAware?: boolean;
+  compact?: boolean;
 }
 
 export default function ActiveHeatAction({
@@ -18,6 +19,7 @@ export default function ActiveHeatAction({
   observedAt,
   variant,
   simulationAware = false,
+  compact = false,
 }: Props) {
   const { openReproductionModal } = useReproductionModal();
   const [simulationActive, setSimulationActive] = useState(false);
@@ -55,6 +57,13 @@ export default function ActiveHeatAction({
     });
   };
 
+  if (compact) return (
+    <section aria-label="Chaleur observée" className="rounded-xl bg-white border border-rose-100 p-2 flex flex-wrap items-center gap-2">
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-rose-100 text-rose-800"><Thermometer size={19}/></span>
+      <div className="flex-1 min-w-0"><p className="font-bold text-sm text-slate-900">{animalLabel}</p><p className="text-xs font-medium text-rose-800">Chaleur observée · {new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'short',timeZone:'Europe/Paris'}).format(new Date(observedAt))}</p></div>
+      <div className="flex gap-1.5"><button type="button" onClick={()=>openBreeding('NATURELLE')} className="min-h-11 rounded-lg bg-[#1f4d45] px-3 text-xs font-bold text-white">Saillie</button><button type="button" onClick={()=>openBreeding('IA')} className="min-h-11 rounded-lg border border-[#1f4d45] px-3 text-xs font-bold text-[#1f4d45]">IA</button></div>
+    </section>
+  );
   return (
     <section
       aria-label="Action après chaleur observée"

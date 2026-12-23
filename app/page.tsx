@@ -12,7 +12,7 @@ import { ecartJoursVaccin,jourVaccinAccueil,type ActionVaccinAccueil } from "@/l
 import { getReproductionListData } from "@/lib/reproduction-list-data";
 import { isPlannedEchoAction } from "@/lib/animal-planned-echo-actions";
 import { plannedMedicationName } from "@/lib/planned-action-medication";
-import { ECHO_ACTION_CATEGORY, normEcho } from "@/lib/echo-session-extras";
+import { ECHO_ACTION_CATEGORY } from "@/lib/echo-session-extras";
 import { effectiveManualReproduction } from "@/lib/calving-reproduction-reset";
 import BackButton from "@/app/components/BackButton";
 export const dynamic = "force-dynamic";
@@ -444,7 +444,7 @@ async function VersionV4({ data, notesTerrain, lotBoucles }: {
   for (const soin of [...soins].sort((a,b)=>a.date.getTime()-b.date.getTime())) {
     const j=dayOf(soin.date); if(j>13)continue;
     const day=Math.max(0,j);
-    const key=JSON.stringify([normEcho(soin.type),day]);
+    const key=JSON.stringify([plannedMedicationName(soin.type),day]);
     const lots=lotsSoins.get(key)??[];
     let lot=lots.find(l=>l.length<200&&!l.some(e=>e.animal.nutrav===soin.animal.nutrav));
     if(!lot){lot=[];lots.push(lot);lotsSoins.set(key,lots)}
@@ -459,7 +459,7 @@ async function VersionV4({ data, notesTerrain, lotBoucles }: {
     const recap=enRetard>0&&enRetard<lot.length?`${enRetard} en retard · ${lot.length-enRetard} aujourd’hui`:(enRetard>0?"En retard · ":"")+label;
     const revoir=plannedMedicationName(first.type)==="a reverifier";
     const href=revoir?"/reproduction?action=echos&cibles="+encodeURIComponent(animals.join(","))+"&returnTo=%2Faccueil-v4":"/sanitaire/traitement-planifie?actions="+encodeURIComponent(lot.map(e=>e.id).join(","))+"&returnTo=%2Faccueil-v4";
-    tasks.push({id:"soin-"+first.id,kind:"soin",title:first.type,subtitle:(animals.length===1?animals[0]+" · ":"")+recap,count:animals.length,unit:animals.length===1?"animal":"animaux",day,detail:"Échéance enregistrée dans Césame.",animals,late:j<0,href,action:revoir?"Ouvrir l’échographie":"Préparer le soin"});
+    tasks.push({id:"soin-"+first.id,kind:"soin",title:plannedMedicationName(first.type)==="metrabol"?"Métrabol à prévoir":first.type,subtitle:(animals.length===1?animals[0]+" · ":"")+recap,count:animals.length,unit:animals.length===1?"animal":"animaux",day,detail:"Échéance enregistrée dans Césame.",animals,late:j<0,href,action:revoir?"Ouvrir l’échographie":"Préparer le soin"});
   }
   const autresSoins=data.interventionsSanitairesUrgentes.filter(i=>!isPlannedEchoAction(i));
   if(autresSoins.length) tasks.push({id:"suivi-sante",kind:"soin",title:"Autres suivis sanitaires",subtitle:"Événements non résolus",count:autresSoins.length,unit:"suivis",day:null,detail:"Les événements non résolus sont à consulter dans le module sanitaire.",animals:[],href:"/sanitaire",action:"Ouvrir le suivi sanitaire"});
@@ -491,8 +491,8 @@ async function VersionV4({ data, notesTerrain, lotBoucles }: {
   if(data.genissesArapatrier.length)tasks.push({id:"genisses",kind:"autre",title:"Génisses à rapatrier",subtitle:"Primipares",count:data.genissesArapatrier.length,unit:"génisses",day:null,detail:"Surveillance renforcée avant le vêlage.",animals:data.genissesArapatrier.map(g=>g.saillie.animal.nutrav),href:"/velage"});
   if(data.neverWeighedCount)tasks.push({id:"pesees-jamais",kind:"autre",title:"Veaux jamais pesés",subtitle:"Animaux de 10 mois ou plus",count:data.neverWeighedCount,unit:"animaux",day:null,detail:"Ouvrir la liste de suivi des pesées.",animals:[],href:"/troupeau/pesee/jamais-peses"});
   const heat = (data.activeHeats.length||data.heatReturnReminders.length)?<>
-    {data.activeHeats.map(({animal,heat})=><ActiveHeatAction key={animal.id} animalId={animal.id} animalLabel={animal.nutrav+(animal.nobovi?" · "+animal.nobovi:"")} observedAt={heat.date.toISOString()} variant="home"/>)}
-    <HomeHeatReturnReminders reminders={data.heatReturnReminders.map(({animal,reminder})=>({heatId:reminder.heat.id,animalId:animal.id,animalNumber:animal.nutrav,animalName:animal.nobovi,heatDate:reminder.heat.date.toISOString(),day:reminder.day,hasBreedingAfterHeat:reminder.hasBreedingAfterHeat}))}/>
+    {data.activeHeats.map(({animal,heat})=><ActiveHeatAction key={animal.id} animalId={animal.id} animalLabel={animal.nutrav+(animal.nobovi?" · "+animal.nobovi:"")} observedAt={heat.date.toISOString()} variant="home" compact/>)}
+    <HomeHeatReturnReminders compact reminders={data.heatReturnReminders.map(({animal,reminder})=>({heatId:reminder.heat.id,animalId:animal.id,animalNumber:animal.nutrav,animalName:animal.nobovi,heatDate:reminder.heat.date.toISOString(),day:reminder.day,hasBreedingAfterHeat:reminder.hasBreedingAfterHeat}))}/>
   </>:null;
   const session=data.activeWeighingSession;
   const weighing=session&&shouldShowActiveWeighingNews({status:session.status,weightCount:session._count.pesees})?<HomeActiveWeighingNews session={{id:session.id,startedAt:session.startedAt.toISOString(),weightCount:session._count.pesees}}/>:null;

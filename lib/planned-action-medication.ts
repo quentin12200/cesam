@@ -6,7 +6,7 @@ type PlannedEvent = { id: string; type: string; categorie: string | null; resolu
 type Medication = { id: string; nom: string };
 
 export function plannedMedicationName(type: string): string {
-  return normEcho(type).replace(/^action a prevoir\s*:\s*/, "").replace(/\s+a prevoir$/, "").trim();
+  return normalizedMedicationName(normEcho(type).replace(/^action a prevoir\s*:\s*/, "").replace(/\s+a prevoir$/, "").trim());
 }
 
 function normalizedMedicationName(name: string) {

@@ -29,7 +29,7 @@ function readHidden(): Record<string, number> {
   }
 }
 
-export default function HomeHeatReturnReminders({ reminders }: { reminders: Reminder[] }) {
+export default function HomeHeatReturnReminders({ reminders, compact = false }: { reminders: Reminder[]; compact?: boolean }) {
   const [hidden, setHidden] = useState<Record<string, number>>({});
 
   useEffect(() => {
@@ -56,8 +56,9 @@ export default function HomeHeatReturnReminders({ reminders }: { reminders: Remi
   const visible = reminders.filter((reminder) => !Object.hasOwn(hidden, reminder.heatId));
   const dismissed = reminders.filter((reminder) => Object.hasOwn(hidden, reminder.heatId));
 
+  if (!reminders.length) return null;
   return (
-    <details className="group rounded-xl border border-amber-200 bg-amber-50">
+    <details open={compact && visible.length > 0 ? true : undefined} className={compact?"group rounded-xl border border-amber-100 bg-[#f7f3e8]":"group rounded-xl border border-amber-200 bg-amber-50"}>
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-semibold text-amber-950 [&::-webkit-details-marker]:hidden">
         <Eye size={18} className="shrink-0" aria-hidden="true" />
         <span className="flex-1">Retours en chaleur à surveiller</span>
@@ -66,9 +67,10 @@ export default function HomeHeatReturnReminders({ reminders }: { reminders: Remi
       </summary>
       <div className="space-y-2 px-2 pb-2">
         {visible.length === 0 && <p className="px-1 text-sm text-amber-900">Aucun rappel à afficher.</p>}
-        {visible.map(({ heatId, ...reminder }) => (
-          <HeatReturnReminder key={heatId} {...reminder} variant="home" onHide={() => setVisibility(heatId, true)} />
+        {(compact ? visible.slice(0,2) : visible).map(({ heatId, ...reminder }) => (
+          <HeatReturnReminder key={heatId} {...reminder} variant="home" compact={compact} onHide={() => setVisibility(heatId, true)} />
         ))}
+        {compact && visible.length > 2 && <details className="rounded-lg border border-amber-100 px-2 py-1"><summary className="cursor-pointer min-h-9 flex items-center text-xs font-semibold text-amber-950">Voir les {visible.length-2} autres retours</summary><div className="space-y-2">{visible.slice(2).map(({heatId,...reminder})=><HeatReturnReminder key={heatId} {...reminder} variant="home" compact onHide={()=>setVisibility(heatId,true)}/>)}</div></details>}
         {dismissed.length > 0 && (
           <details className="rounded-lg border border-amber-200 bg-white px-2">
             <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-amber-950">

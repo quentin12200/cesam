@@ -1,6 +1,5 @@
 import AnimalPostIt from "./AnimalPostIt";
 import { animalPostItId, lireAnimalPostIt } from "@/lib/animal-post-it";
-import { getCategorie as categorieEffectiveFiche } from "@/lib/utils";
 import FicheVacheTerrain from "./FicheVacheTerrain";
 import { WeighingIcon } from "@/components/CesamActionIcons";
 import CalvingIcon from "@/components/CalvingIcon";
@@ -82,7 +81,7 @@ import { construireHistoriqueVaccinalSante } from "@/lib/vaccine-health-history"
 
 interface PageProps {
   params: Promise<{ nutrav: string }>;
-  searchParams: Promise<{ onglet?: string; pesee?: string; poids?: string; testRepro?: string; returnTo?: string }>;
+  searchParams: Promise<{ vue?: string; onglet?: string; soin?: string; pesee?: string; poids?: string; testRepro?: string; returnTo?: string }>;
 }
 
 async function getGroupes() {
@@ -213,11 +212,8 @@ async function getAnimal(nutrav: string, onglet: string) {
 }
 
 export default async function FicheAnimal({ params, searchParams }: PageProps) {
-  const { nutrav: numero } = await params;
-  const cible = await prisma.animal.findUnique({ where: { nutrav: numero }, select: { sexbov: true, danais: true, estGenisse: true, categorie: true, _count: { select: { velagesVache: true } } } });
-  if (!cible) notFound();
-  const categorieFiche = categorieEffectiveFiche(cible.sexbov, cible.danais, cible.estGenisse, cible.categorie);
-  if (cible.sexbov === "F" && (categorieFiche === "VACHE" || categorieFiche === "A_ENGRAISSER" || categorieFiche === "ENGRAISSEMENT" || cible._count.velagesVache > 0)) {
+  // Toutes les categories utilisent la fiche terrain. Ancienne vue en secours explicite.
+  if ((await searchParams).vue !== "classique") {
     return <FicheVacheTerrain params={params} searchParams={searchParams} />;
   }
   const { nutrav } = await params;
