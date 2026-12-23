@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import type { RevertStep } from "@/lib/action-log";
+import { HEAT_CANCELLATION_TYPE, readHeatCancellation } from "@/lib/heat-cancellation.mjs";
 
 export async function POST(
   _req: NextRequest,
@@ -11,6 +12,27 @@ export async function POST(
   const log = await prisma.actionLog.findUnique({ where: { id: actionId } });
   if (!log) return NextResponse.json({ error: "Action non trouvée" }, { status: 404 });
   if (log.reverted) return NextResponse.json({ error: "Déjà annulée" }, { status: 409 });
+
+  if (log.type === HEAT_CANCELLATION_TYPE) {
+    const heat = readHeatCancellation(log.revertData);
+    if (!heat) return NextResponse.json({ error: "Archive de chaleur invalide" }, { status: 409 });
+    try {
+      await prisma.$transaction(async (tx) => {
+        const claim = await tx.actionLog.updateMany({
+          where: { id: actionId, type: HEAT_CANCELLATION_TYPE, reverted: false },
+          data: { reverted: true, revertedAt: new Date() },
+        });
+        if (claim.count !== 1) throw new Error("Déjà restaurée");
+        await tx.chaleur.create({ data: {
+          ...heat, date: new Date(heat.date), createdAt: new Date(heat.createdAt), updatedAt: new Date(heat.updatedAt),
+        } });
+      });
+      return NextResponse.json({ ok: true });
+    } catch (error) {
+      console.error("Restauration chaleur impossible:", error);
+      return NextResponse.json({ error: "Impossible de restaurer cette chaleur. Aucune autre donnée n'a été modifiée." }, { status: 409 });
+    }
+  }
 
   if (log.type === "SALE_TICKET_MEMBERSHIP") return NextResponse.json({ error: "Corrige ce ticket depuis Finances." }, { status: 409 });
   if (log.type === "CREATE_SORTIE" && log.description.startsWith("Vente groupée :")) {

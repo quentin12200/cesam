@@ -12,7 +12,7 @@ import PriceSimulation from "../../PriceSimulation";
 
 const dateTimeFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" });
 
-export default function SessionDetailClient({ initialSession }: { initialSession: WeighingSessionHistoryDetail }) {
+export default function SessionDetailClient({ initialSession, returnTo }: { initialSession: WeighingSessionHistoryDetail; returnTo?: string }) {
   const [groups, setGroups] = useState(initialSession.priceGroups);
   const [simulationOpen, setSimulationOpen] = useState(false);
   const [message, setMessage] = useState("");
@@ -56,7 +56,7 @@ export default function SessionDetailClient({ initialSession }: { initialSession
   return (
     <main className="mx-auto max-w-4xl px-3 py-4 pb-24 text-gray-950">
       <div className="flex items-start gap-3 border-b-2 border-black pb-3">
-        <Link href="/troupeau/pesee/sessions" className="flex min-h-11 min-w-11 items-center justify-center rounded-md border border-gray-300" aria-label="Retour aux séances"><ArrowLeft size={22} /></Link>
+        <Link href={returnTo ?? "/troupeau/pesee/sessions"} className="flex min-h-11 min-w-11 items-center justify-center rounded-md border border-gray-300" aria-label={returnTo ? "Retour à la fiche" : "Retour aux séances"}><ArrowLeft size={22} /></Link>
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold">Séance du {dateTimeFormat.format(new Date(initialSession.startedAt))}</h1>
           <p className="mt-1 font-semibold">{statusLabel(initialSession.status)} · {initialSession.count} animaux</p>
@@ -103,7 +103,7 @@ export default function SessionDetailClient({ initialSession }: { initialSession
         ) : (
           <div className="md:grid md:grid-cols-2 md:gap-3 md:pt-3">
             {entries.map((entry) => (
-              <article key={entry.id} className="flex gap-3 border-b border-gray-300 py-3 md:rounded-md md:border md:p-3">
+              <article key={entry.id} id={`pesee-${entry.id}`} className="scroll-mt-24 flex gap-3 border-b border-gray-300 py-3 md:rounded-md md:border md:p-3">
                 <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border-2 ${entry.selected ? "border-black bg-black text-white" : "border-gray-400 bg-white"}`} aria-label={entry.selected ? "Sélectionné dans le récapitulatif" : "Non sélectionné dans le récapitulatif"}>
                   {entry.selected && <Check size={20} strokeWidth={3} />}
                 </span>

@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Trash2, X } from "lucide-react";
 import { ACTION_VISUALS } from "@/components/action-visuals";
+import ModalLayer from "@/components/ModalLayer";
 
 type Chaleur = {
   id: string;
@@ -14,6 +15,8 @@ type Chaleur = {
 interface Props {
   initialChaleurs: Chaleur[];
   testReproEnabled: boolean;
+  inlineTrigger?: ReactNode;
+  inlineClassName?: string;
 }
 
 const ChaleurIcon = ACTION_VISUALS.chaleur.icon;
@@ -39,7 +42,7 @@ function formatDate(date: string) {
   }).format(new Date(date));
 }
 
-export default function ChaleursHistory({ initialChaleurs, testReproEnabled }: Props) {
+export default function ChaleursHistory({ initialChaleurs, testReproEnabled, inlineTrigger, inlineClassName }: Props) {
   const router = useRouter();
   const [chaleurs, setChaleurs] = useState(initialChaleurs);
   const [selected, setSelected] = useState<Chaleur | null>(null);
@@ -117,21 +120,21 @@ export default function ChaleursHistory({ initialChaleurs, testReproEnabled }: P
   async function remove() {
     if (!selected || saving) return;
     if (isSimulationActive()) {
-      setError("Revenez sur Données réelles pour supprimer une chaleur.");
+      setError("Revenez sur Données réelles pour annuler une chaleur.");
       return;
     }
-    if (!window.confirm(`Supprimer la chaleur du ${formatDate(selected.date)} ?`)) return;
+    if (!window.confirm(`Annuler la saisie de chaleur du ${formatDate(selected.date)} ? Elle ne comptera plus dans les rappels. Tu pourras la restaurer depuis la frise.`)) return;
     setSaving(true);
     setError("");
     try {
       const response = await fetch(`/api/chaleurs/${selected.id}`, { method: "DELETE" });
       const result = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(result?.error ?? "Suppression impossible");
+      if (!response.ok) throw new Error(result?.error ?? "Annulation impossible");
       setChaleurs((items) => items.filter((item) => item.id !== selected.id));
       setSelected(null);
       router.refresh();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Suppression impossible");
+      setError(caught instanceof Error ? caught.message : "Annulation impossible");
     } finally {
       setSaving(false);
     }
@@ -139,7 +142,11 @@ export default function ChaleursHistory({ initialChaleurs, testReproEnabled }: P
 
   return (
     <>
-      <div className="rounded-xl bg-white p-4 shadow">
+      {inlineTrigger ? (
+        <button type="button" className={inlineClassName ?? "w-full text-left"} onClick={() => open(chaleurs[0])} title="Modifier ou annuler cette chaleur" aria-label={`Modifier ou annuler la chaleur du ${formatDate(chaleurs[0].date)}`}>
+          {inlineTrigger}
+        </button>
+      ) : <div className="rounded-xl bg-white p-4 shadow">
         <h3 className="mb-3 flex items-center gap-2 font-semibold text-gray-800">
           <ChaleurIcon size={17} className="text-pink-600" />
           Historique reproductif — chaleurs ({chaleurs.length})
@@ -164,15 +171,13 @@ export default function ChaleursHistory({ initialChaleurs, testReproEnabled }: P
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       {selected && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={(event) => {
-          if (event.target === event.currentTarget) close();
-        }}>
-          <div role="dialog" aria-modal="true" aria-labelledby="edit-chaleur-title" className="w-full rounded-t-2xl bg-white p-5 shadow-xl sm:max-w-sm sm:rounded-2xl">
+        <ModalLayer labelledBy={`edit-chaleur-title-${selected.id}`} onDismiss={close} className="items-end justify-center backdrop:bg-black/40 sm:items-center">
+          <div className="max-h-[90dvh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:max-w-sm sm:rounded-2xl">
             <div className="mb-4 flex items-center justify-between">
-              <h3 id="edit-chaleur-title" className="flex items-center gap-2 font-semibold text-gray-900">
+              <h3 id={`edit-chaleur-title-${selected.id}`} className="flex items-center gap-2 font-semibold text-gray-900">
                 <ChaleurIcon size={18} className="text-pink-600" />
                 Modifier la chaleur
               </h3>
@@ -220,15 +225,15 @@ export default function ChaleursHistory({ initialChaleurs, testReproEnabled }: P
               <div className="flex gap-2 pt-1">
                 <button type="button" onClick={remove} disabled={saving} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-red-200 px-3 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">
                   <Trash2 size={16} />
-                  Supprimer
+                  Annuler la saisie
                 </button>
-                <button type="submit" disabled={saving || !date || !time} className="min-h-11 flex-1 rounded-lg bg-pink-600 px-4 text-sm font-semibold text-white hover:bg-pink-700 disabled:opacity-50">
+                <button type="submit" disabled={saving || !date || !time} className="min-h-11 flex-1 rounded-lg bg-[#1f4d45] px-4 text-sm font-semibold text-white hover:bg-emerald-950 disabled:opacity-50">
                   {saving ? "Enregistrement…" : "Enregistrer"}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </ModalLayer>
       )}
     </>
   );

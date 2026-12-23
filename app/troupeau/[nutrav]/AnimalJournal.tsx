@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import ChaleursHistory from "./ChaleursHistory";
 import { tempsEcouleFrise } from "@/lib/animal-frise-age";
 import Link from "next/link";
-import { Activity, Baby, ChevronDown, HeartPulse, Scale, ChevronRight, Syringe, CalendarDays, Leaf } from "lucide-react";
+import { Activity, Baby, ChevronDown, HeartPulse, Scale, ChevronRight, Syringe, CalendarDays, Leaf, Pencil, RotateCcw } from "lucide-react";
 import CalvingIcon from "@/components/CalvingIcon";
 import { BreedingIcon, WeighingIcon, UltrasoundIcon } from "@/components/CesamActionIcons";
 
@@ -25,7 +27,10 @@ export type JournalEntry = {
   naissance?: boolean;
   ivv?: number;
   conduite?: boolean;
+  heat?: {id:string;date:string;notes:string|null};
 };
+
+type CancelledHeat = { actionId:string; date:string; notes:string|null };
 
 const dateFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeZone: "Europe/Paris" });
 const filters = ["all", "repro", "sante", "pesees"] as const;
@@ -43,18 +48,43 @@ function VeauxFrise({ calves }: { calves?: JournalEntry["calves"] }) {
   </ul>;
 }
 
-export default function AnimalJournal({ entries, alerts, registryHref, frise, dateReference, initialLimit = pageSize }: {
+export default function AnimalJournal({ entries, alerts, registryHref, frise, dateReference, initialLimit = pageSize, cancelledHeats = [], testReproEnabled = false }: {
   entries: JournalEntry[];
   dateReference: string;
   alerts: { key: string; label: string; date: string; late: boolean; href: string }[];
   registryHref?: string;
   initialLimit?: number;
   frise?: boolean;
+  cancelledHeats?: CancelledHeat[];
+  testReproEnabled?: boolean;
 }) {
   const [filter, setFilter] = useState<(typeof filters)[number]>("all");
   const [limit, setLimit] = useState(initialLimit);
   const visible = filter === "all" ? entries : entries.filter((entry) => !entry.naissance && !entry.conduite && entry.category === filter);
   const [special, setSpecial] = useState("");
+  const router = useRouter();
+  const [restoring, setRestoring] = useState<string|null>(null);
+  const [restored, setRestored] = useState<string[]>([]);
+  const [restoreError, setRestoreError] = useState("");
+  const archives = cancelledHeats.filter(heat => !restored.includes(heat.actionId));
+
+  async function restoreHeat(heat: CancelledHeat) {
+    if (restoring || testReproEnabled) return;
+    if (!window.confirm(`Restaurer la chaleur du ${dateFormat.format(new Date(heat.date))} ? Elle comptera de nouveau dans le suivi.`)) return;
+    setRestoring(heat.actionId);
+    setRestoreError("");
+    try {
+      const response = await fetch(`/api/undo/${encodeURIComponent(heat.actionId)}`, { method: "POST" });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.error ?? "Restauration impossible");
+      setRestored(items=>[...items, heat.actionId]);
+      router.refresh();
+    } catch (error) {
+      setRestoreError(error instanceof Error ? error.message : "Restauration impossible");
+    } finally {
+      setRestoring(null);
+    }
+  }
 
   if (frise) {
     const jours = new Map<string, (JournalEntry & {nombre: number})[]>();
@@ -108,11 +138,11 @@ export default function AnimalJournal({ entries, alerts, registryHref, frise, da
                     {acte.nombre > 1 && <span className="text-xs font-medium text-slate-600">· {acte.nombre} saisies</span>}
                     {acte.detail && <span className="block text-xs font-normal text-slate-600 sm:ml-2 sm:inline">{acte.detail}</span>}
                   </span>
-                  {acte.link && <ChevronRight size={15} className="shrink-0 text-emerald-700" aria-hidden="true"/>}
+                  {acte.heat ? <Pencil size={14} className="shrink-0 text-emerald-700" aria-hidden="true"/> : acte.link && <ChevronRight size={15} className="shrink-0 text-emerald-700" aria-hidden="true"/>}
                 </>;
                 const style = "flex min-h-11 items-center gap-2 rounded-lg py-1.5 sm:px-2";
                 return <div key={acte.id} className="border-b border-slate-100 last:border-0">
-                  {acte.link ? <a href={acte.link.href} title={acte.link.label} className={style+" hover:bg-emerald-50"}>{contenu}</a> : <div className={style}>{contenu}</div>}
+                  {acte.heat ? <ChaleursHistory initialChaleurs={[acte.heat]} testReproEnabled={testReproEnabled} inlineTrigger={contenu} inlineClassName={style+" w-full text-left hover:bg-emerald-50"}/> : acte.link ? <a href={acte.link.href} title={acte.link.label} className={style+" hover:bg-emerald-50"}>{contenu}</a> : <div className={style}>{contenu}</div>}
                   <VeauxFrise calves={acte.calves} />
                 </div>;
               })}
@@ -124,6 +154,15 @@ export default function AnimalJournal({ entries, alerts, registryHref, frise, da
         {jours.size>limit && <button type="button" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold" onClick={()=>setLimit(n=>n+pageSize)}>Remonter dans le temps <ChevronDown size={16}/></button>}
         {registryHref && <Link href={registryHref} className="ml-auto inline-flex min-h-10 items-center gap-1 text-xs text-emerald-800"><CalendarDays size={14}/>Registre saillies et IA</Link>}
       </div>
+      {archives.length > 0 && <details className="mt-2 border-t border-slate-100 pt-2">
+        <summary className="cursor-pointer rounded-lg py-2 text-xs font-semibold text-slate-600">Chaleurs annulées ({archives.length})</summary>
+        <p className="mb-1 text-xs text-slate-500">Ces saisies ne comptent plus dans le suivi. Elles restent restaurables.</p>
+        <ul className="divide-y divide-slate-100">{archives.map(heat=><li key={heat.actionId} className="flex items-center justify-between gap-2 py-1 text-xs">
+          <span><time dateTime={heat.date} className="font-semibold">{dateFormat.format(new Date(heat.date))}</time>{heat.notes && <span className="block text-slate-500">{heat.notes}</span>}</span>
+          <button type="button" disabled={Boolean(restoring) || testReproEnabled} onClick={()=>void restoreHeat(heat)} className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-40"><RotateCcw size={14}/>{restoring===heat.actionId?"Restauration…":"Restaurer"}</button>
+        </li>)}</ul>
+        {restoreError && <p role="alert" className="rounded-lg bg-red-50 p-2 text-xs text-red-800">{restoreError}</p>}
+      </details>}
     </section>;
   }
 

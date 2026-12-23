@@ -29,6 +29,7 @@ import {
 import Link from "next/link";
 import BackButton from "./BackButton";
 import AnimalJournal, { type JournalEntry } from "./AnimalJournal";
+import { HEAT_CANCELLATION_TYPE, readHeatCancellation } from "@/lib/heat-cancellation.mjs";
 import AnimalHealthOverview from "./AnimalHealthOverview";
 import OuvrirHistoriquePesees from "./OuvrirHistoriquePesees";
 import TerrainLieuVie from "./TerrainLieuVie";
@@ -503,12 +504,20 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
   const paragesRealises = ficheTerrainEssai && onglet==="identite"
     ? await prisma.parage.findMany({where:{animalId:animal.id,statut:"FAIT"},select:{id:true,dateFait:true,notes:true,evenementId:true}}) : [];
   const friseComplement: JournalEntry[] = [];
+  const archivedHeatActions = onglet === "identite" ? await prisma.actionLog.findMany({
+    where:{type:HEAT_CANCELLATION_TYPE,reverted:false,revertData:{contains:JSON.stringify(animal.id)}},
+    select:{id:true,revertData:true},orderBy:{createdAt:"desc"},
+  }) : [];
+  const cancelledHeats = archivedHeatActions.flatMap(action=>{
+    const heat=readHeatCancellation(action.revertData);
+    return heat?.animalId === animal.id ? [{actionId:action.id,date:heat.date,notes:heat.notes}] : [];
+  });
   let debutConnu = false;
   if (ficheTerrainEssai && onglet==="identite") {
     const repro = {href:tabHref("reproduction"), label:"Voir la reproduction"};
     friseComplement.push({id:"naissance",date:animal.danais.toISOString(),category:"repro",naissance:true,title:"Naissance"});
     for (const chaleur of animal.chaleurs) {
-      friseComplement.push({id:"chaleur-"+chaleur.id,date:chaleur.date.toISOString(),category:"repro",title:"Chaleur",detail:chaleur.notes ?? undefined,link:repro});
+      friseComplement.push({id:"chaleur-"+chaleur.id,date:chaleur.date.toISOString(),category:"repro",title:"Chaleur",detail:chaleur.notes ?? undefined,link:repro,heat:{id:chaleur.id,date:chaleur.date.toISOString(),notes:chaleur.notes}});
     }
     const periodes = new Map<string,Date>();
     const noterTarissement = (date:Date) => {
@@ -652,7 +661,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
       date: p.date.toISOString(),
       category: "pesees",
       title: `Pesée · ${p.poids} kg`,
-      link: { href: ficheTerrainEssai ? "#historique-pesees" : `${tabHref("identite")}#pesees`, label: "Voir les pesées" },
+      link: p.weighingSessionId ? { href: withReturnTo(`/troupeau/pesee/sessions/${encodeURIComponent(p.weighingSessionId)}#pesee-${encodeURIComponent(p.id)}`,tabHref("identite")+"#titre-frise"), label: "Consulter la séance de pesée" } : { href: ficheTerrainEssai ? "#historique-pesees" : `${tabHref("identite")}#pesees`, label: "Voir les pesées" },
     })),
   ].sort((a, b) => b.date.localeCompare(a.date)) : [];
   const journalAlerts = vaccineActions
@@ -1145,7 +1154,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
               {vaccinChoisi && <p>{formatDate(vaccinChoisi.date)} · {vaccinChoisi.etape}</p>}
               {(evenementsSante.length > 0 || traitementsOrphelinsSante.length > 0) ? soinsDetails : !vaccinChoisi && <p>Soin introuvable.</p>}
             </section>}
-            <AnimalJournal dateReference={dateFrise.toISOString()} entries={journalEntries} alerts={ficheTerrainEssai ? [] : journalAlerts} registryHref={isFemelle ? registryHref : undefined} frise={ficheTerrainEssai} initialLimit={ficheTerrainEssai ? 5 : undefined} />
+            <AnimalJournal dateReference={dateFrise.toISOString()} entries={journalEntries} alerts={ficheTerrainEssai ? [] : journalAlerts} registryHref={isFemelle ? registryHref : undefined} frise={ficheTerrainEssai} initialLimit={ficheTerrainEssai ? 5 : undefined} cancelledHeats={cancelledHeats} testReproEnabled={testReproEnabled} />
             <Liste>
             <div className={ficheTerrainEssai ? "border-t border-emerald-950/10 pt-3" : "bg-white rounded-xl shadow overflow-hidden"}>
               {ficheTerrainEssai ? <>
