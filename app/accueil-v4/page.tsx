@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowDownRight, ArrowUpRight, Baby, Check, ChevronRight, ClipboardList, Clock, RefreshCw, Stethoscope, Syringe, Tag, X } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Baby, Check, ChevronRight, ClipboardList, Clock, RefreshCw, Scissors, Stethoscope, Syringe, Tag, X } from "lucide-react";
 
-type Kind = "velage" | "vaccin" | "soin" | "echo" | "identification" | "pesee";
+type Kind = "velage" | "vaccin" | "soin" | "echo" | "identification" | "sevrage" | "pesee";
 type Task = {id:string; kind:Kind; title:string; subtitle:string; count:number; day:number|null; unit:string; detail:string; animals:string[]; group?:string; late?:boolean};
 const tasks:Task[] = [
  {id:"v1",kind:"velage",title:"Alizée",subtitle:"7012 · Terme dépassé de 2 j",count:1,day:0,unit:"vache",detail:"Capteur posé · Vêlage à surveiller",animals:["7012 · Alizée"],late:true},
@@ -12,6 +12,7 @@ const tasks:Task[] = [
  {id:"crypto",kind:"vaccin",title:"Cryptium",subtitle:"Rappel · Adultes",count:6,day:0,unit:"animaux",group:"Adultes",detail:"Rappel prévu aujourd’hui",animals:["7011","7016","7023","7042","7057","7080"]},
  {id:"s1",kind:"soin",title:"Soin prévu",subtitle:"7024 · Ambre",count:1,day:0,unit:"animal",detail:"Action planifiée après une échographie",animals:["7024 · Ambre"]},
  {id:"id",kind:"identification",title:"Bouclage",subtitle:"Identification",count:3,day:0,unit:"veaux",detail:"Identifier les veaux concernés",animals:["8001","8002","8003"]},
+ {id:"sevrage",kind:"sevrage",title:"Sevrage",subtitle:"Veaux prêts à sevrer",count:2,day:0,unit:"veaux",detail:"Exemples de veaux à sevrer selon l’âge prévu",animals:["8017","8021"]},
  {id:"v3",kind:"velage",title:"Céleste",subtitle:"7055 · Terme prévu",count:1,day:2,unit:"vache",detail:"Préparer la surveillance",animals:["7055 · Céleste"]},
  {id:"bg",kind:"vaccin",title:"Bovigrip",subtitle:"Fin de fenêtre · Veaux",count:3,day:2,unit:"animaux",group:"Veaux",detail:"3 parmi 8 animaux prêts à vacciner",animals:["8005","8009","8014"]},
  {id:"rota",kind:"vaccin",title:"Rotavec",subtitle:"Fin de fenêtre · Adultes",count:2,day:3,unit:"animaux",group:"Adultes",detail:"2 parmi 9 animaux prêts à vacciner",animals:["7030","7034"]},
@@ -27,6 +28,7 @@ const meta = {
  soin:{label:"Soins",icon:Stethoscope,color:"#B6D7EF"},
  echo:{label:"Échos",icon:ClipboardList,color:"#C9DBCE"},
  identification:{label:"Identification",icon:Tag,color:"#E6D8F3"},
+ sevrage:{label:"Sevrage",icon:Scissors,color:"#D5E6CB"},
  pesee:{label:"Pesée",icon:ClipboardList,color:"#E1D9B6"},
 };
 const dates=["Aujourd’hui","Jeu. 24","Ven. 25","Sam. 26","Dim. 27","Lun. 28","Mar. 29"];
@@ -45,8 +47,8 @@ export default function AccueilV4(){
  const upcoming=pending.filter(t=>t.day!==null && t.day>day).sort((a,b)=>(a.day??0)-(b.day??0));
  const ready=pending.filter(t=>t.day===null&&t.kind==="vaccin"&&(group==="Tous"||t.group===group));
  const work=pending.filter(t=>t.day===null&&t.kind!=="vaccin");
- const priority=daily.filter(t=>t.kind!=="identification");
- const extra=daily.filter(t=>t.kind==="identification");
+ const priority=daily.filter(t=>t.kind!=="identification"&&t.kind!=="sevrage");
+ const extra=daily.filter(t=>t.kind==="identification"||t.kind==="sevrage");
  function card(t:Task){
   const Icon=meta[t.kind].icon;
   return <button key={t.id} className={"task "+(t.late?"late":"")} onClick={()=>setActive(t)}><span className="glyph" style={{background:meta[t.kind].color}}><Icon size={20} strokeWidth={1.8}/></span><span className="task-main"><span className="eyebrow">{meta[t.kind].label}</span><strong>{t.title}</strong><small>{t.subtitle}</small></span><span className="task-count"><b>{t.count}</b><small>{t.unit}</small></span><ChevronRight size={17} className="chev"/></button>
@@ -60,7 +62,7 @@ export default function AccueilV4(){
    <div className="summary-cell"><strong>{todayCount("vaccin")}</strong><b>À vacciner</b><small>{todayVaccine||"Aucun vaccin"}</small></div>
    <div className="summary-cell"><strong>{todayCount("soin")}</strong><b>{todayCount("soin")===1?"Soin":"Soins"}</b><small>À faire</small></div>
   </div>
-  {todayCount("identification")>0&&<div className="summary-other"><Tag size={13}/> {todayCount("identification")} veau{todayCount("identification")>1?"x":""} à boucler</div>}
+  {(todayCount("identification")>0||todayCount("sevrage")>0)&&<div className="summary-pair">{todayCount("identification")>0&&<div className="summary-other"><Tag size={13}/> <b>{todayCount("identification")}</b> à boucler</div>}{todayCount("sevrage")>0&&<div className="summary-other"><Scissors size={13}/> <b>{todayCount("sevrage")}</b> à sevrer</div>}</div>}
  </section>
  <section className="timeline" aria-label="Échéances sur sept jours"><div className="sectiontop timeline-title"><h2>7 jours</h2><span>Choisis un jour <ArrowDownRight size={13}/></span></div>
  <div className="days">{dates.map((d,i)=>{const a=pending.filter(t=>t.day===i);return <button key={i} aria-pressed={i===day} className={"day "+(i===day?"selected":"")} onClick={()=>setDay(i)}><span>{i===0?"Auj.":d.split(" ")[0]}</span><b>{23+i}</b><div className="daybars" aria-hidden="true">{a.length?Array.from({length:Math.min(a.length,5)},(_,n)=><i key={n} style={{background:i===0?"#fa8673":"#eab16d"}}/>):<i className="emptybar"/>}</div><small className="daycount">{a.length||"–"}</small></button>})}</div>
@@ -68,7 +70,7 @@ export default function AccueilV4(){
  <div className="dashboard">
  <section className="focus"><div className="sectiontop"><h2>{day===0?"À faire aujourd’hui":dates[day]}</h2></div>
  {priority.length?<div className="focuscards">{priority.map(card)}</div>:<div className="quiet"><Check size={23}/> Aucune échéance prioritaire ce jour.</div>}
- {extra.length>0&&<div className="extra">{extra.map(card)}</div>}
+ {extra.length>0&&<div className="extra extra-pair">{extra.map(t=>{const Icon=meta[t.kind].icon;return <button key={t.id} className="extra-card" onClick={()=>setActive(t)}><span className="extra-glyph" style={{background:meta[t.kind].color}}><Icon size={17}/></span><span className="extra-copy"><strong>{t.count} <small>veaux</small></strong><span>{t.kind==="sevrage"?"À sevrer":"À boucler"}</span></span><ChevronRight size={15}/></button>})}</div>}
  </section>
  <aside className="aside"><div className="sectiontop"><h2>Dans la semaine</h2><Clock size={17}/></div>
  <div className="weeklist">{upcoming.length?upcoming.slice(0,5).map(t=>{const Icon=meta[t.kind].icon;return <button key={t.id} onClick={()=>setActive(t)}><span className="mini-icon" style={{background:meta[t.kind].color}}><Icon size={17}/></span><span><b>{t.title}</b><small>{dateText(t.day)} · {t.count} {t.unit}</small></span><ArrowUpRight size={16}/></button>}):<p>Plus d’échéance datée après ce jour.</p>}</div>
@@ -91,6 +93,17 @@ export default function AccueilV4(){
  .cesam-v4 .summary-cell .summary-late{color:#ffb6a4;font-weight:750}
  .cesam-v4 .summary-other{font-size:11px;color:#d9e7d4;display:flex;align-items:center;gap:5px;margin:8px 1px 0}
  @media(max-width:680px){.cesam-v4 .summary-cell{padding:7px 8px;gap:2px}.cesam-v4 .summary-cell strong{font-size:27px}.cesam-v4 .summary-cell b{font-size:12px}.cesam-v4 .summary-cell small{font-size:10px}.cesam-v4 .today-summary{gap:5px;margin-top:6px}.cesam-v4 .summary-other{margin-top:5px}}
- `}</style>
+ 
+ .cesam-v4 .summary-pair{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+ .cesam-v4 .summary-other b{font-weight:750;color:#f4f6ed}
+ .cesam-v4 .extra-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .cesam-v4 .extra-card{width:100%;min-height:61px;display:flex;gap:7px;align-items:center;justify-content:space-between;text-align:left;background:#f9faf7;border:1px solid #e1e8df;border-radius:13px;padding:8px;color:#294536;cursor:pointer}
+ .cesam-v4 .extra-glyph{display:grid;place-items:center;flex-shrink:0;width:30px;height:30px;border-radius:9px}
+ .cesam-v4 .extra-copy{display:flex;flex-direction:column;flex:1;min-width:0;gap:3px;white-space:nowrap}
+ .cesam-v4 .extra-copy strong{font-size:20px;line-height:1;letter-spacing:-.03em}
+ .cesam-v4 .extra-copy small{font-size:10px;font-weight:600;letter-spacing:0}
+ .cesam-v4 .extra-copy>span{font-size:11px;font-weight:650}
+ @media(max-width:350px){.cesam-v4 .extra-card{padding:7px 5px;gap:5px}.cesam-v4 .extra-glyph{width:26px;height:26px}}
+`}</style>
  </main>
 }
