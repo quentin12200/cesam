@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Check, ChevronDown, Pencil, Tags } from "lucide-react";
 
@@ -23,11 +24,14 @@ export default function IdentificationClient({
   aBoucler: VeauIdentification[];
   recemmentBoucles: VeauIdentification[];
 }) {
+  const router = useRouter();
   const [aBoucler, setABoucler] = useState(initialABoucler);
   const [recents, setRecents] = useState(initialRecents);
   const [loading, setLoading] = useState<string | null>(null);
   const [editingSex, setEditingSex] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  useEffect(()=>{setABoucler(initialABoucler);setRecents(initialRecents)},[initialABoucler,initialRecents]);
+  const urgents = aBoucler.filter(v=>v.ageJours>=15).length;
 
   async function updateSexe(veau: VeauIdentification, sexbov: "M" | "F") {
     if (loading) return;
@@ -55,6 +59,7 @@ export default function IdentificationClient({
     if (loading) return;
     if (!boucleFaite && !window.confirm(`Remettre ${veau.nutrav} dans la liste « À boucler » ?`)) return;
     setLoading(veau.id);
+    setError(null);
     try {
       const response = await fetch(`/api/animaux/${veau.nutrav}`, {
         method: "PATCH",
@@ -70,6 +75,8 @@ export default function IdentificationClient({
         setRecents((items) => items.filter((item) => item.id !== veau.id));
         setABoucler((items) => [...items, { ...veau, dateBouclage: null }].sort((a, b) => b.ageJours - a.ageJours));
       }
+      router.refresh();
+    } catch {setError(`Modification impossible pour ${veau.nutrav}. Réessaie.`);
     } finally {
       setLoading(null);
     }
@@ -85,7 +92,7 @@ export default function IdentificationClient({
           <span className="truncate text-sm font-semibold text-gray-900">{veau.nobovi ?? "Sans nom"}</span>
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500">
-          <span>{veau.ageJours} j</span>
+          <span className={!veau.dateBouclage&&veau.ageJours>=15?"font-semibold text-red-700":""}>{veau.ageJours} j{!veau.dateBouclage&&veau.ageJours>=15?" · urgent":""}</span>
           <span className="inline-flex items-center gap-1">
             <span className="font-bold text-gray-800">{veau.sexbov === "M" || veau.sexbov === "F" ? veau.sexbov : "?"}</span>
             <button type="button" title="Modifier le sexe" aria-label={`Modifier le sexe de ${veau.nutrav}`} onClick={() => setEditingSex(editingSex === veau.id ? null : veau.id)} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100" disabled={loading !== null}><Pencil size={13} /></button>
@@ -112,7 +119,7 @@ export default function IdentificationClient({
             <Tags size={18} className="text-violet-600" />
             <h2 className="font-bold text-gray-900">Veaux à boucler</h2>
           </div>
-          <span className="text-sm font-bold tabular-nums text-violet-700">{aBoucler.length}</span>
+          <span className="flex items-center gap-2"><span className="text-sm font-bold tabular-nums text-violet-700">{aBoucler.length}</span>{urgents>0&&<span className="rounded-full bg-red-50 px-2 py-1 text-xs font-bold text-red-800">{urgents} urgent{urgents>1?"s":""}</span>}</span>
         </div>
 
         {aBoucler.length === 0 ? (

@@ -30,7 +30,7 @@ export default async function VaccinsPage({searchParams}: {searchParams:Promise<
   const params=await searchParams;
   const lire=(k:string)=>typeof params[k]==="string"?params[k] as string:undefined;
   const type=lire("focus");
-  const cible = lire("origine")==="accueil-v4" && (type==="jour"||type==="RAPPEL_RETARD"||type==="RAPPEL"||type==="PRETS"||type==="FIN_PROCHE") ? {type,vaccin:lire("vaccin"),jour:Number(lire("jour")??"0"),libelle:lire("echeance")} satisfies FocusVaccin : null;
+  const cible = lire("origine")==="accueil-v4" && (type==="jour"||type==="aujourdhui"||type==="RAPPEL_RETARD"||type==="RAPPEL"||type==="PRETS"||type==="FIN_PROCHE") ? {type,vaccin:lire("vaccin"),jour:Number(lire("jour")??"0"),libelle:lire("echeance")} satisfies FocusVaccin : null;
   const [groupes,{grille,animauxGrille}]=await Promise.all([getPreparationsVaccinales(),chargerGrilleVaccinale()]);
   const actionsPrevues = extraireActionsPrevues(grille).map((action) => ({
     animalId: action.animalId,

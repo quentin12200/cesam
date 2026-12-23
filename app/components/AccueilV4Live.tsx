@@ -30,12 +30,14 @@ const formaterSemaine=new Intl.DateTimeFormat("fr-FR",{day:"numeric",month:"shor
 const dotType=(kind:Kind)=>kind==="velage"?"velage":kind==="vaccin"||kind==="soin"?"sanitaire":"autre";
 const dotGroups=[{id:"velage",label:"Vêlages"},{id:"sanitaire",label:"Sanitaire"},{id:"autre",label:"Autres"}] as const;
 const dateText=(day:number|null)=>day===null?"À organiser":day===0?"Aujourd’hui":day===1?"Demain":"Dans "+day+" j";
-export default function AccueilV4({ tasks, todayIso, heat, heatObserved=0, heatReturns=0, reminders, weighing, vaccines, followUp }:{tasks:Task[];todayIso:string;heat?:ReactNode;heatObserved?:number;heatReturns?:number;reminders?:ReactNode;weighing?:ReactNode;vaccines:ReactNode;followUp?:ReactNode}){
+export default function AccueilV4({ tasks, todayIso, identificationTotal=0, vaccinsDuJour=[], heat, heatObserved=0, heatReturns=0, reminders, weighing, vaccines, followUp }:{tasks:Task[];todayIso:string;identificationTotal?:number;vaccinsDuJour?:{nutrav:string;cle:string;vaccin:string}[];heat?:ReactNode;heatObserved?:number;heatReturns?:number;reminders?:ReactNode;weighing?:ReactNode;vaccines:ReactNode;followUp?:ReactNode}){
  const router=useRouter();
  const dateDuJour=(offset:number)=>new Date(Date.parse(todayIso+"T00:00:00Z")+offset*86400000);
  const dates=Array.from({length:14},(_,i)=>({offset:i,numero:dateDuJour(i).getUTCDate(),nom:i===0?"Auj.":new Intl.DateTimeFormat("fr-FR",{weekday:"short",timeZone:"UTC"}).format(dateDuJour(i)),long:formaterJour.format(dateDuJour(i))}));
  const todayLabel=new Intl.DateTimeFormat("fr-FR",{weekday:"long",day:"numeric",month:"long",timeZone:"UTC"}).format(dateDuJour(0));
  const [day,setDay]=useState(0);
+ const [cibleSection,setCibleSection]=useState<string|null>(null);
+ useEffect(()=>{if(day!==0||!cibleSection)return;const frame=requestAnimationFrame(()=>{const section=document.getElementById(cibleSection);if(section){section.focus({preventScroll:true});section.scrollIntoView({block:"start",behavior:"auto"});}setCibleSection(null)});return ()=>cancelAnimationFrame(frame)},[day,cibleSection]);
  const [active,setActive]=useState<Task|null>(null);
  const [decisions,setDecisions]=useState<Record<string,string>|null>(null);
  useEffect(()=>{const refresh=()=>{try{setDecisions(lireDecisionsVaccinales())}catch{setDecisions(null)}};refresh();window.addEventListener('focus',refresh);window.addEventListener('storage',refresh);window.addEventListener('pageshow',refresh);window.addEventListener('cesam:vaccins:annulations-change',refresh);return()=>{window.removeEventListener('focus',refresh);window.removeEventListener('storage',refresh);window.removeEventListener('pageshow',refresh);window.removeEventListener('cesam:vaccins:annulations-change',refresh)}},[]);
@@ -48,43 +50,45 @@ export default function AccueilV4({ tasks, todayIso, heat, heatObserved=0, heatR
  const lateCalvings=today.filter(t=>t.kind==="velage"&&t.late);
  const lateCount=lateCalvings.length;
  const lateNumbers=lateCalvings.flatMap(t=>t.animals);
- const todayVaccinees=new Set(today.filter(t=>t.kind==="vaccin").flatMap(t=>t.animals)).size;
- const todayVaccineCount=new Set(today.filter(t=>t.kind==="vaccin").map(t=>t.title)).size;
+ const vaccinsVisibles=decisions?vaccinsDuJour.filter(a=>echeanceVisible(decisions[a.cle],todayIso)):[];
+ const todayVaccinees=new Set(vaccinsVisibles.map(a=>a.nutrav)).size;
+ const todayVaccineCount=new Set(vaccinsVisibles.map(a=>a.vaccin)).size;
  const todayCareTypes=[...new Set(today.filter(t=>t.kind==="soin").map(t=>t.title.replace(/\s+à prévoir$/i,"")))];
  const debutSemaine=Math.floor(day/7)*7;
  const upcoming=pending.filter(t=>t.day!==null && t.day>day && t.day<debutSemaine+7).sort((a,b)=>(a.day??0)-(b.day??0)||Number(b.kind==="velage")-Number(a.kind==="velage"));
  const work=pending.filter(t=>t.day===null&&(t.kind==="echo"||t.kind==="pesee"));
  const otherWork=pending.filter(t=>t.day===null&&!["echo","pesee","vaccin"].includes(t.kind));
- const priority=daily.filter(t=>t.kind!=="identification"&&t.kind!=="sevrage");
+ const priority=daily.filter(t=>t.kind!=="identification"&&t.kind!=="sevrage"&&(day!==0||t.kind!=="vaccin"));
  const ordre:Kind[]=["velage","soin","vaccin","echo","repro","capteur","pesee","autre"];
  const groupesPriorites=ordre.map(kind=>({kind,items:priority.filter(t=>t.kind===kind).sort((a,b)=>Number(!!b.late)-Number(!!a.late))})).filter(g=>g.items.length);
- function voirGroupe(kind:Kind){setDay(0);requestAnimationFrame(()=>document.getElementById("groupe-"+kind)?.scrollIntoView({block:"start",behavior:"smooth"}))}
+ function ouvrirSectionAujourdHui(id:string){setDay(0);setCibleSection(id)}
+ function voirGroupe(kind:Kind){ouvrirSectionAujourdHui("groupe-"+kind)}
  function semaine(t:Task){const Icon=meta[t.kind].icon;return <button key={t.id} onClick={()=>router.push(t.href)}><span className="mini-icon" style={{background:meta[t.kind].color}}><Icon size={17}/></span><span><b>{t.kind==="velage"?"Vêlage · ":t.kind==="vaccin"?"Vaccin · ":""}{t.title}</b><small className="date-semaine">{dateText(t.day)}{t.kind!=="velage"?" · "+t.count+" "+t.unit:""}</small></span><ArrowUpRight size={16}/></button>}
- const extra=daily.filter(t=>t.kind==="identification"||t.kind==="sevrage");
+ const extra=day===0?[]:daily.filter(t=>t.kind==="identification"||t.kind==="sevrage");
  function card(t:Task,grouped=false){
   const Icon=meta[t.kind].icon;
   return <button key={t.id} className={"task "+(t.late?"late":"")} onClick={()=>router.push(t.href)}><span className="glyph" style={{background:meta[t.kind].color}}><Icon size={20}/></span><span className="task-main">{!grouped&&<span className="eyebrow">{meta[t.kind].label}</span>}<strong>{t.title}</strong><small>{t.subtitle}</small></span>{t.kind!=="velage"&&<span className="task-count"><b>{t.count}</b><small>{t.unit}</small></span>}<ChevronRight size={17} className="chev"/></button>
  }
- function renderGroup(g:{kind:Kind;items:Task[]}){return <section key={g.kind} id={"groupe-"+g.kind} className="task-group"><h3>{g.kind==="velage"?"Vêlages à surveiller":g.kind==="soin"?"Soins à réaliser":g.kind==="vaccin"?"Vaccins à faire":meta[g.kind].label} <small>{g.items.length}</small></h3><div className="focuscards">{g.items.slice(0,2).map(t=>card(t,true))}{g.items.length>2&&<details className="overflowlist"><summary>Voir {g.items.length-2} autres {meta[g.kind].label.toLowerCase()}</summary><div className="focuscards">{g.items.slice(2).map(t=>card(t,true))}</div></details>}</div></section>;}
+ function renderGroup(g:{kind:Kind;items:Task[]}){return <section key={g.kind} id={"groupe-"+g.kind} tabIndex={-1} className="task-group"><h3>{g.kind==="velage"?"Vêlages à surveiller":g.kind==="soin"?"Soins à réaliser":g.kind==="vaccin"?"Vaccins à faire":meta[g.kind].label} <small>{g.items.length}</small></h3><div className="focuscards">{g.items.slice(0,2).map(t=>card(t,true))}{g.items.length>2&&<details className="overflowlist"><summary>Voir {g.items.length-2} autres {meta[g.kind].label.toLowerCase()}</summary><div className="focuscards">{g.items.slice(2).map(t=>card(t,true))}</div></details>}</div></section>;}
  return <main className="cesam-v4">
  <div className="wrap">
  <section className="hero">
   <div className="herotop"><div className="date"><span className="live"/> {todayLabel.toUpperCase()} <span className="demo">MA JOURNÉE</span></div><button className="reset" onClick={()=>{setActive(null);router.refresh()}} aria-label="Actualiser les données"><RefreshCw size={15}/></button></div>
   <div className="today-summary" aria-label="Actions aujourd’hui">
    <button type="button" className="summary-cell summary-link" onClick={()=>voirGroupe("velage")}><strong>{todayCount("velage")}</strong><b>{todayCount("velage")===1?"Vêlage":"Vêlages"}</b><small className={lateCount?"summary-late":""}>{lateCount?lateCount+" terme dépassé"+(lateCount>1?"s":""):"À surveiller"}</small>{lateNumbers.length>0&&<span className="summary-cow-numbers">{lateNumbers.join(" · ")}</span>}</button>
-   <Link href={lienFocusVaccin({type:"jour",jour:0})} aria-label={`${todayVaccinees} animaux concernés aujourd’hui — ouvrir le tableau vaccinal`} className="summary-cell summary-link"><strong>{decisions?todayVaccinees:"–"}</strong><b>Suivi vaccins <ChevronRight size={13} aria-hidden="true"/></b><small>{decisions?(todayVaccineCount?`${todayVaccineCount} vaccin${todayVaccineCount>1?"s":""} concerné${todayVaccineCount>1?"s":""}`:"Aucun vaccin"):"Vérification des échéances"}</small></Link>
-   <button type="button" className="summary-cell summary-link" onClick={()=>voirGroupe("soin")}><strong>{todayCount("soin")}</strong><b>{todayCount("soin")===1?"Soin":"Soins"}</b><small>{todayCareTypes.length?todayCareTypes.slice(0,2).join(" · ")+(todayCareTypes.length>2?` +${todayCareTypes.length-2}`:""):"À faire"}</small></button>
-   <button type="button" className="summary-cell summary-link" onClick={()=>{if(heatCount){setDay(0);requestAnimationFrame(()=>document.getElementById("chaleurs-v4")?.scrollIntoView({block:"start",behavior:"smooth"}))}}} disabled={!heatCount}><strong>{heatCount}</strong><b>Chaleurs</b><small>{heatCount?`${heatObserved} observée${heatObserved!==1?"s":""} · ${heatReturns} retour${heatReturns!==1?"s":""}`:"À surveiller"}</small></button>
+   <Link href={lienFocusVaccin({type:"aujourdhui"})} aria-label={`${todayVaccinees} animaux concernés aujourd’hui — ouvrir le tableau vaccinal`} className="summary-cell summary-link"><strong>{decisions?todayVaccinees:"–"}</strong><b>Suivi vaccins <ChevronRight size={13} aria-hidden="true"/></b><small>{decisions?(todayVaccineCount?`${todayVaccineCount} vaccin${todayVaccineCount>1?"s":""} concerné${todayVaccineCount>1?"s":""}`:"Aucun vaccin"):"Vérification des échéances"}</small></Link>
+   <button type="button" className="summary-cell summary-link" onClick={()=>voirGroupe("soin")} disabled={!todayCount("soin")}><strong>{todayCount("soin")}</strong><b>{todayCount("soin")===1?"Soin":"Soins"}</b><small>{todayCareTypes.length?todayCareTypes.slice(0,2).join(" · ")+(todayCareTypes.length>2?` +${todayCareTypes.length-2}`:""):"À faire"}</small></button>
+   <button type="button" className="summary-cell summary-link" onClick={()=>ouvrirSectionAujourdHui("chaleurs-v4")} disabled={!heatCount}><strong>{heatCount}</strong><b>Chaleurs</b><small>{heatCount?`${heatObserved} observée${heatObserved!==1?"s":""} · ${heatReturns} retour${heatReturns!==1?"s":""}`:"À surveiller"}</small></button>
   </div>
-  <div className="summary-pair">{todayCount("identification")>0&&<Link href="/troupeau/identification" className="summary-other"><Tag size={15}/> <b>{todayCount("identification")}</b> à boucler</Link>}{todayCount("sevrage")>0&&<Link href="/troupeau/sevrage" className="summary-other"><Scissors size={15}/> <b>{todayCount("sevrage")}</b> à sevrer</Link>}{echoTask&&<Link href={echoTask.href} className="summary-other"><UltrasoundIcon size={17}/> <b>{echoTask.count}</b> échos à faire <ChevronRight size={13}/></Link>}</div>
+  <div className="summary-pair">{identificationTotal>0&&<Link href="/troupeau/identification" className="summary-other"><Tag size={15}/> <b>{identificationTotal}</b> à boucler{todayCount("identification")>0&&<span className="summary-overdue">· {todayCount("identification")} urgent{todayCount("identification")>1?"s":""}</span>}</Link>}{todayCount("sevrage")>0&&<Link href="/troupeau/sevrage" className="summary-other"><Scissors size={15}/> <b>{todayCount("sevrage")}</b> à sevrer</Link>}{echoTask&&<Link href={echoTask.href} className="summary-other"><UltrasoundIcon size={17}/> <b>{echoTask.count}</b> échos à faire <ChevronRight size={13}/></Link>}</div>
  </section>
  <div className="dashboard">
  <section className="focus"><div className="sectiontop"><h2>{day===0?"À faire aujourd’hui":dates[day].long}</h2></div>
  {groupesPriorites.some(g=>g.kind==="velage")&&<div className="focuscards grouped-tasks">{groupesPriorites.filter(g=>g.kind==="velage").map(renderGroup)}</div>}
  {reminders&&<div className="home-slot">{reminders}</div>}
- {day===0&&heat&&<section id="chaleurs-v4" className="home-slot heat-v4"><div className="sectiontop"><h2>Chaleurs & retours</h2></div><div className="focuscards">{heat}</div></section>}
+ {day===0&&heat&&<section id="chaleurs-v4" tabIndex={-1} className="home-slot heat-v4"><div className="sectiontop"><h2>Chaleurs & retours</h2></div><div className="focuscards">{heat}</div></section>}
  {groupesPriorites.some(g=>g.kind!=="velage")&&<div className="focuscards grouped-tasks">{groupesPriorites.filter(g=>g.kind!=="velage").map(renderGroup)}</div>}
- {!priority.length&&<div className="quiet"><Check size={23}/> Aucune échéance datée ce jour.</div>}
+ {!priority.length&&<div className="quiet"><Check size={23}/> {day===0?"Pas d’autre échéance datée aujourd’hui.":"Aucune échéance datée ce jour."}</div>}
  {extra.length>0&&<div className="extra extra-pair">{extra.map(t=>{const Icon=meta[t.kind].icon;return <button key={t.id} className="extra-card" onClick={()=>router.push(t.href)}><span className="extra-glyph" style={{background:meta[t.kind].color}}><Icon size={17}/></span><span className="extra-copy"><strong>{t.count} <small>veaux</small></strong><span>{t.kind==="sevrage"?"À sevrer":"À boucler"}</span></span><ChevronRight size={15}/></button>})}</div>}
  </section>
  <aside className="aside"><div className="sectiontop"><h2>{debutSemaine===0?"Dans la semaine":"La semaine suivante"}</h2><Clock size={17}/></div>
@@ -106,7 +110,7 @@ export default function AccueilV4({ tasks, todayIso, heat, heatObserved=0, heatR
  @media(max-width:680px){.cesam-v4{padding:8px 10px 60px}.cesam-v4 .hero{border-radius:17px;padding:10px 12px}.cesam-v4 .headline{padding:7px 0 0}.cesam-v4 .headline h1 .priority-number{font-size:39px}.cesam-v4 .headline h1 .priority-label{font-size:19px}.cesam-v4 .ring{width:61px}.cesam-v4 .ring b{font-size:23px}.cesam-v4 .ring small{font-size:8px}.cesam-v4 .timeline{margin:10px 0 13px}.cesam-v4 .day{border-radius:10px;min-height:48px}.cesam-v4 .day>b{font-size:17px}.cesam-v4 .day>span{font-size:9px}.cesam-v4 .focus .sectiontop h2{font-size:16px}.cesam-v4 .task{padding:7px 9px;min-height:57px;gap:8px}.cesam-v4 .task-main strong{font-size:16px}.cesam-v4 .glyph{width:32px;height:32px;border-radius:9px}.cesam-v4 .task-count b{font-size:22px}
  }
  @media(max-width:350px){.cesam-v4 .date{font-size:8px;gap:4px}.cesam-v4 .headline h1 .priority-label{font-size:17px}.cesam-v4 .demo{font-size:8px}}
- .cesam-v4 .task-group{scroll-margin-top:100px;margin-bottom:8px}.cesam-v4 .task-group h3{display:flex;align-items:center;gap:6px;margin:6px 0;font-size:12px;font-weight:800;color:#213b30}.cesam-v4 .task-group h3 small{font-size:10px;background:#dfe9db;padding:2px 6px;border-radius:20px}.cesam-v4 .aside .weeklist{background:#fff;border:1px solid #dfe7df}.cesam-v4 .weeklist .date-semaine{font-size:13px;font-weight:800;color:#193e33}.cesam-v4 .weeklist b{font-size:13px;color:#21382d}.cesam-v4 button.summary-link{text-align:left}.cesam-v4 .summary-link{text-decoration:none;color:inherit;cursor:pointer}.cesam-v4 .summary-link b{display:flex;align-items:center;gap:2px}.cesam-v4 .summary-link:hover{background:#ffffff24}.cesam-v4 .today-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:9px 0 0}
+ .cesam-v4 .task-group{scroll-margin-top:70px;margin-bottom:8px}.cesam-v4 .task-group h3{display:flex;align-items:center;gap:6px;margin:6px 0;font-size:12px;font-weight:800;color:#213b30}.cesam-v4 .task-group h3 small{font-size:10px;background:#dfe9db;padding:2px 6px;border-radius:20px}.cesam-v4 .aside .weeklist{background:#fff;border:1px solid #dfe7df}.cesam-v4 .weeklist .date-semaine{font-size:13px;font-weight:800;color:#193e33}.cesam-v4 .weeklist b{font-size:13px;color:#21382d}.cesam-v4 button.summary-link{text-align:left}.cesam-v4 .summary-link{text-decoration:none;color:inherit;cursor:pointer}.cesam-v4 .summary-link b{display:flex;align-items:center;gap:2px}.cesam-v4 .summary-link:hover{background:#ffffff24}.cesam-v4 .today-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:9px 0 0}
  .cesam-v4 .summary-cell{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;min-width:0;background:#ffffff0d;border:1px solid #ffffff20;border-radius:12px;padding:8px 10px}
  .cesam-v4 .summary-cell strong{font-size:30px;font-weight:800;line-height:1;letter-spacing:-.06em;color:#d3ed9c}
  .cesam-v4 .summary-cell b{font-size:13px;font-weight:750;color:#f4f6ed;line-height:1.15}
@@ -116,7 +120,7 @@ export default function AccueilV4({ tasks, todayIso, heat, heatObserved=0, heatR
  @media(max-width:680px){.cesam-v4 .summary-cell{padding:7px 8px;gap:2px}.cesam-v4 .summary-cell strong{font-size:27px}.cesam-v4 .summary-cell b{font-size:12px}.cesam-v4 .summary-cell small{font-size:10px}.cesam-v4 .today-summary{gap:5px;margin-top:6px}.cesam-v4 .summary-other{margin-top:5px}}
  
  .cesam-v4 .summary-cow-numbers{display:block;color:#fff4f6;font-weight:850;font-size:13px;margin-top:3px;letter-spacing:.25px;overflow-wrap:anywhere}.cesam-v4 .heat-v4{margin:8px 0 11px}.cesam-v4 .heat-v4 .sectiontop h2{font-size:13px;color:#213b30}.cesam-v4 .summary-pair{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
- .cesam-v4 .summary-other b{font-weight:750;color:#f4f6ed}
+ .cesam-v4 .summary-other b{font-weight:750;color:#f4f6ed}.cesam-v4 .summary-overdue{color:#ffb6a4;font-weight:750;white-space:nowrap}
  .cesam-v4 .extra-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
  .cesam-v4 .extra-card{width:100%;min-height:61px;display:flex;gap:7px;align-items:center;justify-content:space-between;text-align:left;background:#f9faf7;border:1px solid #e1e8df;border-radius:13px;padding:8px;color:#294536;cursor:pointer}
  .cesam-v4 .extra-glyph{display:grid;place-items:center;flex-shrink:0;width:30px;height:30px;border-radius:9px}

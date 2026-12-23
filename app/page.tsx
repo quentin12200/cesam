@@ -6,7 +6,7 @@ import { getGestationCalendar } from "@/lib/gestation-calendar";
 import { ANIMAL_POST_IT_PREFIX } from "@/lib/animal-post-it";
 import { chargerGrilleVaccinale } from "@/lib/vaccine-grid-data";
 import { extraireActionsPrevues } from "@/lib/vaccine-grid";
-import { echeanceDateeVaccin,lienFocusVaccin } from "@/lib/vaccine-home-focus.mjs";
+import { correspondFocusVaccin, echeanceDateeVaccin,lienFocusVaccin } from "@/lib/vaccine-home-focus.mjs";
 import { cleEcheance } from "@/lib/vaccine-agenda-decisions";
 import { ecartJoursVaccin,jourVaccinAccueil,type ActionVaccinAccueil } from "@/lib/vaccine-home-summary";
 import { getReproductionListData } from "@/lib/reproduction-list-data";
@@ -34,6 +34,7 @@ import ChecklistSection, {
 import AccueilQuickActions from "@/app/components/AccueilQuickActions";
 import HomeActiveWeighingNews from "@/app/components/HomeActiveWeighingNews";
 import { obtenirLotBouclesActif } from "@/lib/lot-boucles";
+import { animauxABouclerWhere } from "@/lib/identification-a-boucler";
 import { syncAutomaticEchoRequests } from "@/lib/echo-requests";
 import AccueilTodoSection, { type AccueilTodoGroup } from "@/app/components/AccueilTodoSection";
 import NotesTerrain from "@/app/components/NotesTerrain";
@@ -144,11 +145,7 @@ async function getDashboardData(v4=false) {
       },
     }),
     prisma.animal.findMany({
-      where: {
-        statut: "ACTIF",
-        boucleFaite: false,
-        velageVeau: { isNot: null },
-      },
+      where: animauxABouclerWhere(now),
       select: {
         nutrav: true,
         nobovi: true,
@@ -416,6 +413,7 @@ async function VersionV4({ data, notesTerrain, lotBoucles }: {
   // La même grille et les mêmes protocoles que le tableau vaccinal de Principal.
   const actions = extraireActionsPrevues(grille);
   const vaccinsAccueil: ActionVaccinAccueil[] = [];
+  const vaccinsDuJour:{nutrav:string;cle:string;vaccin:string}[]=[];
   const vaccineGroups = new Map<string, {title:string;subtitle:string;day:number;late:boolean;animals:Set<string>;members:{nutrav:string;cle:string}[];detail:string}>();
   for (const a of actions) {
     const rappel = a.typeEtape === "ENTRETIEN" || /\b(?:rappel|primo\s*2)\b/i.test(a.etapeLabel);
@@ -423,7 +421,9 @@ async function VersionV4({ data, notesTerrain, lotBoucles }: {
     const fin = dayOf(a.dateMax);
     const cle = cleEcheance({...a,dateMin:a.dateMin.toISOString(),dateMax:a.dateMax.toISOString(),dateVelageReference:a.dateVelageReference?.toISOString()??null});
     vaccinsAccueil.push({cle,animalId:a.animalId,vaccin:a.medicamentNom,rappel,debut,fin});
-    const echeance = echeanceDateeVaccin({vaccin:a.medicamentNom,rappel,debut,fin,lieVelage:!!a.dateVelageReference});
+    const actionFocus={vaccin:a.medicamentNom,rappel,debut,fin,lieVelage:!!a.dateVelageReference};
+    if(correspondFocusVaccin(actionFocus,{type:"aujourdhui"}))vaccinsDuJour.push({nutrav:a.nutrav,cle,vaccin:a.medicamentNom});
+    const echeance = echeanceDateeVaccin(actionFocus);
     if (!echeance) continue;
     const {jour:day,retard:late,libelle:subtitle} = echeance;
     const key = JSON.stringify([a.medicamentNom,subtitle,day]);
@@ -509,7 +509,7 @@ async function VersionV4({ data, notesTerrain, lotBoucles }: {
     </div>
     <Link href="/?vue=classique" className="text-sm underline">Retrouver l’ancien accueil</Link>
   </div>;
-  return <AccueilV4Live tasks={tasks} todayIso={todayIso} heat={heat} heatObserved={data.activeHeats.length} heatReturns={data.heatReturnReminders.length} reminders={rappels.length?<RappelsVelage rappels={rappels}/>:null} weighing={weighing} vaccines={<VaccinsAccueil actions={vaccinsAccueil} aujourdHui={todayIso} lireDecisions={true} lienDirect/>} followUp={followUp}/>;
+  return <AccueilV4Live tasks={tasks} todayIso={todayIso} identificationTotal={data.bouclageItems.length} vaccinsDuJour={vaccinsDuJour} heat={heat} heatObserved={data.activeHeats.length} heatReturns={data.heatReturnReminders.length} reminders={rappels.length?<RappelsVelage rappels={rappels}/>:null} weighing={weighing} vaccines={<VaccinsAccueil actions={vaccinsAccueil} aujourdHui={todayIso} lireDecisions={true} lienDirect/>} followUp={followUp}/>;
 }
 
 interface PageProps {

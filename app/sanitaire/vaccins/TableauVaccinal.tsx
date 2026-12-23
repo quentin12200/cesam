@@ -849,7 +849,8 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
       ? { statut: cellule.statut, fenetre: cellule.fenetre }
       : null;
     const saisieLibre = etape.protocoleId === null && !cellule.aValider;
-    const premiereEtape = bloc?.sousColonnes[0]?.id === etape.id && etape.cycle !== "ENTRETIEN";
+    // Une première injection liée au vêlage a une véritable date limite, pas seulement un début.
+    const premiereEtape = bloc?.sousColonnes[0]?.id === etape.id && etape.cycle !== "ENTRETIEN" && !bloc?.protocoleLieAuVelage;
     const action = annulee ? <button type="button" className="block w-full text-center text-[10px] font-semibold text-slate-600" title="Gérer l’échéance annulée" onClick={() => setActionGestion(gestion)}>Échéance annulée</button>
       : modeAnnulation && gestion && prochaine ? (() => {
         const cle = cleAnnulation(gestion);

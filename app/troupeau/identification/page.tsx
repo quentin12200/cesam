@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { subDays, differenceInDays } from "date-fns";
 import { prisma } from "@/lib/prisma";
+import { animauxABouclerWhere } from "@/lib/identification-a-boucler";
 import TroupeauTabs from "@/components/TroupeauTabs";
 import IdentificationClient, { type VeauIdentification } from "./IdentificationClient";
 
@@ -11,11 +12,7 @@ export default async function IdentificationPage() {
 
   const [aBoucler, recemmentBoucles] = await Promise.all([
     prisma.animal.findMany({
-      where: {
-        statut: "ACTIF",
-        boucleFaite: false, danais: { gt: new Date(new Date().setFullYear(new Date().getFullYear() - 1)) },
-        velageVeau: { isNot: null },
-      },
+      where: animauxABouclerWhere(now),
       select: {
         id: true,
         nutrav: true,
