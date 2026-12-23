@@ -1,4 +1,6 @@
 import AnimalDeathStatus, { formatAnimalDeathStatus } from "./AnimalDeathStatus";
+import EngraissementFiche from "./EngraissementFiche";
+import { jourEngraissement, lireEngraissement } from "@/lib/animal-finishing.mjs";
 import AnimalPostIt from "./AnimalPostIt";
 import { animalPostItId, lireAnimalPostIt } from "@/lib/animal-post-it";
 import { WeighingIcon } from "@/components/CesamActionIcons";
@@ -517,7 +519,31 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
     const heat=readHeatCancellation(action.revertData);
     return heat?.animalId === animal.id ? [{actionId:action.id,date:heat.date,notes:heat.notes}] : [];
   });
-  let debutConnu = false;
+  const dateFrise = new Date();
+  const categorieEngraissement = animal.categorie === "ENGRAISSEMENT";
+  const tracesConduite = onglet === "identite" || (onglet === "performances" && categorieEngraissement)
+    ? await prisma.actionLog.findMany({
+      where: { reverted: false, OR: [
+        { type: "CREATE_VELAGE", revertData: { contains: JSON.stringify(animal.nutrav) } },
+        { type: "PATCH_ANIMAL", OR: [
+          { revertData: { contains: JSON.stringify(animal.id) } },
+          { revertData: { contains: JSON.stringify(animal.nutrav) } },
+        ] },
+      ] },
+      select: { id: true, type: true, revertData: true, createdAt: true },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    })
+    : [];
+  const engraissement = lireEngraissement(animal, tracesConduite.filter(trace => trace.type === "PATCH_ANIMAL"));
+  const finEngraissement = animal.statut === "ACTIF"
+    ? jourEngraissement(dateFrise)
+    : animal.sortie ? jourEngraissement(animal.sortie.date) : null;
+  const suiviEngraissement = categorieEngraissement && <EngraissementFiche
+    key={`${animal.id}-${engraissement.debut?.jour ?? ""}-${engraissement.debut?.confirme ?? false}`}
+    nutrav={animal.nutrav} debut={engraissement.debut} fin={finEngraissement}
+    naissance={jourEngraissement(animal.danais)} sorti={animal.statut !== "ACTIF"}
+    aujourdHui={jourEngraissement(dateFrise)}
+  />;
   if (ficheTerrainEssai && onglet==="identite") {
     const repro = {href:tabHref("reproduction"), label:"Voir la reproduction"};
     friseComplement.push({id:"naissance",date:animal.danais.toISOString(),category:"repro",naissance:true,title:"Naissance"});
@@ -533,15 +559,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
     };
     if (animal.dateTarie) noterTarissement(animal.dateTarie);
     // Lors du vêlage, la date de tarissement du cycle précédent est conservée dans la sauvegarde de la mère.
-    const traces = await prisma.actionLog.findMany({
-      where:{reverted:false, OR:[
-        {type:"CREATE_VELAGE",revertData:{contains:JSON.stringify(animal.nutrav)}},
-        {type:"PATCH_ANIMAL",OR:[{revertData:{contains:JSON.stringify(animal.id)}},{revertData:{contains:JSON.stringify(animal.nutrav)}}]}
-      ]},select:{id:true,type:true,revertData:true},orderBy:{createdAt:"desc"}
-    });
-    let cycleCourant = true;
-    const debuts = new Set<string>();
-    for (const trace of traces) {
+    for (const trace of tracesConduite) {
       let etapes;
       try { etapes = JSON.parse(trace.revertData); } catch {continue;}
       if (!Array.isArray(etapes)) continue;
@@ -549,17 +567,11 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
       for (const e of etapes) {
         if (e?.model!=="animal" || e.op!=="update" || (e.where?.id!==animal.id && e.where?.nutrav!==animal.nutrav)) continue;
         if (trace.type==="CREATE_VELAGE" && e.data?.tarieFaite && typeof e.data.dateTarie==="string") noterTarissement(new Date(e.data.dateTarie));
-        if (trace.type!=="PATCH_ANIMAL") continue;
-        const jour = e.conduite?.jour;
-        if (e.conduite?.type==="engraissement" && typeof jour==="string" && !debuts.has(jour)) {
-          const date = new Date(jour+"T12:00:00Z");
-          if (isNaN(date.getTime())) continue;
-          debuts.add(jour);
-          if (cycleCourant) debutConnu = true;
-          friseComplement.push({id:"engraissement-"+trace.id,date:date.toISOString(),category:"repro",conduite:true,title:"Début d’engraissement"});
-        }
-        if (e.data && typeof e.data==="object" && "categorie" in e.data) cycleCourant=false;
       }
+    }
+    for (const debut of engraissement.historique) {
+      friseComplement.push({ id: "engraissement-" + debut.id, date: debut.jour + "T12:00:00.000Z",
+        category: "repro", conduite: true, title: "Début d’engraissement" });
     }
     for (const [jour,date] of periodes) friseComplement.push({id:"tarissement-"+jour,date:date.toISOString(),category:"repro",title:"Tarissement",link:repro});
     for (const parage of paragesRealises) {
@@ -572,7 +584,6 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
       friseComplement.push({id:"soin-"+evt.id,date:evt.date.toISOString(),category:"sante",title,detail:cancelled?"Annulé, non administré":[evt.temperature!=null ? evt.temperature+" °C" : null,evt.description].filter(Boolean).join(" · "),link:cancelled?undefined:{href:plannedCareHref(evt.id, "#titre-frise"),label:plannedMedicineEventIds.has(evt.id)?"Enregistrer un médicament":"Voir le soin"}});
     }
   }
-  const dateFrise = new Date();
   const journalEntries: JournalEntry[] = onglet === "identite" ? [
     ...friseComplement,
     ...animal.saillies.flatMap((saillie): JournalEntry[] => {
@@ -1058,6 +1069,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
       )}
 
       <div className="p-3 space-y-3">
+        {onglet === "performances" && suiviEngraissement}
         {ficheTerrainEssai && onglet === "performances" && (aDesProduits ? <MaternalPerformance id={animal.id} /> :
           <section className="rounded-2xl bg-white p-4 text-sm text-slate-800 shadow-sm">
             <h2 className="text-lg font-bold text-emerald-950">Croissance individuelle</h2>
@@ -1079,6 +1091,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
                   <h3 className="text-xl font-bold tracking-tight">L’essentiel</h3>
                   {animal.tarieFaite && <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-bold">Tarie{animal.dateTarie && " le " + formatDate(animal.dateTarie)}</span>}
                 </div>
+                {suiviEngraissement}
                 {!aDesProduits && <p className="text-sm">Naissance le {formatDate(animal.danais)}{animal.dateSevrage && " · Sevrage le " + formatDate(animal.dateSevrage)}</p>}
                 {isFemelle && <Link href={tabHref("reproduction")} className="block rounded-lg hover:underline">
                   {termeTerrain && joursAvantTermeTerrain !== null && <p className="text-lg font-bold">Terme le {formatDate(termeTerrain)}</p>}

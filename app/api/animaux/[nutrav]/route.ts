@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logAction } from "@/lib/action-log";
+import { dateEngraissementValide, jourEngraissement } from "@/lib/animal-finishing.mjs";
 
 export async function GET(
   _request: NextRequest,
@@ -64,8 +65,42 @@ export async function PATCH(
 
   const animal = await prisma.animal.findUnique({
     where: { nutrav },
+    include: { sortie: { select: { date: true } } },
   });
   if (!animal) return NextResponse.json({ error: "Animal non trouvé" }, { status: 404 });
+
+  if ("dateDebutEngraissement" in body) {
+    if (animal.categorie !== "ENGRAISSEMENT") {
+      return NextResponse.json({ error: "Cette fiche n’est plus dans la catégorie Engraissement." }, { status: 409 });
+    }
+    const jour = body.dateDebutEngraissement;
+    const derniereDate = animal.statut !== "ACTIF" && animal.sortie ? animal.sortie.date : new Date();
+    if (!dateEngraissementValide(jour) || jour < jourEngraissement(animal.danais) || jour > jourEngraissement(derniereDate)) {
+      return NextResponse.json({ error: "Choisis une date comprise entre la naissance et la sortie, ou aujourd’hui si l’animal est présent." }, { status: 400 });
+    }
+    const enregistre = await prisma.$transaction(async (tx) => {
+      const verrou = await tx.animal.updateMany({
+        where: { id: animal.id, updatedAt: animal.updatedAt, categorie: "ENGRAISSEMENT" },
+        data: { updatedAt: new Date(Math.max(Date.now(), animal.updatedAt.getTime() + 1)) },
+      });
+      if (verrou.count !== 1) return false;
+
+      await tx.actionLog.create({
+        data: {
+          type: "PATCH_ANIMAL",
+          description: `Début d’engraissement renseigné pour ${nutrav}`,
+          revertData: JSON.stringify([{
+            op: "update", model: "animal", where: { id: animal.id }, data: {},
+            conduite: { type: "engraissement", jour, correction: true },
+          }]),
+        },
+      });
+      return true;
+    });
+    return enregistre
+      ? NextResponse.json({ success: true })
+      : NextResponse.json({ error: "La fiche a été modifiée. Actualise-la puis réessaie." }, { status: 409 });
+  }
 
   // Capture previous values for undo
   const prevFields: Record<string, unknown> = {};
