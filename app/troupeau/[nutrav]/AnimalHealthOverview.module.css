@@ -1,0 +1,16 @@
+@media (prefers-reduced-motion: no-preference) {
+  .reveal:not([hidden]) {
+    animation: reveal 170ms ease-out both;
+  }
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

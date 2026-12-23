@@ -1,3 +1,5 @@
+import { getCategorie as categorieEffectiveFiche } from "@/lib/utils";
+import FicheVacheTerrain from "./FicheVacheTerrain";
 import CalvingIcon from "@/components/CalvingIcon";
 import { delaisInconnus } from "@/lib/withdrawal";
 import { prisma } from "@/lib/prisma";
@@ -205,6 +207,13 @@ async function getAnimal(nutrav: string, onglet: string) {
 }
 
 export default async function FicheAnimal({ params, searchParams }: PageProps) {
+  const { nutrav: numero } = await params;
+  const cible = await prisma.animal.findUnique({ where: { nutrav: numero }, select: { sexbov: true, danais: true, estGenisse: true, categorie: true, _count: { select: { velagesVache: true } } } });
+  if (!cible) notFound();
+  const categorieFiche = categorieEffectiveFiche(cible.sexbov, cible.danais, cible.estGenisse, cible.categorie);
+  if (cible.sexbov === "F" && (categorieFiche === "VACHE" || categorieFiche === "A_ENGRAISSER" || categorieFiche === "ENGRAISSEMENT" || cible._count.velagesVache > 0)) {
+    return <FicheVacheTerrain params={params} searchParams={searchParams} />;
+  }
   const { nutrav } = await params;
   const { onglet = "identite", pesee, poids, testRepro, returnTo } = await searchParams;
   const [animal, groupes, protocoles, configAffichage] = await Promise.all([

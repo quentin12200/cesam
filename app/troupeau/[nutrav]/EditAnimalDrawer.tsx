@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import ModalLayer from "@/components/ModalLayer";
 import { useRouter } from "next/navigation";
 import { differenceInYears } from "date-fns";
 import { Pencil, X, Save } from "lucide-react";
@@ -22,6 +23,8 @@ export default function EditAnimalDrawer({
 }: EditAnimalDrawerProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const drawerId = useId();
+  const closeButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("edit") === "1") setOpen(true);
   }, []);
@@ -65,7 +68,11 @@ export default function EditAnimalDrawer({
     <>
       {/* Bouton édition dans le header */}
       <button
+        type="button"
         onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? drawerId : undefined}
         className="ml-auto p-2 bg-white rounded-lg shadow text-green-700 hover:bg-green-50"
         title="Modifier"
       >
@@ -74,12 +81,17 @@ export default function EditAnimalDrawer({
 
       {/* Drawer */}
       {open && (
-        <div className="fixed inset-0 z-50 flex flex-col justify-end">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
-          <div className="relative bg-white rounded-t-2xl p-6 max-h-[85vh] overflow-y-auto space-y-4">
+        <ModalLayer
+          id={drawerId}
+          labelledBy={drawerId + "-titre"}
+          initialFocusRef={closeButton}
+          className="flex-col justify-end p-0 backdrop:bg-black/40"
+          onDismiss={() => setOpen(false)}
+        >
+          <div className="relative bg-white rounded-t-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] max-h-[85dvh] overflow-y-auto overscroll-contain space-y-4">
             <div className="flex items-center justify-between mb-2">
-              <h3 className="text-lg font-bold text-gray-800">Modifier la fiche</h3>
-              <button onClick={() => setOpen(false)} className="text-gray-400 hover:text-gray-600">
+              <h3 id={drawerId + "-titre"} className="text-lg font-bold text-gray-800">Modifier la fiche</h3>
+              <button ref={closeButton} type="button" aria-label="Fermer la modification" onClick={() => setOpen(false)} className="text-gray-400 hover:text-gray-600">
                 <X size={22} />
               </button>
             </div>
@@ -90,13 +102,14 @@ export default function EditAnimalDrawer({
 
             {/* Nom */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Numéro national</label>
-              <input type="text" value={form.numeroNational} onChange={(e) => set("numeroNational", e.target.value.toUpperCase())} placeholder="À compléter" className="w-full border border-gray-200 rounded-lg p-2.5 text-sm font-mono" />
+              <label htmlFor={drawerId + "-numero"} className="block text-sm font-medium text-gray-700 mb-1">Numéro national</label>
+              <input id={drawerId + "-numero"} type="text" value={form.numeroNational} onChange={(e) => set("numeroNational", e.target.value.toUpperCase())} placeholder="À compléter" className="w-full border border-gray-200 rounded-lg p-2.5 text-sm font-mono" />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Nom</label>
+              <label htmlFor={drawerId + "-nom"} className="block text-sm font-medium text-gray-700 mb-1">Nom</label>
               <input
+                id={drawerId + "-nom"}
                 type="text"
                 value={form.nobovi}
                 onChange={(e) => set("nobovi", e.target.value)}
@@ -107,8 +120,9 @@ export default function EditAnimalDrawer({
 
             {/* Date de naissance */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Date de naissance</label>
+              <label htmlFor={drawerId + "-date"} className="block text-sm font-medium text-gray-700 mb-1">Date de naissance</label>
               <input
+                id={drawerId + "-date"}
                 type="date"
                 value={form.danais}
                 onChange={(e) => set("danais", e.target.value)}
@@ -166,8 +180,9 @@ export default function EditAnimalDrawer({
 
             {/* Notes */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
+              <label htmlFor={drawerId + "-notes"} className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
               <textarea
+                id={drawerId + "-notes"}
                 value={form.notes}
                 onChange={(e) => set("notes", e.target.value)}
                 rows={3}
@@ -177,6 +192,7 @@ export default function EditAnimalDrawer({
             </div>
 
             <button
+              type="button"
               onClick={handleSave}
               disabled={saving}
               className="w-full bg-green-700 text-white py-3 rounded-xl font-medium flex items-center justify-center gap-2 disabled:opacity-50"
@@ -185,7 +201,7 @@ export default function EditAnimalDrawer({
               {saving ? "Enregistrement…" : "Enregistrer"}
             </button>
           </div>
-        </div>
+        </ModalLayer>
       )}
     </>
   );
