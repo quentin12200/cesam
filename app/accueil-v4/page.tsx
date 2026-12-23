@@ -37,6 +37,8 @@ const dateDuJour=(offset:number)=>new Date(Date.UTC(2026,11,23+offset));
 const formaterJour=new Intl.DateTimeFormat("fr-FR",{weekday:"short",day:"numeric",month:"short",timeZone:"UTC"});
 const formaterSemaine=new Intl.DateTimeFormat("fr-FR",{day:"numeric",month:"short",timeZone:"UTC"});
 const dates=Array.from({length:14},(_,i)=>({offset:i,numero:dateDuJour(i).getUTCDate(),nom:i===0?"Auj.":new Intl.DateTimeFormat("fr-FR",{weekday:"short",timeZone:"UTC"}).format(dateDuJour(i)),long:formaterJour.format(dateDuJour(i))}));
+const dotType=(kind:Kind)=>kind==="velage"?"velage":kind==="vaccin"||kind==="soin"?"sanitaire":"autre";
+const dotGroups=[{id:"velage",label:"Vêlages"},{id:"sanitaire",label:"Sanitaire"},{id:"autre",label:"Autres"}] as const;
 const dateText=(day:number|null)=>day===null?"À organiser":day===0?"Aujourd’hui":day===1?"Demain":"Dans "+day+" j";
 export default function AccueilV4(){
  const [day,setDay]=useState(0);
@@ -72,7 +74,8 @@ export default function AccueilV4(){
  </section>
  <section className="timeline" aria-label="Échéances sur quatorze jours">
  <div className="sectiontop timeline-title"><div className="week-heading"><h2>{debutSemaine===0?"7 prochains jours":"7 jours suivants"}</h2><span>{formaterSemaine.format(dateDuJour(debutSemaine))} – {formaterSemaine.format(dateDuJour(debutSemaine+6))}</span></div><div className="week-controls"><button aria-label="Revenir aux 7 premiers jours" disabled={debutSemaine===0} onClick={()=>setDay(0)}><ChevronLeft size={19}/></button><button aria-label="Voir les 7 jours suivants" disabled={debutSemaine===7} onClick={()=>setDay(7)}><ChevronRight size={19}/></button></div></div>
- <div className="days">{dates.slice(debutSemaine,debutSemaine+7).map(d=>{const i=d.offset;const a=pending.filter(t=>t.day===i);return <button key={i} aria-label={d.long+" : "+a.length+" échéance"+(a.length===1?"":"s")} aria-pressed={i===day} className={"day "+(i===day?"selected":"")} onClick={()=>setDay(i)}><span>{d.nom}</span><b>{d.numero}</b><div className="daybars" aria-hidden="true">{a.length?Array.from({length:Math.min(a.length,5)},(_,n)=><i key={n} style={{background:i===0?"#fa8673":"#eab16d"}}/>):<i className="emptybar"/>}</div><small className="daycount">{a.length||"–"}</small></button>})}</div>
+ <div className="days">{dates.slice(debutSemaine,debutSemaine+7).map(d=>{const i=d.offset;const a=pending.filter(t=>t.day===i);const groups=dotGroups.map(g=>({...g,count:a.filter(t=>dotType(t.kind)===g.id).length}));return <button key={i} aria-label={d.long+" : "+(a.length?groups.filter(g=>g.count).map(g=>g.label+" "+g.count).join(", "):"aucune échéance")} aria-pressed={i===day} className={"day "+(i===day?"selected":"")} onClick={()=>setDay(i)}><span>{d.nom}</span><b>{d.numero}</b><div className="daybars" aria-hidden="true">{a.length?groups.flatMap(g=>Array.from({length:Math.min(g.count,2)},(_,n)=><i key={g.id+n} className={"daydot "+g.id}/>)):<i className="emptybar"/>}</div><small className="daycount">{a.length||"–"}</small></button>})}</div>
+ <div className="dot-legend">{dotGroups.map(g=><span key={g.id}><i className={"daydot "+g.id}/>{g.label}</span>)}</div>
  </section>
  <div className="dashboard">
  <section className="focus"><div className="sectiontop"><h2>{day===0?"À faire aujourd’hui":dates[day].long}</h2></div>
@@ -118,6 +121,18 @@ export default function AccueilV4(){
  .cesam-v4 .week-controls button{display:grid;place-items:center;background:#e4eae0;color:#315b44;border:0;border-radius:10px;width:36px;height:34px;cursor:pointer}
  .cesam-v4 .week-controls button:disabled{opacity:.35;cursor:default}
  @media(max-width:680px){.cesam-v4 .week-heading{gap:4px}.cesam-v4 .week-heading h2{font-size:13px}.cesam-v4 .week-controls button{width:37px;height:34px}}
- `}</style>
+ 
+ .cesam-v4 .daybars .daydot,.cesam-v4 .dot-legend .daydot{width:5px;height:5px;border-radius:50%;display:inline-block;flex-shrink:0}
+ .cesam-v4 .daydot.velage{background:#d94b88}
+ .cesam-v4 .daydot.sanitaire{background:#267ed0}
+ .cesam-v4 .daydot.autre{background:#399561}
+ .cesam-v4 .selected .daydot.velage{background:#ffa0c5}
+ .cesam-v4 .selected .daydot.sanitaire{background:#81c7ff}
+ .cesam-v4 .selected .daydot.autre{background:#a5e1a3}
+ .cesam-v4 .daybars{height:5px;max-width:100%;gap:2px;align-items:center}
+ .cesam-v4 .dot-legend{display:flex;justify-content:center;align-items:center;gap:12px;margin:6px 0 0;color:#526b5c;font-size:10px;line-height:1.2}
+ .cesam-v4 .dot-legend span{display:inline-flex;align-items:center;gap:4px}
+ @media(max-width:350px){.cesam-v4 .daybars .daydot{width:4px;height:4px}.cesam-v4 .daybars{gap:1px}}
+`}</style>
  </main>
 }
