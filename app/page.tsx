@@ -10,7 +10,9 @@ import { echeanceDateeVaccin, lienFocusVaccin } from "@/lib/vaccine-home-focus.m
 import { cleEcheance } from "@/lib/vaccine-agenda-decisions";
 import { ecartJoursVaccin, jourVaccinAccueil, type ActionVaccinAccueil } from "@/lib/vaccine-home-summary";
 import { getReproductionListData } from "@/lib/reproduction-list-data";
-import { ECHO_ACTION_CATEGORY } from "@/lib/echo-session-extras";
+import { ECHO_ACTION_CATEGORY, normEcho } from "@/lib/echo-session-extras";
+import { isPlannedEchoAction } from "@/lib/animal-planned-echo-actions";
+import { plannedMedicationName } from "@/lib/planned-action-medication";
 import { effectiveManualReproduction } from "@/lib/calving-reproduction-reset";
 import BackButton from "@/app/components/BackButton";
 export const dynamic = "force-dynamic";
@@ -408,7 +410,7 @@ async function VersionV4({ data, notesTerrain, lotBoucles }: {
     const j = dayOf(v.dateVelagePrevue);
     if (j > 13) continue;
     const recap = j < 0 ? "Terme dépassé de " + (-j) + " j" : j === 0 ? "Terme aujourd’hui" : "Terme dans " + j + " j";
-    tasks.push({id:"v-"+v.id,kind:"velage",title:v.nutrav+(v.nobovi?" · "+v.nobovi:""),subtitle:recap,count:1,day:Math.max(0,j),unit:"vache",detail:dateLabel(v.dateVelagePrevue)+" · "+(capteurs.has(v.nutrav)?"Capteur posé":"Sans capteur"),animals:[v.nutrav],late:j<0,href:animalHref(v.nutrav),action:"Ouvrir la fiche"});
+    tasks.push({id:"v-"+v.id,kind:"velage",title:v.nutrav+(v.nobovi?" · "+v.nobovi:""),subtitle:recap,count:1,day:Math.max(0,j),unit:"vache",detail:dateLabel(v.dateVelagePrevue)+" · "+(capteurs.has(v.nutrav)?"Capteur posé":"Sans capteur"),animals:[v.nutrav],late:j<0,href:"/velage?nouveau=1&mere="+encodeURIComponent(v.nutrav)+"&returnTo=%2Faccueil-v4",action:"Déclarer un vêlage"});
   }
   // La même grille (et le même protocole) que le tableau vaccinal Beta.
   const actions = extraireActionsPrevues(grille);
@@ -434,13 +436,28 @@ async function VersionV4({ data, notesTerrain, lotBoucles }: {
 
   // Les actions explicitement planifiées possèdent une date d’échéance. Les
   // observations non résolues gardent leur statut de suivi sans inventer une date.
-  const soins = data.interventionsSanitairesUrgentes.filter(i=>i.categorie===ECHO_ACTION_CATEGORY);
-  for (const soin of soins) {
-    const j=dayOf(soin.date);
-    if(j>13)continue;
-    tasks.push({id:"soin-"+soin.id,kind:"soin",title:soin.type,subtitle:soin.animal.nutrav+" · "+dateLabel(soin.date),count:1,unit:"animal",day:Math.max(0,j),detail:(j<0?"Action prévue en retard":"Action sanitaire prévue")+" · Ouvrir la fiche santé pour consulter l’action.",animals:[soin.animal.nutrav],late:j<0,href:animalHref(soin.animal.nutrav)+"?onglet=sante",action:"Voir le suivi prévu"});
+  const soins = data.interventionsSanitairesUrgentes.filter(isPlannedEchoAction);
+  // One card per action/day, but never combine two planned administrations for the same animal.
+  const lotsSoins = new Map<string, Array<typeof soins>>();
+  for (const soin of [...soins].sort((a,b)=>a.date.getTime()-b.date.getTime())) {
+    const j=dayOf(soin.date); if(j>13)continue;
+    const day=Math.max(0,j);
+    const key=JSON.stringify([normEcho(soin.type),day]);
+    const lots=lotsSoins.get(key)??[];
+    let lot=lots.find(l=>!l.some(e=>e.animal.nutrav===soin.animal.nutrav));
+    if(!lot){lot=[];lots.push(lot);lotsSoins.set(key,lots)}
+    lot.push(soin);
   }
-  const autresSoins=data.interventionsSanitairesUrgentes.filter(i=>i.categorie!==ECHO_ACTION_CATEGORY);
+  for(const lots of lotsSoins.values())for(const lot of lots){
+    const first=lot[0],j=dayOf(first.date),day=Math.max(0,j);
+    const animals=lot.map(e=>e.animal.nutrav);
+    const dates=[...new Set(lot.map(e=>dateLabel(e.date)))];
+    const label=dates.length===1?dates[0]:dates[0]+" – "+dates[dates.length-1];
+    const revoir=plannedMedicationName(first.type)==="a reverifier";
+    const href=revoir?"/reproduction?action=echos&cibles="+encodeURIComponent(animals.join(","))+"&returnTo=%2Faccueil-v4":"/sanitaire/traitement-planifie?actions="+encodeURIComponent(lot.map(e=>e.id).join(","))+"&returnTo=%2Faccueil-v4";
+    tasks.push({id:"soin-"+first.id,kind:"soin",title:first.type,subtitle:(animals.length===1?animals[0]+" · ":"")+(j<0?"En retard · ":"")+label,count:animals.length,unit:animals.length===1?"animal":"animaux",day,detail:"Échéance enregistrée dans Césame.",animals,late:j<0,href,action:revoir?"Ouvrir l’échographie":"Préparer le soin"});
+  }
+  const autresSoins=data.interventionsSanitairesUrgentes.filter(i=>!isPlannedEchoAction(i));
   if(autresSoins.length) tasks.push({id:"suivi-sante",kind:"soin",title:"Autres suivis sanitaires",subtitle:"Événements non résolus",count:autresSoins.length,unit:"suivis",day:null,detail:"Les événements non résolus sont à consulter dans le module sanitaire.",animals:[],href:"/sanitaire",action:"Ouvrir le suivi sanitaire"});
   if (data.bolusPreVelage>0) tasks.push({id:"bolus",kind:"soin",title:"Bolus / Métrabol pré-vêlage",subtitle:"À vérifier",count:data.bolusPreVelage,unit:"vaches",day:null,detail:"Suivi avant vêlage selon les règles de Césame.",animals:[],href:"/sanitaire"});
   const capteursManquants=data.vachesACapteur.filter(g=>!capteurs.has(g.saillie.animal.nutrav));
