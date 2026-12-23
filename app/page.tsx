@@ -444,7 +444,7 @@ async function VersionV4({ data, notesTerrain, lotBoucles }: {
     const day=Math.max(0,j);
     const key=JSON.stringify([normEcho(soin.type),day]);
     const lots=lotsSoins.get(key)??[];
-    let lot=lots.find(l=>!l.some(e=>e.animal.nutrav===soin.animal.nutrav));
+    let lot=lots.find(l=>l.length<200&&!l.some(e=>e.animal.nutrav===soin.animal.nutrav));
     if(!lot){lot=[];lots.push(lot);lotsSoins.set(key,lots)}
     lot.push(soin);
   }
@@ -453,9 +453,11 @@ async function VersionV4({ data, notesTerrain, lotBoucles }: {
     const animals=lot.map(e=>e.animal.nutrav);
     const dates=[...new Set(lot.map(e=>dateLabel(e.date)))];
     const label=dates.length===1?dates[0]:dates[0]+" – "+dates[dates.length-1];
+    const enRetard=lot.filter(e=>dayOf(e.date)<0).length;
+    const recap=enRetard>0&&enRetard<lot.length?`${enRetard} en retard · ${lot.length-enRetard} aujourd’hui`:(enRetard>0?"En retard · ":"")+label;
     const revoir=plannedMedicationName(first.type)==="a reverifier";
     const href=revoir?"/reproduction?action=echos&cibles="+encodeURIComponent(animals.join(","))+"&returnTo=%2Faccueil-v4":"/sanitaire/traitement-planifie?actions="+encodeURIComponent(lot.map(e=>e.id).join(","))+"&returnTo=%2Faccueil-v4";
-    tasks.push({id:"soin-"+first.id,kind:"soin",title:first.type,subtitle:(animals.length===1?animals[0]+" · ":"")+(j<0?"En retard · ":"")+label,count:animals.length,unit:animals.length===1?"animal":"animaux",day,detail:"Échéance enregistrée dans Césame.",animals,late:j<0,href,action:revoir?"Ouvrir l’échographie":"Préparer le soin"});
+    tasks.push({id:"soin-"+first.id,kind:"soin",title:first.type,subtitle:(animals.length===1?animals[0]+" · ":"")+recap,count:animals.length,unit:animals.length===1?"animal":"animaux",day,detail:"Échéance enregistrée dans Césame.",animals,late:j<0,href,action:revoir?"Ouvrir l’échographie":"Préparer le soin"});
   }
   const autresSoins=data.interventionsSanitairesUrgentes.filter(i=>!isPlannedEchoAction(i));
   if(autresSoins.length) tasks.push({id:"suivi-sante",kind:"soin",title:"Autres suivis sanitaires",subtitle:"Événements non résolus",count:autresSoins.length,unit:"suivis",day:null,detail:"Les événements non résolus sont à consulter dans le module sanitaire.",animals:[],href:"/sanitaire",action:"Ouvrir le suivi sanitaire"});

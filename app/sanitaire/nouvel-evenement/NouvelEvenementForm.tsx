@@ -43,7 +43,7 @@ function nouveauDraft(): TraitementDraft {
   return { key: Math.random().toString(36).slice(2), medicament: null, voie: "", executant: "", dose: "", uniteDosage: "", motif: "", doseUnique: true, frequence: "", dureeJours: "" };
 }
 
-type PlannedActionPreset = { events: {eventId:string; animal:AnimalOption}[]; label:string; returnTo:string; medicamentId?:string };
+type PlannedActionPreset = { events: {eventId:string; echeance:string; animal:AnimalOption}[]; label:string; returnTo:string; medicamentId?:string };
 
 export default function NouvelEvenementForm({ presetNutrav, presetNutravs, presetMedicamentId, presetVaccination, presetPlannedAction }: { presetNutrav?: string; presetNutravs?: string[]; presetMedicamentId?: string; presetVaccination?: VaccinationSessionPreset; presetPlannedAction?: PlannedActionPreset }) {
   const router = useRouter();
@@ -503,7 +503,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
 
       <div className="bg-white rounded-xl shadow p-3 space-y-2">
         <h3 className="font-semibold text-gray-800 text-sm">Animaux concernés</h3>
-        {presetPlannedAction ? <div className="space-y-1"><p className="text-xs text-gray-600">{selectedAnimaux.length} sélectionné(s) · décoche les animaux non traités.</p>{presetPlannedAction.events.map(({animal})=><label key={animal.id} className="flex items-center gap-2 min-h-10 rounded-lg border px-2 font-semibold"><input type="checkbox" checked={selectedAnimaux.some(a=>a.id===animal.id)} onChange={e=>setSelectedAnimaux(prev=>e.target.checked?[...prev,animal]:prev.filter(a=>a.id!==animal.id))}/>{animal.nutrav}{animal.nom?" · "+animal.nom:""}</label>)}</div> : <>
+        {presetPlannedAction ? <div className="space-y-1"><p className="text-xs text-gray-600">{selectedAnimaux.length} sélectionné(s) · décoche les animaux non traités.</p>{presetPlannedAction.events.map(({animal,echeance})=><label key={animal.id} className="flex items-center gap-2 min-h-10 rounded-lg border px-2 font-semibold"><input type="checkbox" checked={selectedAnimaux.some(a=>a.id===animal.id)} onChange={e=>setSelectedAnimaux(prev=>e.target.checked?[...prev,animal]:prev.filter(a=>a.id!==animal.id))}/><span className="flex-1">{animal.nutrav}{animal.nom?" · "+animal.nom:""}</span><small className={echeance<dateParis?"text-red-700 text-xs":"text-gray-600 text-xs"}>{echeance===dateParis?"Aujourd’hui":echeance.slice(8,10)+"/"+echeance.slice(5,7)+(echeance<dateParis?" · en retard":"")}</small></label>)}</div> : <>
         <AnimalPicker selected={selectedAnimaux} onChange={setSelectedAnimaux} multiple={true} />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button type="button" onClick={() => setShowPickerModal(true)} className="flex min-h-9 items-center gap-1.5 text-xs text-gray-600 hover:text-blue-700">
@@ -518,7 +518,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
       <div className="bg-white rounded-xl shadow p-3">
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="text-xs text-gray-500 block mb-1">Date</label>
+            <label className="text-xs text-gray-500 block mb-1">{presetPlannedAction?"Date réelle du soin":"Date"}</label>
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)}
               className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
           </div>
@@ -570,7 +570,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
               className="flex items-center gap-1 text-xs px-2.5 py-1.5 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100">
               <Plus size={13} /> Ajouter un autre médicament
             </button>}
-            {presetPlannedAction && canCompletePlanned && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={completeAction} onChange={e=>setCompleteAction(e.target.checked)}/> Marquer le soin prévu comme réalisé pour les animaux cochés</label>}
+            {presetPlannedAction && canCompletePlanned && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={completeAction} onChange={e=>setCompleteAction(e.target.checked)}/> Clôturer uniquement les rappels des animaux cochés après l’enregistrement</label>}
             {presetPlannedAction && !canCompletePlanned && <p className="text-xs text-amber-900">Ce traitement ne clôturera pas automatiquement l’action prévue.</p>}
           </div>
         )}
