@@ -1,3 +1,4 @@
+import AnimalDeathStatus from "./AnimalDeathStatus";
 import AnimalPostIt from "./AnimalPostIt";
 import { animalPostItId, lireAnimalPostIt } from "@/lib/animal-post-it";
 import { WeighingIcon } from "@/components/CesamActionIcons";
@@ -236,6 +237,8 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
   ]);
 
   if (!animal) notFound();
+  const deces = animal.sortie?.type === "MORT" ? animal.sortie : null;
+  const statutDeces = deces && <AnimalDeathStatus date={deces.date} naissance={animal.danais} femelle={animal.sexbov === "F"} />;
   const noteEpinglee = await prisma.noteTerrain.findUnique({ where: { id: animalPostItId(animal.id) }, select: { texte: true } });
   // Read-only, using existing animal, weighing and exit records.
 
@@ -517,6 +520,9 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
   if (ficheTerrainEssai && onglet==="identite") {
     const repro = {href:tabHref("reproduction"), label:"Voir la reproduction"};
     friseComplement.push({id:"naissance",date:animal.danais.toISOString(),category:"repro",naissance:true,title:"Naissance"});
+    if (deces) {
+      friseComplement.push({ id: "deces-" + deces.id, date: deces.date.toISOString(), category: "sante", title: "Décès" });
+    }
     for (const chaleur of animal.chaleurs) {
       friseComplement.push({id:"chaleur-"+chaleur.id,date:chaleur.date.toISOString(),category:"repro",title:"Chaleur",detail:chaleur.notes ?? undefined,link:repro,heat:{id:chaleur.id,date:chaleur.date.toISOString(),notes:chaleur.notes}});
     }
@@ -921,8 +927,9 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
               </svg>
               <span className="flex min-w-0 flex-col items-start gap-1">
                 {animal.nobovi?.trim() && <span className="[overflow-wrap:anywhere] text-xl font-extrabold tracking-tight first-letter:uppercase sm:text-4xl">{animal.nobovi.trim().toLocaleLowerCase("fr")}</span>}
-                <span className="text-xs font-medium sm:text-base">{getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie)} · {formatAge(animal.danais)}</span>
-                {isFemelle && etat && (
+                <span className="text-xs font-medium sm:text-base">{getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie)}{!deces && ` · ${formatAge(animal.danais)}`}</span>
+                {statutDeces}
+                {!deces && isFemelle && etat && (
                 <Link href={tabHref("reproduction")} className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs sm:text-sm font-semibold leading-5 hover:underline underline-offset-2 ${
                   retard > 0 ? "bg-red-900 text-white" :
                   etat === "ROUGE" ? "bg-rose-100 text-rose-900" :
@@ -949,7 +956,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
                 {outilsFiche}
               </div>
             </details>
-            {onglet !== "identite" && animal.demandesEchographie.length > 0 && (
+            {!deces && onglet !== "identite" && animal.demandesEchographie.length > 0 && (
                 <EchoStatusBadge
                   nutrav={animal.nutrav}
                   canCancel={activeEchoRequest?.origine === "MANUELLE"}
@@ -957,7 +964,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
                   saillieDate={currentBreeding?.date.toISOString() ?? null}
                 />
               )}
-              {animal.statut !== "ACTIF" && (
+              {!deces && animal.statut !== "ACTIF" && (
                 <span className="rounded-full bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-600">{animal.statut}</span>
               )}
 
@@ -978,10 +985,10 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
               <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${getCategorieColor(getCategorie(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie))}`}>
                 {getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie)}
               </span>
-              <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">{formatAge(animal.danais)}</span>
+              {statutDeces || <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">{formatAge(animal.danais)}</span>}
               <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">{animal.sexbov === "F" ? "Femelle" : "Mâle"}</span>
-              {etat && <Link href={tabHref("reproduction")} title="Voir le suivi repro" className={`rounded-full px-2 py-0.5 text-xs font-bold hover:underline ${ficheTerrainEssai && termeDepasseTerrain ? "bg-red-100 text-red-800" : getBadgeClass(etat)}`}>{ficheTerrainEssai ? statutTerrain : getEtatLabel(etat)}</Link>}
-              {animal.demandesEchographie.length > 0 && (
+              {!deces && etat && <Link href={tabHref("reproduction")} title="Voir le suivi repro" className={`rounded-full px-2 py-0.5 text-xs font-bold hover:underline ${ficheTerrainEssai && termeDepasseTerrain ? "bg-red-100 text-red-800" : getBadgeClass(etat)}`}>{ficheTerrainEssai ? statutTerrain : getEtatLabel(etat)}</Link>}
+              {!deces && animal.demandesEchographie.length > 0 && (
                 <EchoStatusBadge
                   nutrav={animal.nutrav}
                   canCancel={activeEchoRequest?.origine === "MANUELLE"}
@@ -989,7 +996,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
                   saillieDate={currentBreeding?.date.toISOString() ?? null}
                 />
               )}
-              {animal.statut !== "ACTIF" && (
+              {!deces && animal.statut !== "ACTIF" && (
                 <span className="rounded-full bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-600">{animal.statut}</span>
               )}
             </div>
