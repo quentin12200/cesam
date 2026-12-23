@@ -122,13 +122,13 @@ export default function AccueilV4(){
  .cesam-v4 .week-controls button:disabled{opacity:.35;cursor:default}
  @media(max-width:680px){.cesam-v4 .week-heading{gap:4px}.cesam-v4 .week-heading h2{font-size:13px}.cesam-v4 .week-controls button{width:37px;height:34px}}
  
- .cesam-v4 .daybars .daydot,.cesam-v4 .dot-legend .daydot{width:5px;height:5px;border-radius:50%;display:inline-block;flex-shrink:0}
+ .cesam-v4 .daybars .daydot,.cesam-v4 .dot-legend .daydot{width:5.5px;height:5.5px;border-radius:50%;display:inline-block;flex-shrink:0}
  .cesam-v4 .daydot.velage{background:#d94b88}
- .cesam-v4 .daydot.sanitaire{background:#267ed0}
- .cesam-v4 .daydot.autre{background:#399561}
+ .cesam-v4 .daybars .daydot.sanitaire,.cesam-v4 .dot-legend .daydot.sanitaire{background:#304fe0;border-radius:1px}
+ .cesam-v4 .daydot.autre{background:#829900}
  .cesam-v4 .selected .daydot.velage{background:#ffa0c5}
- .cesam-v4 .selected .daydot.sanitaire{background:#81c7ff}
- .cesam-v4 .selected .daydot.autre{background:#a5e1a3}
+ .cesam-v4 .day.selected .daybars .daydot.sanitaire{background:#a4b5ff}
+ .cesam-v4 .selected .daydot.autre{background:#d2ed5c}
  .cesam-v4 .daybars{height:5px;max-width:100%;gap:2px;align-items:center}
  .cesam-v4 .dot-legend{display:flex;justify-content:center;align-items:center;gap:12px;margin:6px 0 0;color:#526b5c;font-size:10px;line-height:1.2}
  .cesam-v4 .dot-legend span{display:inline-flex;align-items:center;gap:4px}
