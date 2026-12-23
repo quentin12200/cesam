@@ -949,7 +949,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
               {animal.statut !== "ACTIF" && (
                 <span className="rounded-full bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-600">{animal.statut}</span>
               )}
-            
+
           </div>
         </header>
       ) : (
