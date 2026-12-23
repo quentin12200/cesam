@@ -484,7 +484,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
   }
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-2.5 pb-20 print:pb-0">
       {voiceDraft && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 shadow-sm">
           <div className="flex items-center gap-2 font-semibold"><Mic size={16} /> Brouillon vocal à vérifier</div>
@@ -751,7 +751,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
 
       </div>
 
-      <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 md:bottom-0 space-y-2 rounded-xl border border-gray-200 bg-white p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-lg print:hidden">
+      <div className="fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 mx-auto max-w-[40rem] space-y-2 rounded-xl border border-gray-200 bg-white p-2 shadow-lg print:hidden md:bottom-3">
         {error && (
           <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>
         )}
