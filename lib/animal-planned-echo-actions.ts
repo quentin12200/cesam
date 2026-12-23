@@ -2,7 +2,11 @@ import { ECHO_ACTION_CATEGORY, normEcho } from "./echo-session-extras.ts";
 
 type EchoActionEvent = { id: string; type: string; categorie: string | null; date: Date; resolu: boolean };
 
+export const CANCELLED_ECHO_PREFIX = "Soin prévu annulé : ";
+export const CANCELLED_ECHO_LOG = "CANCEL_SOIN_PREVU";
+
 export function isPlannedEchoAction(event: Pick<EchoActionEvent, "categorie" | "type">): boolean {
+  if (event.type.startsWith(CANCELLED_ECHO_PREFIX)) return false;
   return event.categorie === ECHO_ACTION_CATEGORY ||
     (event.categorie === "REPRODUCTION" && /a prevoir|a reverifier/.test(normEcho(event.type)));
 }

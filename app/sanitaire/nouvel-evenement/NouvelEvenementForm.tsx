@@ -273,6 +273,27 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
   const canCompletePlanned = !!presetPlannedAction?.medicamentId && draftsValides.length === 1 &&
     draftsValides[0].medicament?.id === presetPlannedAction.medicamentId && !!date && date <= dateParis;
 
+  async function cancelPlannedTreatment() {
+    if (!presetPlannedAction || submitting) return;
+    const eventIds = presetPlannedAction.events.filter(e=>selectedAnimaux.some(a=>a.id===e.animal.id)).map(e=>e.eventId);
+    if (!eventIds.length) { setError("Sélectionne au moins un animal."); return; }
+    if (!window.confirm("Annuler " + eventIds.length + " soin(s) prévu(s) pour les animaux cochés ? Aucun traitement ne sera enregistré. L’historique sera conservé.")) return;
+    setError("");
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/traitements/planifies/annuler", {
+        method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({eventIds}),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(()=>({}));
+        throw new Error(err.error || "Annulation non confirmée.");
+      }
+      router.replace(presetPlannedAction.returnTo);
+      router.refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : "Annulation non confirmée."); }
+    finally { setSubmitting(false); }
+  }
+
   async function savePlannedTreatment() {
     if (!presetPlannedAction) return;
     if (!date || date > dateParis) { setError("Indique la date réelle de l’administration, aujourd’hui ou avant."); return; }
@@ -503,7 +524,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
 
       <div className="bg-white rounded-xl shadow p-3 space-y-2">
         <h3 className="font-semibold text-gray-800 text-sm">Animaux concernés</h3>
-        {presetPlannedAction ? <div className="space-y-1"><p className="text-xs text-gray-600">{selectedAnimaux.length} sélectionné(s) · décoche les animaux non traités.</p>{presetPlannedAction.events.map(({animal,echeance})=><label key={animal.id} className="flex items-center gap-2 min-h-10 rounded-lg border px-2 font-semibold"><input type="checkbox" checked={selectedAnimaux.some(a=>a.id===animal.id)} onChange={e=>setSelectedAnimaux(prev=>e.target.checked?[...prev,animal]:prev.filter(a=>a.id!==animal.id))}/><span className="flex-1">{animal.nutrav}{animal.nom?" · "+animal.nom:""}</span><small className={echeance<dateParis?"text-red-700 text-xs":"text-gray-600 text-xs"}>{echeance===dateParis?"Aujourd’hui":echeance.slice(8,10)+"/"+echeance.slice(5,7)+(echeance<dateParis?" · en retard":"")}</small></label>)}</div> : <>
+        {presetPlannedAction ? <div className="space-y-1"><p className="text-xs text-gray-600">{selectedAnimaux.length} sélectionné(s) · seuls les animaux cochés sont concernés.</p>{presetPlannedAction.events.map(({animal,echeance})=><label key={animal.id} className="flex items-center gap-2 min-h-10 rounded-lg border px-2 font-semibold"><input type="checkbox" checked={selectedAnimaux.some(a=>a.id===animal.id)} onChange={e=>setSelectedAnimaux(prev=>e.target.checked?[...prev,animal]:prev.filter(a=>a.id!==animal.id))}/><span className="flex-1">{animal.nutrav}{animal.nom?" · "+animal.nom:""}</span><small className={echeance<dateParis?"text-red-700 text-xs":"text-gray-600 text-xs"}>{echeance===dateParis?"Aujourd’hui":echeance.slice(8,10)+"/"+echeance.slice(5,7)+(echeance<dateParis?" · en retard":"")}</small></label>)}</div> : <>
         <AnimalPicker selected={selectedAnimaux} onChange={setSelectedAnimaux} multiple={true} />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button type="button" onClick={() => setShowPickerModal(true)} className="flex min-h-9 items-center gap-1.5 text-xs text-gray-600 hover:text-blue-700">
@@ -513,6 +534,13 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
         </div>
         </>}
       </div>
+
+      {presetPlannedAction && <div className="rounded-xl border border-red-100 bg-white p-3 space-y-1">
+        <p className="text-xs text-gray-600">Le soin n’est plus à faire ? Retire uniquement le rappel des animaux cochés.</p>
+        <button type="button" disabled={submitting || !selectedAnimaux.length} onClick={cancelPlannedTreatment} className="min-h-11 w-full rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 disabled:opacity-50">
+          Annuler ces soins prévus
+        </button>
+      </div>}
 
       {/* Date / moment */}
       <div className="bg-white rounded-xl shadow p-3">
