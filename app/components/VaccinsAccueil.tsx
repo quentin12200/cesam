@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { lienFocusVaccin } from "@/lib/vaccine-home-focus.mjs";
 import { ChevronLeft, ChevronRight, Grip, Settings2, Syringe, X } from "lucide-react";
 import { echeanceVisible, lireDecisionsVaccinales } from "@/lib/vaccine-agenda-decisions";
 import { resumerVaccinsAccueil, type ActionVaccinAccueil, type LigneVaccinAccueil } from "@/lib/vaccine-home-summary";
@@ -99,11 +101,13 @@ const styles = [
   "border-[#c9dfce] bg-[#eff7ef] text-[#275a43]",
 ];
 
-export default function VaccinsAccueil({ actions, aujourdHui, lireDecisions }: {
+export default function VaccinsAccueil({ actions, aujourdHui, lireDecisions, lienDirect = false }: {
   actions: ActionVaccinAccueil[];
   aujourdHui: string;
   lireDecisions: boolean;
+  lienDirect?: boolean;
 }) {
+  const router = useRouter();
   const [decisions, setDecisions] = useState<Record<string, string> | null>(null);
   const [masques, setMasques] = useState<string[]>([]);
   const [nomsCourts, setNomsCourts] = useState<Record<string, string>>({});
@@ -347,8 +351,8 @@ export default function VaccinsAccueil({ actions, aujourdHui, lireDecisions }: {
           return (
             <div key={nom} data-vaccin-position={nom} className={`min-w-0 rounded-xl ${survol === nom && glisse !== nom ? "ring-2 ring-[#275a43] bg-[#edf3ec]" : ""} ${glisse === nom ? "opacity-50" : ""}`}>
             <button type="button" title={nom} aria-label={`${nom} · ${quantite} · ${statut}`}
-              aria-expanded={active} aria-controls={active ? detailsId : undefined}
-              onClick={() => { if (!organiser) setOuvert(active ? null : nom); }}
+              aria-expanded={lienDirect ? undefined : active} aria-controls={active ? detailsId : undefined}
+              onClick={() => { if (!organiser) { if (lienDirect) router.push(lienFocusVaccin({type:prioritaire.type==="FIN_PROCHE"?"PRETS":prioritaire.type,vaccin:nom,jour:prioritaire.jours})); else setOuvert(active ? null : nom); } }}
               onPointerDown={e => debutGlisse(e, nom)} onPointerMove={pendantGlisse} onPointerUp={finGlisse} onPointerCancel={annulerGlisse}
               className={`group flex w-full min-w-0 flex-col items-center rounded-2xl px-1 pb-1.5 pt-1 text-center transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${organiser ? "touch-none cursor-grab active:cursor-grabbing" : active ? "bg-[#f0f3ee]" : "hover:bg-[#f7f8f5]"}`}>
               <span className={`relative mb-1.5 grid size-[3.55rem] shrink-0 place-items-center rounded-[1.05rem] border text-[1.15rem] font-black tracking-[-0.06em] shadow-[0_3px_8px_rgba(27,54,43,.07)] transition group-hover:-translate-y-0.5 sm:size-16 ${critique ? "border-[#fac9ca] bg-[#fee2e2] text-[#a51e29]" : proche ? "border-[#f9dd85] bg-[#fff4cc] text-[#945500]" : "border-[#dbe4d9] bg-[#edf2e9] text-[#275a43]"}`}>
@@ -358,6 +362,7 @@ export default function VaccinsAccueil({ actions, aujourdHui, lireDecisions }: {
               <span className="line-clamp-2 max-w-full break-words text-xs font-bold leading-tight text-[#193e33]">{court}</span>
               <span className={`mt-1 text-[10px] leading-tight ${critique ? "font-bold text-[#b91c2c]" : proche ? "font-semibold text-[#995500]" : "font-medium text-[#52665a]"}`}>{courtStatut}</span>
             </button>
+            {lienDirect && !organiser && (details.length>1 || prioritaire.type==="FIN_PROCHE") && <button type="button" aria-expanded={active} aria-controls={active ? detailsId : undefined} onClick={()=>setOuvert(active?null:nom)} className="mx-auto block min-h-9 px-1 text-[10px] font-semibold text-[#275a43] underline">Détails</button>}
             {organiser && <div className="flex justify-center gap-2">
               <button type="button" aria-label={`Déplacer ${court} à gauche`} disabled={index === 0} onClick={() => deplacer(nom, groupe, membres[index - 1]?.nom)} className="grid size-9 place-items-center rounded-lg border border-[#dce4d9] text-[#275a43] disabled:opacity-30"><ChevronLeft size={16}/></button>
               <button type="button" aria-label={`Déplacer ${court} à droite`} disabled={index === membres.length - 1} onClick={() => deplacer(nom, groupe, membres[index + 1]?.nom, true)} className="grid size-9 place-items-center rounded-lg border border-[#dce4d9] text-[#275a43] disabled:opacity-30"><ChevronRight size={16}/></button>
@@ -373,7 +378,7 @@ export default function VaccinsAccueil({ actions, aujourdHui, lireDecisions }: {
       {selection && <div id={detailsId} ref={detailsRef} className="mt-3 rounded-2xl border border-[#d6e2d9] bg-white p-3 text-[#193e33]">
         <div className="mb-2 flex items-center justify-between gap-2"><h4 className="text-sm font-bold">{selection.nom}</h4><button type="button" aria-label="Fermer les échéances" onClick={() => setOuvert(null)} className="p-2"><X size={16}/></button></div>
         <div className="flex flex-wrap gap-2">
-          {selection.details.map((l) => <div key={l.cle} className={`flex-1 rounded-xl border p-2 text-xs ${styles[urgence(l)]}`}><b className="block text-lg tabular-nums">{nombreDetail(l)} <span className="text-xs font-medium">{nombreDetail(l) === 1 ? "animal" : "animaux"}</span></b>{etiquette(l)}{l.type === "FIN_PROCHE" && <span className="block">{l.nombre} prêts au total · 1re limite {delai(l.jours)}</span>}</div>)}
+          {selection.details.map((l) => {const contenu=<><b className="block text-lg tabular-nums">{nombreDetail(l)} <span className="text-xs font-medium">{nombreDetail(l) === 1 ? "animal" : "animaux"}</span></b>{etiquette(l)}{l.type === "FIN_PROCHE" && <span className="block">{l.nombre} prêts au total · 1re limite {delai(l.jours)}</span>}</>;const classe=`flex-1 rounded-xl border p-2 text-xs ${styles[urgence(l)]}`;return lienDirect?<Link key={l.cle} className={classe} href={lienFocusVaccin({type:l.type,vaccin:selection.nom,jour:l.jours})}>{contenu}<span className="block font-semibold underline">Voir les animaux ›</span></Link>:<div key={l.cle} className={classe}>{contenu}</div>})}
         </div>
       </div>}
       <Link href="/sanitaire/vaccins" className="mt-2 flex min-h-10 items-center justify-end gap-1 text-xs font-semibold text-[#275a43] hover:underline">Tableau vaccinal <ChevronRight size={15} aria-hidden="true" /></Link>

@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import CalvingIcon from "@/components/CalvingIcon";
 import Link from "next/link";
+import { lienFocusVaccin } from "@/lib/vaccine-home-focus.mjs";
 import { ArrowUpRight, Check, ChevronLeft, ChevronRight, ClipboardList, Clock, RefreshCw, Scissors, Stethoscope, Syringe, Tag, X, Wifi, Activity, AlertTriangle, Scale } from "lucide-react";
 
 export type Kind = "velage" | "vaccin" | "soin" | "echo" | "identification" | "sevrage" | "pesee" | "repro" | "capteur" | "autre";
@@ -51,7 +52,7 @@ export default function AccueilV4({ tasks, todayIso, heat, reminders, weighing, 
  const extra=daily.filter(t=>t.kind==="identification"||t.kind==="sevrage");
  function card(t:Task){
   const Icon=meta[t.kind].icon;
-  return <button key={t.id} className={"task "+(t.late?"late":"")} onClick={()=>setActive(t)}><span className="glyph" style={{background:meta[t.kind].color}}><Icon size={20}/></span><span className="task-main"><span className="eyebrow">{meta[t.kind].label}</span><strong>{t.title}</strong><small>{t.subtitle}</small></span><span className="task-count"><b>{t.count}</b><small>{t.unit}</small></span><ChevronRight size={17} className="chev"/></button>
+  return <button key={t.id} className={"task "+(t.late?"late":"")} onClick={()=>t.kind==="vaccin"?router.push(t.href):setActive(t)}><span className="glyph" style={{background:meta[t.kind].color}}><Icon size={20}/></span><span className="task-main"><span className="eyebrow">{meta[t.kind].label}</span><strong>{t.title}</strong><small>{t.subtitle}</small></span><span className="task-count"><b>{t.count}</b><small>{t.unit}</small></span><ChevronRight size={17} className="chev"/></button>
  }
  return <main className="cesam-v4">
  <div className="wrap">
@@ -59,7 +60,7 @@ export default function AccueilV4({ tasks, todayIso, heat, reminders, weighing, 
   <div className="herotop"><div className="date"><span className="live"/> {todayLabel.toUpperCase()} <span className="demo">V4 · BÊTA</span></div><button className="reset" onClick={()=>{setActive(null);router.refresh()}} aria-label="Actualiser les données"><RefreshCw size={15}/></button></div>
   <div className="today-summary" aria-label="Actions aujourd’hui">
    <div className="summary-cell"><strong>{todayCount("velage")}</strong><b>{todayCount("velage")===1?"Vêlage":"Vêlages"}</b><small className={lateCount?"summary-late":""}>{lateCount?lateCount+" terme dépassé"+(lateCount>1?"s":""):"À surveiller"}</small></div>
-   <div className="summary-cell"><strong>{todayVaccinees}</strong><b>Suivi vaccins</b><small>{todayVaccine||"Aucun vaccin"}</small></div>
+   <Link href={lienFocusVaccin({type:"jour",jour:0})} aria-label={`${todayVaccinees} animaux concernés aujourd’hui — ouvrir le tableau vaccinal`} className="summary-cell summary-link"><strong>{todayVaccinees}</strong><b>Suivi vaccins <ChevronRight size={13} aria-hidden="true"/></b><small>{todayVaccine||"Aucun vaccin"}</small></Link>
    <div className="summary-cell"><strong>{todayCount("soin")}</strong><b>{todayCount("soin")===1?"Soin":"Soins"}</b><small>À faire</small></div>
   </div>
   {(todayCount("identification")>0||todayCount("sevrage")>0)&&<div className="summary-pair">{todayCount("identification")>0&&<div className="summary-other"><Tag size={13}/> <b>{todayCount("identification")}</b> à boucler</div>}{todayCount("sevrage")>0&&<div className="summary-other"><Scissors size={13}/> <b>{todayCount("sevrage")}</b> à sevrer</div>}</div>}
@@ -75,7 +76,7 @@ export default function AccueilV4({ tasks, todayIso, heat, reminders, weighing, 
  {extra.length>0&&<div className="extra extra-pair">{extra.map(t=>{const Icon=meta[t.kind].icon;return <button key={t.id} className="extra-card" onClick={()=>setActive(t)}><span className="extra-glyph" style={{background:meta[t.kind].color}}><Icon size={17}/></span><span className="extra-copy"><strong>{t.count} <small>veaux</small></strong><span>{t.kind==="sevrage"?"À sevrer":"À boucler"}</span></span><ChevronRight size={15}/></button>})}</div>}
  </section>
  <aside className="aside"><div className="sectiontop"><h2>{debutSemaine===0?"Dans la semaine":"La semaine suivante"}</h2><Clock size={17}/></div>
- <div className="weeklist">{upcoming.length?upcoming.slice(0,5).map(t=>{const Icon=meta[t.kind].icon;return <button key={t.id} onClick={()=>setActive(t)}><span className="mini-icon" style={{background:meta[t.kind].color}}><Icon size={17}/></span><span><b>{t.title}</b><small>{dateText(t.day)} · {t.count} {t.unit}</small></span><ArrowUpRight size={16}/></button>}):<p>Plus d’échéance datée après ce jour.</p>}{upcoming.length>5&&<details className="overflowlist"><summary>Voir les {upcoming.length-5} autres</summary>{upcoming.slice(5).map(t=><button key={t.id} onClick={()=>setActive(t)}><span><b>{t.title}</b><small>{dateText(t.day)} · {t.count} {t.unit}</small></span><ChevronRight size={16}/></button>)}</details>}</div>
+ <div className="weeklist">{upcoming.length?upcoming.slice(0,5).map(t=>{const Icon=meta[t.kind].icon;return <button key={t.id} onClick={()=>t.kind==="vaccin"?router.push(t.href):setActive(t)}><span className="mini-icon" style={{background:meta[t.kind].color}}><Icon size={17}/></span><span><b>{t.title}</b><small>{dateText(t.day)} · {t.count} {t.unit}</small></span><ArrowUpRight size={16}/></button>}):<p>Plus d’échéance datée après ce jour.</p>}{upcoming.length>5&&<details className="overflowlist"><summary>Voir les {upcoming.length-5} autres</summary>{upcoming.slice(5).map(t=><button key={t.id} onClick={()=>t.kind==="vaccin"?router.push(t.href):setActive(t)}><span><b>{t.title}</b><small>{dateText(t.day)} · {t.count} {t.unit}</small></span><ChevronRight size={16}/></button>)}</details>}</div>
  </aside>
  </div>
  {reminders&&<div className="home-slot">{reminders}</div>}
@@ -90,7 +91,7 @@ export default function AccueilV4({ tasks, todayIso, heat, reminders, weighing, 
  @media(max-width:680px){.cesam-v4{padding:8px 10px 60px}.cesam-v4 .hero{border-radius:17px;padding:10px 12px}.cesam-v4 .headline{padding:7px 0 0}.cesam-v4 .headline h1 .priority-number{font-size:39px}.cesam-v4 .headline h1 .priority-label{font-size:19px}.cesam-v4 .ring{width:61px}.cesam-v4 .ring b{font-size:23px}.cesam-v4 .ring small{font-size:8px}.cesam-v4 .timeline{margin:10px 0 13px}.cesam-v4 .day{border-radius:10px;min-height:48px}.cesam-v4 .day>b{font-size:17px}.cesam-v4 .day>span{font-size:9px}.cesam-v4 .focus .sectiontop h2{font-size:16px}.cesam-v4 .task{padding:7px 9px;min-height:57px;gap:8px}.cesam-v4 .task-main strong{font-size:16px}.cesam-v4 .glyph{width:32px;height:32px;border-radius:9px}.cesam-v4 .task-count b{font-size:22px}
  }
  @media(max-width:350px){.cesam-v4 .date{font-size:8px;gap:4px}.cesam-v4 .headline h1 .priority-label{font-size:17px}.cesam-v4 .demo{font-size:8px}}
- .cesam-v4 .today-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:9px 0 0}
+ .cesam-v4 .summary-link{text-decoration:none;color:inherit;cursor:pointer}.cesam-v4 .summary-link b{display:flex;align-items:center;gap:2px}.cesam-v4 .summary-link:hover{background:#ffffff24}.cesam-v4 .today-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:9px 0 0}
  .cesam-v4 .summary-cell{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;min-width:0;background:#ffffff0d;border:1px solid #ffffff20;border-radius:12px;padding:8px 10px}
  .cesam-v4 .summary-cell strong{font-size:30px;font-weight:800;line-height:1;letter-spacing:-.06em;color:#d3ed9c}
  .cesam-v4 .summary-cell b{font-size:13px;font-weight:750;color:#f4f6ed;line-height:1.15}

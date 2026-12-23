@@ -6,6 +6,7 @@ import { getGestationCalendar, getRappelsVelage } from "@/lib/gestation-calendar
 import { ANIMAL_POST_IT_PREFIX } from "@/lib/animal-post-it";
 import { chargerGrilleVaccinale } from "@/lib/vaccine-grid-data";
 import { extraireActionsPrevues } from "@/lib/vaccine-grid";
+import { echeanceDateeVaccin, lienFocusVaccin } from "@/lib/vaccine-home-focus.mjs";
 import { cleEcheance } from "@/lib/vaccine-agenda-decisions";
 import { ecartJoursVaccin, jourVaccinAccueil, type ActionVaccinAccueil } from "@/lib/vaccine-home-summary";
 import { getReproductionListData } from "@/lib/reproduction-list-data";
@@ -419,18 +420,16 @@ async function VersionV4({ data, notesTerrain, lotBoucles }: {
     const fin = dayOf(a.dateMax);
     const cle = cleEcheance({...a,dateMin:a.dateMin.toISOString(),dateMax:a.dateMax.toISOString(),dateVelageReference:a.dateVelageReference?.toISOString()??null});
     vaccinsAccueil.push({cle,animalId:a.animalId,vaccin:a.medicamentNom,rappel,debut,fin});
-    if (fin < 0 && !rappel && !a.dateVelageReference) continue;
-    const day = Math.max(0, rappel ? debut : fin);
-    if (day > 13) continue;
-    const late = fin < 0;
-    const subtitle = late ? "Fenêtre dépassée · à vérifier" : rappel ? (debut < 0 ? "Rappel à faire" : "Rappel prévu") : "Fin de fenêtre";
+    const echeance = echeanceDateeVaccin({vaccin:a.medicamentNom,rappel,debut,fin,lieVelage:!!a.dateVelageReference});
+    if (!echeance) continue;
+    const {jour:day,retard:late,libelle:subtitle} = echeance;
     const key = JSON.stringify([a.medicamentNom,subtitle,day]);
     const g = vaccineGroups.get(key) ?? {title:a.medicamentNom,subtitle,day,late,animals:new Set<string>(),detail:late?"Vérifier le protocole et le tableau vaccinal; aucune administration n’est présumée.":"Échéance issue du protocole vaccinal enregistré."};
     g.animals.add(a.nutrav);
     vaccineGroups.set(key,g);
   }
   for (const [id,g] of vaccineGroups) {
-    tasks.push({id:"vaccin-"+id,kind:"vaccin",title:g.title,subtitle:g.subtitle,count:g.animals.size,day:g.day,unit:g.animals.size===1?"animal":"animaux",detail:g.detail,animals:[...g.animals].sort(),late:g.late,href:"/sanitaire/vaccins",action:"Voir le tableau vaccinal"});
+    tasks.push({id:"vaccin-"+id,kind:"vaccin",title:g.title,subtitle:g.subtitle,count:g.animals.size,day:g.day,unit:g.animals.size===1?"animal":"animaux",detail:g.detail,animals:[...g.animals].sort(),late:g.late,href:lienFocusVaccin({type:"jour",vaccin:g.title,jour:g.day,libelle:g.subtitle}),action:"Voir le tableau vaccinal"});
   }
 
   // Les actions explicitement planifiées possèdent une date d’échéance. Les
@@ -489,7 +488,7 @@ async function VersionV4({ data, notesTerrain, lotBoucles }: {
     </div>
     <Link href="/" className="text-sm underline">Retrouver toutes les rubriques de l’accueil actuel</Link>
   </div>;
-  return <AccueilV4Live tasks={tasks} todayIso={todayIso} heat={heat} reminders={rappels.length?<RappelsVelage rappels={rappels}/>:null} weighing={weighing} vaccines={<VaccinsAccueil actions={vaccinsAccueil} aujourdHui={todayIso} lireDecisions={false}/>} followUp={followUp}/>;
+  return <AccueilV4Live tasks={tasks} todayIso={todayIso} heat={heat} reminders={rappels.length?<RappelsVelage rappels={rappels}/>:null} weighing={weighing} vaccines={<VaccinsAccueil actions={vaccinsAccueil} aujourdHui={todayIso} lireDecisions={false} lienDirect/>} followUp={followUp}/>;
 }
 
 interface PageProps {

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { PackageOpen } from "lucide-react";
 import { getPreparationsVaccinales } from "@/lib/vaccine-preparation-data";
 import { extraireActionsPrevues } from "@/lib/vaccine-grid";
+import { correspondFocusVaccin, type FocusVaccin } from "@/lib/vaccine-home-focus.mjs";
+import { ecartJoursVaccin, jourVaccinAccueil } from "@/lib/vaccine-home-summary";
 import { chargerGrilleVaccinale } from "@/lib/vaccine-grid-data";
 import PreparationVaccinCard from "./PreparationVaccinCard";
 import TableauVaccinal from "./TableauVaccinal";
@@ -17,7 +19,11 @@ function achatConseille(achats: Array<{ doses: number; nombre: number }>, perte:
   return `${formats} · ${perte} dose(s) ${conservationConnue ? "restante(s)" : "perdue(s)"}`;
 }
 
-export default async function VaccinsPage() {
+export default async function VaccinsPage({searchParams}: {searchParams:Promise<Record<string,string|string[]|undefined>>}) {
+  const params=await searchParams;
+  const lire=(k:string)=>typeof params[k]==="string"?params[k] as string:undefined;
+  const type=lire("focus");
+  const cible = lire("origine")==="accueil-v4" && (type==="jour"||type==="RAPPEL_RETARD"||type==="RAPPEL"||type==="PRETS"||type==="FIN_PROCHE") ? {type,vaccin:lire("vaccin"),jour:Number(lire("jour")??"0"),libelle:lire("echeance")} satisfies FocusVaccin : null;
   const [groupes, { grille, animauxGrille }] = await Promise.all([getPreparationsVaccinales(), chargerGrilleVaccinale()]);
   const actionsPrevues = extraireActionsPrevues(grille).map((action) => ({
     animalId: action.animalId,
@@ -35,10 +41,13 @@ export default async function VaccinsPage() {
     dateVelageReference: action.dateVelageReference?.toISOString() ?? null,
   }));
 
+  const jour=jourVaccinAccueil(new Date());
+  const cibles=cible?actionsPrevues.filter(a=>correspondFocusVaccin({vaccin:a.medicamentNom,rappel:a.typeEtape==="ENTRETIEN"||/\b(?:rappel|primo\s*2)\b/i.test(a.etapeLabel),debut:ecartJoursVaccin(new Date(a.dateMin),jour),fin:ecartJoursVaccin(new Date(a.dateMax),jour),lieVelage:!!a.dateVelageReference},cible)):[];
+  const focus=cible?{titre:cible.vaccin??"Vaccins du jour",detail:cible.libelle??(cible.type==="RAPPEL_RETARD"?"Rappels en retard":cible.type==="RAPPEL"?"Rappels":cible.type==="FIN_PROCHE"?"Fin de fenêtre d’ici 3 jours":cible.type==="PRETS"?"Prêts à vacciner":"Échéances sélectionnées"),actions:cibles.map(a=>({animalId:a.animalId,etapeId:a.etapeId,dateMin:a.dateMin,dateMax:a.dateMax}))}:null;
   return (
     <main className="mx-auto max-w-6xl space-y-3 p-3 pb-24">
       <header><h1 className="text-xl font-black text-gray-900">Tableau vaccinal</h1></header>
-      <TableauVaccinal actionsPrevues={actionsPrevues} blocs={grille.blocs} lignes={grille.lignes.map((ligne) => ({
+      <TableauVaccinal key={cible?JSON.stringify(cible):"complet"} focusAccueil={focus} actionsPrevues={actionsPrevues} blocs={grille.blocs} lignes={grille.lignes.map((ligne) => ({
         ...ligne,
         categorie: animauxGrille.find((animal) => animal.id === ligne.animalId)?.categorie ?? "",
         actes: ligne.actes.map((acte) => ({ ...acte, date: acte.date.toISOString() })),
