@@ -22,7 +22,7 @@ export type JournalEntry = {
   title: string;
   detail?: string;
   link?: { href: string; label: string };
-  calves?: { key: string; href?: string; label: string; details: string }[];
+  calves?: { key: string; href?: string; label: string; details: string; deathStatus?: string }[];
   breedingId?: string;
   naissance?: boolean;
   ivv?: number;
@@ -43,6 +43,7 @@ function VeauxFrise({ calves }: { calves?: JournalEntry["calves"] }) {
       {veau.href
         ? <Link className="inline-flex min-h-9 items-center break-words font-semibold text-emerald-800 underline" href={veau.href}>{veau.label}</Link>
         : <span className="py-2 font-semibold">{veau.label}</span>}
+      {veau.deathStatus && <span className="rounded-md bg-rose-100 px-2 py-0.5 font-semibold text-rose-950">{veau.deathStatus}</span>}
       {veau.details && <span className="min-w-0 break-words">{veau.details}</span>}
     </li>)}
   </ul>;
