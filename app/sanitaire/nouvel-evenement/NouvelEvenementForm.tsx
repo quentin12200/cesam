@@ -87,6 +87,7 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ count: number; warning: string; parageDraft: VoiceParageDraft | null } | null>(null);
   const [error, setError] = useState("");
+  const [cancelled, setCancelled] = useState<{count:number;_undoId:string}|null>(null);
   const [voiceDraft, setVoiceDraft] = useState<VoiceSanitaryDraft | null>(null);
 
   useEffect(() => {
@@ -288,8 +289,8 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
         const err = await res.json().catch(()=>({}));
         throw new Error(err.error || "Annulation non confirmée.");
       }
-      router.replace(presetPlannedAction.returnTo);
-      router.refresh();
+      const receipt = await res.json();
+      setCancelled(receipt);
     } catch (e) { setError(e instanceof Error ? e.message : "Annulation non confirmée."); }
     finally { setSubmitting(false); }
   }
@@ -471,6 +472,19 @@ export default function NouvelEvenementForm({ presetNutrav, presetNutravs, prese
     router.push("/parage?depuisEvenement=1");
   }
 
+  if (cancelled && presetPlannedAction) {
+    const retour = () => { router.replace(presetPlannedAction.returnTo); router.refresh(); };
+    return <div className="bg-white rounded-xl shadow p-5 text-center space-y-3">
+      <CheckCircle2 size={36} className="text-green-600 mx-auto"/>
+      <p className="font-semibold">{cancelled.count} soin(s) prévu(s) annulé(s)</p>
+      <p className="text-sm text-gray-700">Aucun médicament enregistré. L'historique est conservé.</p>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      <div className="flex flex-wrap justify-center gap-2">
+        <button type="button" disabled={submitting} onClick={retour} className="min-h-11 rounded-lg bg-green-700 px-4 text-white">Retour</button>
+        <button type="button" disabled={submitting} className="min-h-11 rounded-lg border px-4" onClick={async()=>{setSubmitting(true);setError("");try{const r=await fetch("/api/undo/"+encodeURIComponent(cancelled._undoId),{method:"POST"});if(!r.ok)throw new Error((await r.json()).error||"Rétablissement impossible.");retour()}catch(e){setError(e instanceof Error?e.message:"Rétablissement impossible.")}finally{setSubmitting(false)}}}>Rétablir ces rappels</button>
+      </div>
+    </div>;
+  }
   if (result) {
     return (
       <div className="bg-white rounded-xl shadow p-6 text-center space-y-3">

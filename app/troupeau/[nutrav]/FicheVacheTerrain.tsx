@@ -34,7 +34,7 @@ import AnimalHealthOverview from "./AnimalHealthOverview";
 import OuvrirHistoriquePesees from "./OuvrirHistoriquePesees";
 import TerrainLieuVie from "./TerrainLieuVie";
 import TerrainActions from "./TerrainActions";
-import { isPlannedEchoAction, plannedEchoTerrainActions } from "@/lib/animal-planned-echo-actions";
+import { CANCELLED_ECHO_PREFIX, isPlannedEchoAction, plannedEchoTerrainActions } from "@/lib/animal-planned-echo-actions";
 import { opensPlannedMedication } from "@/lib/planned-action-medication";
 import { animalTabHref, withReturnTo } from "@/lib/origin-navigation";
 import { echoHistoryHref } from "@/lib/echo-history-navigation";
@@ -559,8 +559,9 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
     }
     for (const evt of animal.evenements) {
       if (animal.traitements.some(t=>t.evenementId===evt.id) || paragesRealises.some(p=>p.dateFait && p.evenementId===evt.id)) continue;
-      const title = evt.symptomes.map(symptome=>symptome.libelle).join(" · ") || evt.type;
-      friseComplement.push({id:"soin-"+evt.id,date:evt.date.toISOString(),category:"sante",title,detail:[evt.temperature!=null ? evt.temperature+" °C" : null,evt.description].filter(Boolean).join(" · "),link:{href:plannedCareHref(evt.id, "#titre-frise"),label:plannedMedicineEventIds.has(evt.id)?"Enregistrer un médicament":"Voir le soin"}});
+      const cancelled = evt.type.startsWith(CANCELLED_ECHO_PREFIX);
+      const title = cancelled ? evt.type : evt.symptomes.map(symptome=>symptome.libelle).join(" · ") || evt.type;
+      friseComplement.push({id:"soin-"+evt.id,date:evt.date.toISOString(),category:"sante",title,detail:cancelled?"Annulé, non administré":[evt.temperature!=null ? evt.temperature+" °C" : null,evt.description].filter(Boolean).join(" · "),link:cancelled?undefined:{href:plannedCareHref(evt.id, "#titre-frise"),label:plannedMedicineEventIds.has(evt.id)?"Enregistrer un médicament":"Voir le soin"}});
     }
   }
   const dateFrise = new Date();
