@@ -10,6 +10,7 @@ import {
   UserRound,
 } from "lucide-react";
 import BackButton from "@/app/components/BackButton";
+import GlobalSettingsButton from "@/components/GlobalSettingsButton";
 
 const sections = [
   {
@@ -100,6 +101,7 @@ export default function ConfigPage() {
         })}
       </div>
 
+      <div className="mt-3"><GlobalSettingsButton variant="page" /></div>
       <Link href="/config/coulisses" className="mt-5 flex min-h-11 min-w-0 items-center gap-3 rounded-xl border-2 border-amber-200 bg-amber-50 p-4 text-slate-900 focus-visible:ring-2 focus-visible:ring-green-700">
         <Wrench size={26} className="shrink-0 text-amber-800" aria-hidden="true" />
         <span className="min-w-0 flex-1"><span className="block font-black">Les Coulisses</span><span className="mt-1 block text-sm text-slate-700">Diagnostics et corrections manuelles des données réelles</span></span>

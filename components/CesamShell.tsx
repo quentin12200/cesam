@@ -8,10 +8,8 @@ import GlobalScanner from "@/app/components/GlobalScanner";
 import NoteVoiceButton from "@/app/components/NoteVoiceButton";
 import UndoProvider from "@/app/components/UndoProvider";
 import LogoutButton from "@/app/components/LogoutButton";
-import Image from "next/image";
 import NavigationRestoration from "@/app/components/NavigationRestoration";
 import { UserPreferencesProvider } from "@/components/UserPreferencesProvider";
-import GlobalSettingsButton from "@/components/GlobalSettingsButton";
 import LayoutPersonalizer from "@/components/LayoutPersonalizer";
 import ReturnNavigationConfirmation from "@/app/components/ReturnNavigationConfirmation";
 import { ReproductionModalProvider } from "@/app/components/ReproductionModalProvider";
@@ -27,26 +25,7 @@ export default function CesamShell({children}: {children: React.ReactNode}) {
         <UserPreferencesProvider>
         <ReproductionModalProvider>
         <header className="print:hidden bg-green-900 text-white shadow-md sticky top-0 z-30 has-[[data-global-search-open]]:z-[60]">
-          <div className="relative flex items-center justify-between gap-3 px-3 py-1.5 sm:px-4">
-            <div className="flex items-center gap-2.5">
-              <Image
-                src="/logo-cesam.jpg"
-                alt="CESAM"
-                width={28}
-                height={28}
-                className="rounded-lg"
-              />
-              <h1 className="hidden text-base font-bold tracking-wide xl:block">GAEC CESAM — Samuel &amp; Céline</h1>
-            </div>
-            <QuickSearch />
-            <div className="flex items-center gap-1.5">
-              <GlobalScanner />
-              <NoteVoiceButton />
-              <GlobalSettingsButton />
-              <LogoutButton />
-            </div>
-          </div>
-          <TopNav />
+          <TopNav search={<QuickSearch />} actions={<><GlobalScanner /><NoteVoiceButton /><LogoutButton /></>} />
         </header>
         <UndoProvider>
           <Suspense fallback={null}>

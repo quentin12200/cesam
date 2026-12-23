@@ -2,7 +2,6 @@
 
 import { useState, useRef, useEffect, useId, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { flushSync } from "react-dom";
 import { Search, X } from "lucide-react";
 import { VELAGE_IMMINENT_COLORS, type EtatGestation } from "@/lib/utils";
 import ReproductionListBadge from "@/app/components/ReproductionListBadge";
@@ -43,9 +42,7 @@ export default function QuickSearch() {
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState(-1);
   const [error, setError] = useState("");
-  const [mobileOpen, setMobileOpen] = useState(false);
   const listId = useId();
-  const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -70,7 +67,6 @@ export default function QuickSearch() {
 
   const dismiss = useCallback(() => {
     clearSearch();
-    setMobileOpen(false);
   }, [clearSearch]);
 
   async function search(q: string, requestId: number) {
@@ -109,13 +105,14 @@ export default function QuickSearch() {
 
   function handleSelect(nutrav: string) {
     dismiss();
+    inputRef.current?.blur();
     router.push(`/troupeau/${nutrav}`);
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
     if (e.key === "Escape") {
       dismiss();
-      triggerRef.current?.focus();
+      inputRef.current?.blur();
       return;
     }
     if (!open) return;
@@ -149,27 +146,7 @@ export default function QuickSearch() {
   }, [listId, selected]);
 
   return (
-    <div ref={containerRef} data-global-search-open={open || mobileOpen ? "" : undefined} className="ml-auto md:relative md:mx-auto md:w-full md:max-w-md md:min-w-0 md:flex-1">
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-label={mobileOpen ? "Fermer la recherche animal" : "Rechercher un animal"}
-        aria-expanded={mobileOpen}
-        aria-controls={`${listId}-search`}
-        onClick={() => {
-          if (mobileOpen) {
-            dismiss();
-          } else {
-            // Keep focus inside the tap event so mobile keyboards open too.
-            flushSync(() => setMobileOpen(true));
-            inputRef.current?.focus();
-          }
-        }}
-        className="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-green-600 md:hidden"
-      >
-        {mobileOpen ? <X size={20} /> : <Search size={20} />}
-      </button>
-      <div id={`${listId}-search`} className={`${mobileOpen ? "block" : "hidden"} absolute inset-x-0 top-full z-50 border-b border-green-800 bg-green-700 p-3 shadow-lg md:static md:block md:border-0 md:bg-transparent md:p-0 md:shadow-none`}>
+    <div ref={containerRef} data-global-search-open={open ? "" : undefined} className="min-w-0 flex-1 md:relative md:max-w-sm">
       {/* Input */}
       <div className="relative">
         <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
@@ -186,8 +163,8 @@ export default function QuickSearch() {
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={selected >= 0 ? `${listId}-${selected}` : undefined}
-          placeholder="N° animal, nom ou N° national…"
-          className="h-11 w-full bg-white text-gray-900 border border-gray-200 rounded-xl pl-9 pr-11 text-sm shadow focus:outline-none focus:ring-2 focus:ring-green-500"
+          placeholder="N° animal / nom"
+          className={`h-11 w-full min-w-0 bg-white text-gray-900 border border-gray-200 rounded-xl pl-8 ${query?"pr-11":"pr-2"} text-base md:text-sm focus:outline-none focus:ring-2 focus:ring-green-500`}
           autoComplete="off"
         />
         {query && (
@@ -204,7 +181,7 @@ export default function QuickSearch() {
 
       {/* Dropdown résultats */}
       {open && (
-        <div className="absolute left-3 right-3 top-full z-50 max-h-[min(65dvh,32rem)] overflow-y-auto overscroll-contain bg-white text-gray-900 rounded-xl shadow-xl border border-gray-100 md:left-0 md:right-0 md:mt-1.5">
+        <div className="absolute left-2 right-2 top-full z-50 max-h-[min(65dvh,32rem)] overflow-y-auto overscroll-contain bg-white text-gray-900 rounded-xl shadow-xl border border-gray-100 md:left-0 md:right-auto md:w-[max(100%,20rem)] md:mt-1.5">
           <div role="status" aria-live="polite">
           {loading && (
             <div className="px-4 py-3 text-sm text-gray-400">Recherche…</div>
@@ -270,7 +247,6 @@ export default function QuickSearch() {
           </div>
         </div>
       )}
-      </div>
     </div>
   );
 }

@@ -23,7 +23,7 @@ function formatDate(iso: string): string {
   });
 }
 
-export default function GlobalSettingsButton() {
+export default function GlobalSettingsButton({variant="icon"}:{variant?:"icon"|"page"}={}) {
   const { profile, setProfile, ready } = useUserPreferences();
   const [open, setOpen] = useState(false);
   const [histoOpen, setHistoOpen] = useState(false);
@@ -54,11 +54,11 @@ export default function GlobalSettingsButton() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label="Paramètres"
-        title="Paramètres"
-        className="inline-flex h-11 w-11 shrink-0 items-center justify-center text-green-100 transition-colors hover:text-white"
+        aria-label={variant==="page"?"Réglages avancés et historique des notes":"Paramètres"}
+        title={variant==="page"?"Réglages avancés et historique des notes":"Paramètres"}
+        className={variant==="page"?"flex min-h-11 w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left text-sm font-bold text-slate-800 shadow-sm":"inline-flex h-11 w-11 shrink-0 items-center justify-center text-green-100 transition-colors hover:text-white"}
       >
-        <Settings size={19} />
+        <Settings size={19} />{variant==="page"&&<span>Réglages avancés et historique des notes</span>}
       </button>
 
       {open && (

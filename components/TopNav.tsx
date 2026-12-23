@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useId, useRef, useState, type ComponentType, type PointerEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ComponentType, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowDown,
@@ -128,7 +128,7 @@ function isActive(pathname: string, destination: Destination) {
 }
 
 const itemClass =
-  "relative flex min-w-0 flex-1 touch-manipulation flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-semibold transition-colors md:min-h-11 md:flex-none md:flex-row md:gap-2 md:rounded-lg md:px-4 md:py-2 md:text-sm";
+  "relative flex min-w-0 flex-1 touch-manipulation flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-semibold transition-colors md:min-h-11 md:flex-none md:flex-row md:gap-2 md:rounded-lg md:px-2.5 md:py-2 md:text-sm";
 
 function itemState(active: boolean) {
   return active
@@ -144,7 +144,7 @@ function IconBubble({ icon: Icon, active }: { icon: Icon; active: boolean }) {
   );
 }
 
-export default function TopNav() {
+export default function TopNav({search, actions}:{search:ReactNode;actions:ReactNode}) {
  const pathname=usePathname();
  const [open,setOpen]=useState(false);
  const [mounted,setMounted]=useState(false);
@@ -152,17 +152,21 @@ export default function TopNav() {
  useEffect(()=>setMounted(true),[]);
  useEffect(fermer,[fermer,pathname]);
  const plusActive=PLUS_PATHS.some(path=>pathname.startsWith(path));
- function lien(destination:Destination){const active=isActive(pathname,destination);return <Link key={destination.href} href={destination.href} aria-current={active?"page":undefined} className={`${itemClass} ${itemState(active)}`}><IconBubble icon={destination.icon} active={active}/><span>{destination.label}</span></Link>}
+ function lien(destination:Destination){const active=isActive(pathname,destination);return <Link key={destination.href} href={destination.href} aria-current={active?"page":undefined} className={`${itemClass} ${itemState(active)} ${destination.href==="/"?"col-span-2 md:col-span-1":""}`}><IconBubble icon={destination.icon} active={active}/><span>{destination.label}</span></Link>}
  return <>
-  <nav aria-label="Menu principal" className="print:hidden fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(0,0,0,0.06)] md:static md:z-auto md:border-green-600/40 md:bg-transparent md:pb-0 md:shadow-none">
-   <div className="relative mx-auto flex max-w-xl items-stretch px-1 md:max-w-none md:justify-center md:gap-1 md:px-3 md:py-1.5">
-    <button type="button" aria-haspopup="dialog" aria-expanded={open} aria-controls={open?"cesam-menu":undefined} onClick={()=>setOpen(true)} className={`${itemClass} ${itemState(plusActive)} md:absolute md:left-3 md:top-1.5`}><IconBubble icon={Menu} active={plusActive}/><span>Menu</span></button>
-    {lien(JOURNEE)}
-    <div aria-hidden="true" className="min-w-0 flex-1 md:hidden"/>
-    {lien(TROUPEAU)}
-    {lien(SANTE)}
-   </div>
-  </nav>
+  <div className="relative flex min-w-0 items-center gap-2 px-2 py-1.5 md:gap-3 md:px-3">
+    <button type="button" aria-label="Menu" aria-haspopup="dialog" aria-expanded={open} aria-controls={open?"cesam-menu":undefined} onClick={()=>setOpen(true)} className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 font-semibold transition-colors ${plusActive?"bg-white text-green-900":"text-white hover:bg-white/15"}`}><Menu size={23}/><span className="hidden text-sm lg:inline">Menu</span></button>
+    {search}
+    <nav aria-label="Menu principal" className="print:hidden fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(0,0,0,0.06)] md:static md:z-auto md:shrink-0 md:border-0 md:bg-transparent md:pb-0 md:shadow-none">
+      <div className="mx-auto grid max-w-xl grid-cols-5 items-stretch px-1 md:flex md:max-w-none md:items-center md:gap-1 md:px-0">
+        {lien(JOURNEE)}
+        <div aria-hidden="true" className="md:hidden"/>
+        {lien(TROUPEAU)}
+        {lien(SANTE)}
+      </div>
+    </nav>
+    <div className="ml-auto flex shrink-0 items-center gap-1 md:gap-1.5">{actions}</div>
+  </div>
   {mounted&&open&&createPortal(<NavigationDrawer pathname={pathname} onClose={fermer}/>,document.body)}
  </>;
 }
