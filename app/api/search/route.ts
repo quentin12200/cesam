@@ -82,7 +82,9 @@ export async function GET(request: NextRequest) {
     const mhe = sortie ? { vendable: false, reason: "" } : isMheVendable(a.vaccinations.map((v) => ({ vaccin: v.vaccin, date: v.date })));
     const etat = a.saillies[0]?.gestation?.etat ?? null;
     const dernierePesee = a.pesees[0] ?? null;
-    const categorie = sortie?.categorieLabel ?? (includeArchives ? getCategorieLabel(a.sexbov, a.danais, a.estGenisse, a.categorie) : (a.sexbov === "F" ? (a.estGenisse ? "Génisse" : "Vache") : "Mâle"));
+    const categorie = sortie
+      ? sortie.categorieLabel ?? (a.categorie ? getCategorieLabel(a.sexbov, a.danais, a.estGenisse, a.categorie) : a.sexbov === "F" ? "Femelle" : "Mâle")
+      : includeArchives ? getCategorieLabel(a.sexbov, a.danais, a.estGenisse, a.categorie) : (a.sexbov === "F" ? (a.estGenisse ? "Génisse" : "Vache") : "Mâle");
 
     return {
       id: a.id,
