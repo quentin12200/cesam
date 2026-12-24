@@ -3,6 +3,7 @@ import AnimalExitStatus from "./AnimalExitStatus";
 import doveStyles from "./AnimalDove.module.css";
 import Image from "next/image";
 import { lireSortieAffichee } from "@/lib/animal-exit-display";
+import { motifTraitementFrise } from "@/lib/treatment-journal-reason.mjs";
 import EngraissementFiche from "./EngraissementFiche";
 import { jourEngraissement, lireEngraissement } from "@/lib/animal-finishing.mjs";
 import AnimalPostIt from "./AnimalPostIt";
@@ -681,7 +682,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
         date: t.dateDebut.toISOString(),
         category: "sante",
         title: `Traitement · ${t.medicamentNom}`,
-        detail: t.motif ?? undefined,
+        detail: motifTraitementFrise(t.motif, animal.evenements.find(e => e.id === t.evenementId)),
         link: { href: ficheTerrainEssai ? soinHref("trait-"+t.id) : `${tabHref("sante")}#traitement-${t.id}`, label: "Voir le traitement" },
       })),
     ...pesees.map((p): JournalEntry => ({
