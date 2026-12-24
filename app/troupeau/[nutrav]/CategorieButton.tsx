@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Tag } from "lucide-react";
+import { ChevronDown, Tag } from "lucide-react";
+import { createPortal } from "react-dom";
 import SelectionModal from "@/components/SelectionModal";
 import {
   getCategorieLabel,
-  getCategorieColor,
   getCategoriesDisponibles,
   CATEGORIES_LABELS,
   type CategorieAnimal,
@@ -18,12 +18,14 @@ interface Props {
   danais: string;
   estGenisse: boolean;
   categorie: string | null;
+  bandeau?: boolean;
 }
 
-export default function CategorieButton({ nutrav, sexbov, danais, estGenisse, categorie }: Props) {
+export default function CategorieButton({ nutrav, sexbov, danais, estGenisse, categorie, bandeau = false }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [erreur, setErreur] = useState("");
 
   const cats = getCategoriesDisponibles(sexbov);
   const currentLabel = getCategorieLabel(sexbov, new Date(danais), estGenisse, categorie);
@@ -31,14 +33,21 @@ export default function CategorieButton({ nutrav, sexbov, danais, estGenisse, ca
 
   async function changeCategorie(newCat: CategorieAnimal | null) {
     setSaving(true);
+    setErreur("");
     try {
-      await fetch(`/api/animaux/${nutrav}`, {
+      const response = await fetch(`/api/animaux/${encodeURIComponent(nutrav)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ categorie: newCat }),
       });
+      if (!response.ok) {
+        const detail = await response.json().catch(() => null);
+        throw new Error(detail?.error ?? "Changement impossible.");
+      }
       setOpen(false);
       router.refresh();
+    } catch (error) {
+      setErreur(error instanceof Error ? error.message : "Changement impossible.");
     } finally {
       setSaving(false);
     }
@@ -47,20 +56,22 @@ export default function CategorieButton({ nutrav, sexbov, danais, estGenisse, ca
   return (
     <>
       <button
-        onClick={() => setOpen(true)}
-        className="flex items-center gap-1.5 text-xs bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 text-gray-600 hover:border-green-400 hover:text-green-700 transition-colors shadow-sm"
+        type="button" onClick={() => { setErreur(""); setOpen(true); }}
+        aria-label={bandeau ? `Changer la catégorie · ${currentLabel}` : "Changer la catégorie"}
+        className={bandeau ? "inline-flex min-h-9 items-center gap-1 rounded-lg border border-white/60 bg-white/10 px-2 text-xs font-semibold text-white hover:bg-white/20 sm:text-sm" : "flex items-center gap-1.5 text-xs bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 text-gray-600 hover:border-green-400 hover:text-green-700 transition-colors shadow-sm"}
       >
-        <Tag size={12} />
-        Changer catégorie
+        {bandeau ? <>{currentLabel} <ChevronDown size={14} aria-hidden="true"/></> : <><Tag size={12} /> Changer catégorie</>}
       </button>
 
-      {open && (
+      {open && createPortal((
         <SelectionModal title="Changer la catégorie" onClose={() => setOpen(false)} maxWidth="sm">
           <div className="p-4">
             <p className="text-xs text-gray-500 mb-3">
               Catégorie actuelle : <strong>{currentLabel}</strong>
               {!categorie && <span className="ml-1 text-gray-400">(automatique)</span>}
             </p>
+            {erreur && <p role="alert" className="mb-2 text-sm text-red-700">{erreur}</p>}
+            {currentCat !== "ENGRAISSEMENT" && <p className="mb-2 text-xs text-gray-600">Choisir Engraissement enregistre son début à la date du jour.</p>}
             <div className="space-y-2">
               {categorie && (
                 <button
@@ -89,7 +100,7 @@ export default function CategorieButton({ nutrav, sexbov, danais, estGenisse, ca
             </div>
           </div>
         </SelectionModal>
-      )}
+      ), document.body)}
     </>
   );
 }

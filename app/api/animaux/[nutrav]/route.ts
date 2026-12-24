@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logAction } from "@/lib/action-log";
-import { dateEngraissementValide, jourEngraissement } from "@/lib/animal-finishing.mjs";
+import { dateEngraissementValide, jourEngraissement, marqueurEntreeEngraissement } from "@/lib/animal-finishing.mjs";
 
 export async function GET(
   _request: NextRequest,
@@ -140,6 +140,28 @@ export async function PATCH(
   if ("groupeId"     in body) data.groupeId     = body.groupeId ?? null;
   if ("aEchographier" in body) data.aEchographier = Boolean(body.aEchographier);
   if ("numeroNational" in body) data.numeroNational = body.numeroNational?.trim().toUpperCase() || null;
+
+  // A category transition and its dated history are recorded together.
+  if ("categorie" in body && (body.categorie ?? null) !== animal.categorie) {
+    const date = new Date();
+    const conduite = marqueurEntreeEngraissement(animal, body.categorie, body.statut, date);
+    const desc = conduite ? `Début d’engraissement · ${nutrav} · ${conduite.jour}` : `Catégorie de l’animal ${nutrav} modifiée`;
+    const result = await prisma.$transaction(async tx => {
+      const verrou = await tx.animal.updateMany({
+        where: { id: animal.id, updatedAt: animal.updatedAt, categorie: animal.categorie },
+        data: { ...data, updatedAt: new Date(Math.max(date.getTime(), animal.updatedAt.getTime() + 1)) },
+      });
+      if (verrou.count !== 1) return null;
+      const updated = await tx.animal.findUniqueOrThrow({ where: { id: animal.id } });
+      const log = await tx.actionLog.create({ data: {
+        type: "PATCH_ANIMAL", description: desc,
+        revertData: JSON.stringify([{ op: "update", model: "animal", where: { id: animal.id }, data: prevFields, conduite }]),
+      } });
+      return { animal: updated, _undoId: log.id, _undoDesc: desc };
+    });
+    return result ? NextResponse.json({ success: true, ...result })
+      : NextResponse.json({ error: "La fiche a été modifiée. Actualise-la puis réessaie." }, { status: 409 });
+  }
 
   const updated = await prisma.animal.update({ where: { nutrav }, data });
 

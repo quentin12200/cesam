@@ -953,7 +953,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
                   </span>}
                   {animal.nobovi?.trim() && <span className="[overflow-wrap:anywhere] text-xl font-extrabold tracking-tight first-letter:uppercase sm:text-4xl">{animal.nobovi.trim().toLocaleLowerCase("fr")}</span>}
                 </span>
-                <span className="text-xs font-medium sm:text-base">{sortieAffichee?.categorieLabel ?? getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie)}{!sortieAffichee && ` · ${formatAge(animal.danais)}`}</span>
+                <span className="flex flex-wrap items-center gap-1.5 text-xs font-medium sm:text-base">{animal.statut === "ACTIF" && !sortieAffichee ? <CategorieButton bandeau nutrav={animal.nutrav} sexbov={animal.sexbov} danais={animal.danais.toISOString()} estGenisse={animal.estGenisse} categorie={animal.categorie}/> : (sortieAffichee?.categorieLabel ?? getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie))}{!sortieAffichee && <span>· {formatAge(animal.danais)}</span>}</span>
                 {statutSortie}
                 {!sortieAffichee && isFemelle && etat && (
                 <Link href={tabHref("reproduction")} className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs sm:text-sm font-semibold leading-5 hover:underline underline-offset-2 ${
@@ -1269,13 +1269,13 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
 
               {animal.statut === "ACTIF" && (
                 <div className={ficheTerrainEssai ? "flex flex-wrap items-center gap-2 py-2 [&>button]:min-h-10 [&>button]:rounded-xl [&>button]:border-0 [&>button]:bg-emerald-50 [&>button]:px-3 [&>button]:font-semibold [&>button]:text-emerald-900 [&>button]:no-underline [&>button]:shadow-none" : "border-t border-gray-100 bg-gray-50 px-3 py-2 flex flex-wrap gap-2 [&_button]:min-h-11"}>
-                  <CategorieButton
+                  {!ficheTerrainEssai && <CategorieButton
                     nutrav={animal.nutrav}
                     sexbov={animal.sexbov}
                     danais={animal.danais.toISOString()}
                     estGenisse={animal.estGenisse}
                     categorie={animal.categorie}
-                  />
+                  />}
                   <GroupeButton
                     nutrav={animal.nutrav}
                     groupeId={animal.groupeId}
