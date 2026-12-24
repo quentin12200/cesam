@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { saleWeightQualities } from "@/lib/sale-weight-quality-data";
 import { ageLabel, births, mean, measure } from "@/lib/maternal-pjv";
 
 const fmt=(n:number|null,unit:string)=>n==null?"—":Math.round(n).toLocaleString("fr-FR")+unit;
@@ -18,10 +19,11 @@ export default async function MaternalPerformance({id}:{id:string}) {
       veau:{select:calf},veauxDetails:{select:{statut:true,animal:{select:calf}}}
     }}}
   });
+  const qualities=await saleWeightQualities();
   const mothers=herd.map(m=>{
     const linked=m.velagesVache.flatMap(v=>[v.veau,...v.veauxDetails.map(d=>d.animal)]);
     const unique=new Map([...m.veaux,...linked].filter(c=>c!==null).map(c=>[c.id,c]));
-    const calves=[...unique.values()].map(measure).filter(c=>c!==null);
+    const calves=[...unique.values()].map(c=>measure({...c,batchWeight:qualities.has(c.id)})).filter(c=>c!==null);
     const sold=calves.filter(c=>c.sold);
     const sales=sold.filter(c=>c.atSale && c.pjv!==null);
     return {id:m.id,calves,sold,sales,...births(m.velagesVache),
