@@ -2,6 +2,7 @@ import AnimalPostIt from "./AnimalPostIt";
 import { animalPostItId, lireAnimalPostIt } from "@/lib/animal-post-it";
 import CalvingIcon from "@/components/CalvingIcon";
 import MaternalPerformance from "./MaternalPerformance";
+import MaternalCareerLab from "./MaternalCareerLab";
 import { deploymentEnvironment } from "@/lib/database-guard";
 import { getGestationProgress } from "@/lib/gestation-progress";
 import { delaisInconnus } from "@/lib/withdrawal";
@@ -83,7 +84,7 @@ import { construireHistoriqueVaccinalSante } from "@/lib/vaccine-health-history"
 
 interface PageProps {
   params: Promise<{ nutrav: string }>;
-  searchParams: Promise<{ onglet?: string; soin?: string; pesee?: string; poids?: string; testRepro?: string; returnTo?: string }>;
+  searchParams: Promise<{ onglet?: string; soin?: string; pesee?: string; poids?: string; testRepro?: string; returnTo?: string; perf?: string; perfPeriode?: string }>;
 }
 
 async function getGroupes() {
@@ -261,7 +262,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
   const { nutrav } = await params;
   const environnement = deploymentEnvironment(process.env);
   const ficheTerrainEssai = (environnement === "lab" || environnement === "local");
-  const { onglet: demande = "identite", soin, pesee, poids, testRepro, returnTo } = await searchParams;
+  const { onglet: demande = "identite", soin, pesee, poids, testRepro, returnTo, perf, perfPeriode } = await searchParams;
   const onglet = ficheTerrainEssai && demande === "sante" ? "identite" : demande;
   const detail = ficheTerrainEssai && onglet === "identite" ? soin : undefined;
   const [animal, groupes, configAffichage] = await Promise.all([
@@ -1038,7 +1039,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
       )}
 
       <div className="p-3 space-y-3">
-        {ficheTerrainEssai && onglet === "performances" && (aDesProduits ? <MaternalPerformance id={animal.id} /> :
+        {ficheTerrainEssai && onglet === "performances" && ((aDesProduits || (isFemelle && getCategorie(animal.sexbov,animal.danais,animal.estGenisse,animal.categorie)==="VACHE")) ? (perf==="ancienne" ? <><Link href={tabHref("performances")} className="inline-flex min-h-11 items-center rounded-xl bg-emerald-950 px-4 font-bold text-white">Voir le nouveau bilan Labo</Link><MaternalPerformance id={animal.id} /></> : <MaternalCareerLab id={animal.id} nutrav={animal.nutrav} period={perfPeriode==="recent"?"recent":"career"}/>) :
           <section className="rounded-2xl bg-white p-4 text-sm text-slate-800 shadow-sm">
             <h2 className="text-lg font-bold text-emerald-950">Croissance individuelle</h2>
             <p className="mb-3 text-slate-600">Poids par jour de vie à chaque pesée</p>
