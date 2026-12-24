@@ -5,7 +5,7 @@ const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8"
 const page = read("app/config/coulisses/page.tsx");
 test("Coulisses exposes each tool route exactly once", () => {
   const routes = [...page.matchAll(/href: "([^"]+)"/g)].map(m => m[1]);
-  assert.deepEqual(routes, ["/config/coulisses/import-synel", "/config/coulisses/peres", "/taureaux/controle", "/taureaux/controle/anciens-velages", "/taureaux/doublons", "/troupeau/identification", "/ordonnances"]);
+  assert.deepEqual(routes, ["/config/coulisses/import-synel", "/config/coulisses/import-ventes", "/config/coulisses/peres", "/taureaux/controle", "/taureaux/controle/anciens-velages", "/taureaux/doublons", "/troupeau/identification", "/ordonnances"]);
   for (const route of routes) assert.ok(existsSync(new URL("../app" + route + "/page.tsx", import.meta.url)), route);
 });
 test("hub has no database, mutation, API calls or unverified counters", () => {
