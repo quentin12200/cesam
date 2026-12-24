@@ -1683,7 +1683,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
                                 ? "bg-green-100 text-green-700"
                                 : "bg-yellow-100 text-yellow-700"
                             }`}>
-                              {velage.qualificatif}
+                              {velage.qualificatif === "INCONNU" ? "Conditions inconnues" : velage.qualificatif}
                             </span>
                           </div>
                         </div>
@@ -1724,7 +1724,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
                                         ? "bg-gray-100 font-medium text-gray-700"
                                         : "bg-green-100 text-green-700"
                                     }`}>
-                                  {veau.statut === "MORT_NE" ? "Mort-né" : "Vivant"}
+                                  {veau.statut === "MORT_NE" ? "Mort-né" : veau.statut === "INCONNU" ? "Statut de naissance inconnu" : "Vivant"}
                                 </span>
                               </div>
                             ))}
