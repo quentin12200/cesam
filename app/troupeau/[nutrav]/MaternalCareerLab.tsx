@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { lireEngraissement } from "@/lib/animal-finishing.mjs";
 import { Activity, ArrowUpRight, BadgeCheck, CalendarDays, ChevronRight, CircleAlert, HeartPulse, Scale, TrendingUp } from "lucide-react";
 import { career, compareCalf, day, fieldAge, mean, REFERENCE_BLA_2025, type Row } from "@/lib/maternal-career-lab";
 
@@ -66,8 +67,15 @@ export default async function MaternalCareerLab({id,nutrav,period}:{id:string;nu
   if(m.sold.length>m.measured.length)insufficient.push("Poids vif de vente manquants");
   const url=(p:"career"|"recent")=>"/troupeau/"+encodeURIComponent(nutrav)+"?onglet=performances&perfPeriode="+p;
   const archive="/troupeau/"+encodeURIComponent(nutrav)+"?onglet=performances&perf=ancienne";
-  const fin=mother.sortie?.date??now,debut=mother.sortie?.dateDebutEngr??null;
-  const finishing=["ENGRAISSEMENT","A_ENGRAISSER"].includes(mother.categorie??"")||mother.sortie?.type==="BOUCHERIE"||!!debut;
+  const activeFinishing=mother.statut==="ACTIF" && mother.categorie==="ENGRAISSEMENT";
+  const logs=mother.categorie==="ENGRAISSEMENT" ? await prisma.actionLog.findMany({
+    where:{type:"PATCH_ANIMAL",reverted:false,OR:[{revertData:{contains:JSON.stringify(mother.id)}},{revertData:{contains:JSON.stringify(mother.nutrav)}}]},
+    select:{id:true,createdAt:true,revertData:true},orderBy:[{createdAt:"desc"},{id:"desc"}]
+  }) : [];
+  const tracked=lireEngraissement(mother,logs).debut;
+  const fin=mother.sortie?.date??now;
+  const debut=tracked?.confirme ? new Date(tracked.jour+"T12:00:00Z") : mother.statut!=="ACTIF" ? mother.sortie?.dateDebutEngr??null : null;
+  const finishing=activeFinishing || (mother.statut!=="ACTIF" && !!debut);
   const measures=debut?mother.pesees.filter(p=>day(p.date)>=day(debut)&&day(p.date)<=day(fin)&&p.poids>0).sort((a,b)=>+a.date-+b.date):[];
   const gain=measures.length>=2&&day(measures.at(-1)!.date)>day(measures[0].date)?Math.round(1000*(measures.at(-1)!.poids-measures[0].poids)/(day(measures.at(-1)!.date)-day(measures[0].date))):null;
   const R=REFERENCE_BLA_2025;
@@ -87,6 +95,14 @@ export default async function MaternalCareerLab({id,nutrav,period}:{id:string;nu
           <div key={l} className="min-w-0 rounded-lg bg-white/10 px-2.5 py-2"><p className="text-[11px] font-medium text-emerald-100">{l}</p><p className="mt-0.5 text-2xl font-black leading-tight">{v}</p>{d&&<p className="mt-0.5 text-[10px] leading-snug text-emerald-100">{d}</p>}</div>)}
       </div>
     </section>
+    {finishing&&<section className={card}><SectionTitle title={activeFinishing?"Engraissement en cours":"Engraissement de la vache"} icon={Activity}/><div className="flex flex-wrap items-center gap-2 text-xs">
+      <span className="rounded-lg bg-[#f2f5ef] px-3 py-2">{debut?<><strong>Début</strong> · {dt(debut)}</>:<>Début à renseigner{tracked?.jour ? ` · classement le ${tracked.jour.split("-").reverse().join("/")}` : ""}</>}</span>
+      {debut&&day(fin)>=day(debut)&&<span className="rounded-lg bg-[#f2f5ef] px-3 py-2"><strong className="text-xl tabular-nums text-emerald-950">{fmt(day(fin)-day(debut)," j")}</strong> · durée</span>}
+      {gain!==null&&<span className="rounded-lg bg-[#f2f5ef] px-3 py-2"><strong>{fmt(gain," g/j")}</strong> · GMQ ({measures.length} pesées)</span>}
+      {(mother.sortie?.poidsCarcasse!=null||(mother.sortie?.type==="BOUCHERIE"&&mother.sortie.modeVente!=="VIF"&&mother.sortie.poids!=null))&&<span className="rounded-lg bg-[#f2f5ef] px-3 py-2"><strong>{fmt(mother.sortie?.poidsCarcasse??mother.sortie?.poids," kgc")}</strong> · carcasse</span>}
+      {mother.sortie?.prixDefinitifHT!=null&&<span className="rounded-lg bg-[#f2f5ef] px-3 py-2"><strong>{mother.sortie.prixDefinitifHT.toLocaleString("fr-FR",{style:"currency",currency:"EUR"})}</strong> HT</span>}
+      {activeFinishing&&<Link href={"/troupeau/"+encodeURIComponent(nutrav)+"?onglet=identite#categorie-conduite"} className="ml-auto inline-flex min-h-9 items-center font-semibold text-emerald-800 underline">{debut?"Modifier la date":"Renseigner la date"}</Link>}
+    </div></section>}
     {(positives.length>0||watch.length>0||insufficient.length>0)&&<div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-950/10 bg-white px-3 py-2">
       {positives.map(x=><span key={x} className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-900"><BadgeCheck size={14}/>{x}</span>)}
       {watch.map(x=><span key={x} className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-950"><CircleAlert size={14}/>{x}</span>)}
@@ -134,13 +150,6 @@ export default async function MaternalCareerLab({id,nutrav,period}:{id:string;nu
         <div>{comp.delta!==null?<><b className={comp.delta>=0?"text-emerald-800":"text-amber-800"}>{pct(comp.delta)}</b><p className="text-[11px] text-slate-600">{comp.n} comparables</p></>:<p className="text-[11px] text-slate-500">—</p>}</div>
       </div>})}
     </section>
-    {finishing&&<section className={card}><SectionTitle title="Engraissement de la vache" icon={Activity}/><div className="flex flex-wrap gap-2 text-xs">
-      <span className="rounded-lg bg-[#f2f5ef] px-3 py-2">{debut?<><strong>Début</strong> · {dt(debut)}</>:<>Début non renseigné</>}</span>
-      {debut&&day(fin)>=day(debut)&&<span className="rounded-lg bg-[#f2f5ef] px-3 py-2"><strong>{fmt(day(fin)-day(debut)," j")}</strong> · durée</span>}
-      {gain!==null&&<span className="rounded-lg bg-[#f2f5ef] px-3 py-2"><strong>{fmt(gain," g/j")}</strong> · GMQ ({measures.length} pesées)</span>}
-      {(mother.sortie?.poidsCarcasse!=null||(mother.sortie?.type==="BOUCHERIE"&&mother.sortie.modeVente!=="VIF"&&mother.sortie.poids!=null))&&<span className="rounded-lg bg-[#f2f5ef] px-3 py-2"><strong>{fmt(mother.sortie?.poidsCarcasse??mother.sortie?.poids," kgc")}</strong> · carcasse</span>}
-      {mother.sortie?.prixDefinitifHT!=null&&<span className="rounded-lg bg-[#f2f5ef] px-3 py-2"><strong>{mother.sortie.prixDefinitifHT.toLocaleString("fr-FR",{style:"currency",currency:"EUR"})}</strong> HT</span>}
-    </div></section>}
     <details className={card}><summary className="cursor-pointer text-xs font-bold text-emerald-950">Références, période et méthode de calcul</summary>
       <p className="mt-2 text-xs text-slate-600">{period === "recent" ? "Produits nés depuis " + dt(new Date(Date.UTC(now.getUTCFullYear()-3,now.getUTCMonth(),now.getUTCDate()))) : m.firstCalving ? "Depuis le premier vêlage enregistré : " + dt(m.firstCalving) : "Historique disponible"}. {m.firstCalving&&"Un premier vêlage enregistré peut ne pas être le premier vêlage de sa vie."}</p>
       {m.firstCalving&&<p className="mt-2 text-xs text-slate-600">Premier vêlage connu : {dt(m.firstCalving)}{m.ageFirst!==null&&m.ageFirst<1461?` · ${fieldAge(m.ageFirst)}`:""}</p>}

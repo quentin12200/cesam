@@ -3,6 +3,7 @@ import { animalPostItId, lireAnimalPostIt } from "@/lib/animal-post-it";
 import CalvingIcon from "@/components/CalvingIcon";
 import MaternalPerformance from "./MaternalPerformance";
 import MaternalCareerLab from "./MaternalCareerLab";
+import { lireEngraissement } from "@/lib/animal-finishing.mjs";
 import { deploymentEnvironment } from "@/lib/database-guard";
 import { getGestationProgress } from "@/lib/gestation-progress";
 import { delaisInconnus } from "@/lib/withdrawal";
@@ -238,7 +239,7 @@ async function enregistrerDateFicheAction(nutrav:string, type:"tarissement"|"eng
     const where = {id:vache.id};
     const precedent = tarir ? {dateTarie:vache.dateTarie} : {categorie:vache.categorie};
     const etape = {op:"update",model:"animal",where,data:precedent,
-      conduite:{type,jour}};
+      conduite:{type,jour,correction: !tarir && vache.categorie==="ENGRAISSEMENT"}};
     await tx.animal.update({where,data:tarir ? {dateTarie:date} : {categorie:"ENGRAISSEMENT"}});
     await tx.actionLog.create({data:{type:"PATCH_ANIMAL",description:(tarir ? "Tarissement" : "Début d’engraissement")+" · "+nutrav+" · "+jour, revertData:JSON.stringify([etape])}});
     return "";
@@ -548,10 +549,11 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
       where:{reverted:false, OR:[
         {type:"CREATE_VELAGE",revertData:{contains:JSON.stringify(animal.nutrav)}},
         {type:"PATCH_ANIMAL",OR:[{revertData:{contains:JSON.stringify(animal.id)}},{revertData:{contains:JSON.stringify(animal.nutrav)}}]}
-      ]},select:{id:true,type:true,revertData:true},orderBy:{createdAt:"desc"}
+      ]},select:{id:true,type:true,revertData:true,createdAt:true},orderBy:[{createdAt:"desc"},{id:"desc"}]
     });
-    let cycleCourant = true;
-    const debuts = new Set<string>();
+    const engraissement = lireEngraissement(animal, traces.filter(trace=>trace.type==="PATCH_ANIMAL"));
+    debutConnu = !!engraissement.debut?.confirme;
+    for (const debut of engraissement.historique) friseComplement.push({id:"engraissement-"+debut.id,date:debut.jour+"T12:00:00.000Z",category:"repro",conduite:true,title:"Début d’engraissement"});
     for (const trace of traces) {
       let etapes;
       try { etapes = JSON.parse(trace.revertData); } catch {continue;}
@@ -560,16 +562,6 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
       for (const e of etapes) {
         if (e?.model!=="animal" || e.op!=="update" || (e.where?.id!==animal.id && e.where?.nutrav!==animal.nutrav)) continue;
         if (trace.type==="CREATE_VELAGE" && e.data?.tarieFaite && typeof e.data.dateTarie==="string") noterTarissement(new Date(e.data.dateTarie));
-        if (trace.type!=="PATCH_ANIMAL") continue;
-        const jour = e.conduite?.jour;
-        if (e.conduite?.type==="engraissement" && typeof jour==="string" && !debuts.has(jour)) {
-          const date = new Date(jour+"T12:00:00Z");
-          if (isNaN(date.getTime())) continue;
-          debuts.add(jour);
-          if (cycleCourant) debutConnu = true;
-          friseComplement.push({id:"engraissement-"+trace.id,date:date.toISOString(),category:"repro",conduite:true,title:"Début d’engraissement"});
-        }
-        if (e.data && typeof e.data==="object" && "categorie" in e.data) cycleCourant=false;
       }
     }
     for (const [jour,date] of periodes) friseComplement.push({id:"tarissement-"+jour,date:date.toISOString(),category:"repro",title:"Tarissement",link:repro});
@@ -914,7 +906,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               </svg>
               <span className="flex min-w-0 flex-col items-start gap-1">
                 {animal.nobovi?.trim() && <span className="[overflow-wrap:anywhere] text-xl font-extrabold tracking-tight first-letter:uppercase sm:text-4xl">{animal.nobovi.trim().toLocaleLowerCase("fr")}</span>}
-                <span className="text-xs font-medium sm:text-base">{getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie)} · {formatAge(animal.danais)}</span>
+                <span className="flex flex-wrap items-center gap-1.5 text-xs font-medium sm:text-base">{animal.statut === "ACTIF" ? <CategorieButton variante="bandeau" nutrav={animal.nutrav} sexbov={animal.sexbov} danais={animal.danais.toISOString()} estGenisse={animal.estGenisse} categorie={animal.categorie}/> : getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie)} <span>· {formatAge(animal.danais)}</span></span>
                 {isFemelle && etat && (
                 <Link href={tabHref("reproduction")} className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs sm:text-sm font-semibold leading-5 hover:underline underline-offset-2 ${
                   retard > 0 ? "bg-red-900 text-white" :
@@ -1039,7 +1031,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
       )}
 
       <div className="p-3 space-y-3">
-        {ficheTerrainEssai && onglet === "performances" && ((aDesProduits || (isFemelle && getCategorie(animal.sexbov,animal.danais,animal.estGenisse,animal.categorie)==="VACHE")) ? (perf==="ancienne" ? <><Link href={tabHref("performances")} className="inline-flex min-h-11 items-center rounded-xl bg-emerald-950 px-4 font-bold text-white">Voir le nouveau bilan Labo</Link><MaternalPerformance id={animal.id} /></> : <MaternalCareerLab id={animal.id} nutrav={animal.nutrav} period={perfPeriode==="recent"?"recent":"career"}/>) :
+        {ficheTerrainEssai && onglet === "performances" && ((aDesProduits || (isFemelle && ["VACHE","ENGRAISSEMENT"].includes(getCategorie(animal.sexbov,animal.danais,animal.estGenisse,animal.categorie)))) ? (perf==="ancienne" ? <><Link href={tabHref("performances")} className="inline-flex min-h-11 items-center rounded-xl bg-emerald-950 px-4 font-bold text-white">Voir le nouveau bilan Labo</Link><MaternalPerformance id={animal.id} /></> : <MaternalCareerLab id={animal.id} nutrav={animal.nutrav} period={perfPeriode==="recent"?"recent":"career"}/>) :
           <section className="rounded-2xl bg-white p-4 text-sm text-slate-800 shadow-sm">
             <h2 className="text-lg font-bold text-emerald-950">Croissance individuelle</h2>
             <p className="mb-3 text-slate-600">Poids par jour de vie à chaque pesée</p>
@@ -1224,8 +1216,9 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
               )}
 
               {animal.statut === "ACTIF" && (
-                <div className={ficheTerrainEssai ? "flex flex-wrap items-center gap-2 py-2 [&>button]:min-h-10 [&>button]:rounded-xl [&>button]:border-0 [&>button]:bg-emerald-50 [&>button]:px-3 [&>button]:font-semibold [&>button]:text-emerald-900 [&>button]:no-underline [&>button]:shadow-none" : "border-t border-gray-100 bg-gray-50 px-3 py-2 flex flex-wrap gap-2 [&_button]:min-h-11"}>
+                <div id="categorie-conduite" className={ficheTerrainEssai ? "flex flex-wrap items-center gap-2 py-2 [&>button]:min-h-10 [&>button]:rounded-xl [&>button]:border-0 [&>button]:bg-emerald-50 [&>button]:px-3 [&>button]:font-semibold [&>button]:text-emerald-900 [&>button]:no-underline [&>button]:shadow-none" : "border-t border-gray-100 bg-gray-50 px-3 py-2 flex flex-wrap gap-2 [&_button]:min-h-11"}>
                   <CategorieButton
+                    variante={ficheTerrainEssai ? "dates" : undefined}
                     dates={ficheTerrainEssai && isFemelle ? {jour:jourFiche,manqueTarissement:animal.tarieFaite && !animal.dateTarie,debutConnu} : undefined}
                     enregistrerDateAction={ficheTerrainEssai && isFemelle ? enregistrerDateFicheAction.bind(null,animal.nutrav) : undefined}
                     nutrav={animal.nutrav}
