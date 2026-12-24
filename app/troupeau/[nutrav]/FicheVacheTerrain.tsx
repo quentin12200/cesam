@@ -919,12 +919,12 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
     <div className={ficheTerrainEssai && onglet !== "sante" ? "mx-auto min-h-screen max-w-5xl bg-[#faf8f4]" : ficheTerrainEssai && onglet === "sante" ? "mx-auto min-h-screen max-w-6xl bg-gray-50" : "max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto min-h-screen bg-gray-50"}>
       {/* Header */}
       {ficheTerrainEssai ? (
-        <header className={`relative isolate mx-2 mt-2 rounded-2xl p-3 text-white sm:mx-3 sm:p-5 ${sortieAffichee ? "bg-slate-700" : "bg-[#005449]"}`}>
+        <header className={`relative isolate mx-2 mt-2 rounded-2xl p-3 text-white sm:mx-3 sm:p-5 ${sortieAffichee ? "bg-neutral-700" : "bg-[#005449]"}`}>
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-2xl">
             <svg viewBox="0 0 1100 180" preserveAspectRatio="none" className="h-full w-full">
               <defs>
-                <linearGradient id="val" x2="1" y2=".6"><stop stopColor={sortieAffichee ? "#475569" : "#0d7264"}/><stop offset="1" stopColor={sortieAffichee ? "#334155" : "#003e35"}/></linearGradient>
-                <linearGradient id="prairie" x2="1" y2=".4"><stop stopColor={sortieAffichee ? "#475569" : "#135c50"}/><stop offset="1" stopColor={sortieAffichee ? "#64748b" : "#54af8a"}/></linearGradient>
+                <linearGradient id="val" x2="1" y2=".6"><stop stopColor={sortieAffichee ? "#505050" : "#0d7264"}/><stop offset="1" stopColor={sortieAffichee ? "#363636" : "#003e35"}/></linearGradient>
+                <linearGradient id="prairie" x2="1" y2=".4"><stop stopColor={sortieAffichee ? "#505050" : "#135c50"}/><stop offset="1" stopColor={sortieAffichee ? "#707070" : "#54af8a"}/></linearGradient>
               </defs>
               <path fill="url(#val)" d="M0 0H1100V180H0Z"/>
               <path fill="url(#prairie)" d="M280 180C610 156 690 -60 1100 62V180Z"/>
