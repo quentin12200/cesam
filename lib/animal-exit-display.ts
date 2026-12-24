@@ -9,6 +9,8 @@ type SortieEnregistree = {
   acheteur?: string | null;
   categorieSortie?: string | null;
   poidsCarcasse?: number | null;
+  causeMortalite?: string | null;
+  notes?: string | null;
 };
 
 type AnimalPourSortie = {
@@ -42,6 +44,13 @@ function lireDateArchive(notes: string | null | undefined, naissance: Date): Dat
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === iso && date >= naissance ? date : null;
 }
 
+export function detailDeces(cause: string | null | undefined, note: string | null | undefined): string | undefined {
+  const valeur = cause?.trim();
+  const libelles: Record<string,string> = { ACCIDENT:"Accident", DIARRHEE:"Diarrhée", GRIPPE:"Grippe", PNEUMONIE:"Pneumonie", METEORISATION:"Météorisation" };
+  const causeConnue = valeur && !/^(?:autre|inconnu[e]?|non renseign[ée]e?)$/i.test(valeur) ? (libelles[valeur.toUpperCase()] ?? valeur) : null;
+  return [causeConnue ? `Cause renseignée : ${causeConnue}` : null, note?.trim() ? `Précisions de sortie : ${note.trim()}` : null].filter(Boolean).join(" · ") || undefined;
+}
+
 export function lireSortieAffichee(animal: AnimalPourSortie): SortieAffichee | null {
   const femelle = animal.sexbov === "F";
   const sorti = femelle ? "Sortie" : "Sorti";
@@ -66,7 +75,7 @@ export function lireSortieAffichee(animal: AnimalPourSortie): SortieAffichee | n
       id: s.id, date: Number.isFinite(s.date.getTime()) ? s.date : null,
       label: deces ? decede : vente ? vendu : sorti,
       titreFrise: deces ? "Décès" : s.type === "ELEVAGE" ? "Vente vif" : s.type === "BOUCHERIE" ? "Sortie boucherie" : s.type === "ENGRAISSEMENT" ? "Sortie pour engraissement" : "Sortie du troupeau",
-      detail: [acheteur ? `Acheteur : ${acheteur}` : null, poidsFinal ? `Poids de vente : ${poidsFinal.kg} kg ${poidsFinal.nature}` : null].filter(Boolean).join(" · ") || undefined,
+      detail: deces ? detailDeces(s.causeMortalite,s.notes) : [acheteur ? `Acheteur : ${acheteur}` : null, poidsFinal ? `Poids de vente : ${poidsFinal.kg} kg ${poidsFinal.nature}` : null].filter(Boolean).join(" · ") || undefined,
       source: "cesam", deces, acheteur, poidsFinal, poidsJourVieVente, categorieLabel,
     };
   }
