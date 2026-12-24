@@ -1,6 +1,6 @@
 "use client";
 import { usePathname } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import TopNav from "@/components/TopNav";
 import SplashScreen from "@/components/SplashScreen";
 import InstallPrompt from "@/app/components/InstallPrompt";
@@ -22,12 +22,23 @@ import QuickSearch from "@/app/components/QuickSearch";
 import { isLabRoute } from "@/lib/lab-route";
 export default function CesamShell({children}: {children: React.ReactNode}) {
  const pathname=usePathname();
- if (isLabRoute(pathname)) return <main className="min-h-screen bg-slate-50"><div className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 bg-blue-900 p-3 text-white"><strong>CESAM LAB · Données fictives</strong><a href="/config" className="inline-flex min-h-11 items-center rounded border border-white px-3 text-sm font-semibold">Quitter le Lab</a></div>{children}</main>;
+ const headerRef=useRef<HTMLElement>(null);
+ const labRoute=isLabRoute(pathname);
+ useEffect(()=>{
+   const header=headerRef.current;
+   if(!header) return;
+   const update=()=>document.documentElement.style.setProperty("--cesam-shell-header-height", `${header.getBoundingClientRect().height}px`);
+   update();
+   const observer=new ResizeObserver(update);
+   observer.observe(header);
+   return ()=>{observer.disconnect();document.documentElement.style.removeProperty("--cesam-shell-header-height");};
+ },[labRoute]);
+ if (labRoute) return <main className="min-h-screen bg-slate-50"><div className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 bg-blue-900 p-3 text-white"><strong>CESAM LAB · Données fictives</strong><a href="/config" className="inline-flex min-h-11 items-center rounded border border-white px-3 text-sm font-semibold">Quitter le Lab</a></div>{children}</main>;
  return <>
         <GlobalDropdownDismissal />
         <UserPreferencesProvider>
         <ReproductionModalProvider>
-        <header className="print:hidden bg-green-900 text-white shadow-md sticky top-0 z-30 has-[[data-global-search-open]]:z-[60]">
+        <header ref={headerRef} className="print:hidden bg-green-900 text-white shadow-md sticky top-0 z-30 has-[[data-global-search-open]]:z-[60]">
           <div className="relative flex items-center justify-between gap-3 px-3 py-1.5 sm:px-4">
             <div className="flex items-center gap-2.5">
               <Image
