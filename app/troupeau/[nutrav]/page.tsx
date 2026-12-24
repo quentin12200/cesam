@@ -1,4 +1,5 @@
-import AnimalDeathStatus from "./AnimalDeathStatus";
+import AnimalExitStatus from "./AnimalExitStatus";
+import { lireSortieAffichee } from "@/lib/animal-exit-display";
 import AnimalPostIt from "./AnimalPostIt";
 import { animalPostItId, lireAnimalPostIt } from "@/lib/animal-post-it";
 import FicheVacheTerrain from "./FicheVacheTerrain";
@@ -224,8 +225,8 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
   ]);
 
   if (!animal) notFound();
-  const deces = animal.sortie?.type === "MORT" ? animal.sortie : null;
-  const statutDeces = deces && <AnimalDeathStatus date={deces.date} naissance={animal.danais} femelle={animal.sexbov === "F"} />;
+  const sortieAffichee = lireSortieAffichee(animal);
+  const statutSortie = sortieAffichee && <AnimalExitStatus sortie={sortieAffichee} naissance={animal.danais} femelle={animal.sexbov === "F"} />;
   const noteEpinglee = await prisma.noteTerrain.findUnique({ where: { id: animalPostItId(animal.id) }, select: { texte: true } });
   // Read-only, using existing animal, weighing and exit records.
   const growthAnimals = onglet === "identite" && animal.veaux.length > 0
@@ -463,21 +464,18 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${getCategorieColor(getCategorie(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie))}`}>
-                {getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie)}
+                {sortieAffichee?.categorieLabel ?? getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie)}
               </span>
-              {statutDeces || <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">{formatAge(animal.danais)}</span>}
+              {statutSortie || <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">{formatAge(animal.danais)}</span>}
               <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">{animal.sexbov === "F" ? "Femelle" : "Mâle"}</span>
-              {!deces && etat && <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${getBadgeClass(etat)}`}>{getEtatLabel(etat)}</span>}
-              {!deces && animal.demandesEchographie.length > 0 && (
+              {!sortieAffichee && etat && <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${getBadgeClass(etat)}`}>{getEtatLabel(etat)}</span>}
+              {!sortieAffichee && animal.demandesEchographie.length > 0 && (
                 <EchoStatusBadge
                   nutrav={animal.nutrav}
                   canCancel={activeEchoRequest?.origine === "MANUELLE"}
                   saillieId={currentBreeding?.id ?? null}
                   saillieDate={currentBreeding?.date.toISOString() ?? null}
                 />
-              )}
-              {!deces && animal.statut !== "ACTIF" && (
-                <span className="rounded-full bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-600">{animal.statut}</span>
               )}
             </div>
             <p className="mt-1.5 break-all font-mono text-sm text-gray-700">

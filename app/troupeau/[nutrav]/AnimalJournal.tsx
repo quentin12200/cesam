@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import ChaleursHistory from "./ChaleursHistory";
 import { tempsEcouleFrise } from "@/lib/animal-frise-age";
 import Link from "next/link";
-import { Activity, Baby, ChevronDown, HeartPulse, Scale, ChevronRight, Syringe, CalendarDays, Leaf, Pencil, RotateCcw } from "lucide-react";
+import { Activity, Baby, ChevronDown, HeartPulse, Scale, ChevronRight, Syringe, CalendarDays, Leaf, Pencil, RotateCcw, LogOut } from "lucide-react";
 import CalvingIcon from "@/components/CalvingIcon";
 import { BreedingIcon, WeighingIcon, UltrasoundIcon } from "@/components/CesamActionIcons";
 
@@ -13,6 +13,7 @@ const categories = {
   repro: { label: "Repro", icon: Baby, color: "bg-purple-100 text-purple-800" },
   sante: { label: "Santé", icon: HeartPulse, color: "bg-rose-100 text-rose-800" },
   pesees: { label: "Pesées", icon: Scale, color: "bg-sky-100 text-sky-800" },
+  sorties: { label: "Sorties", icon: LogOut, color: "bg-amber-100 text-amber-900" },
 };
 
 export type JournalEntry = {
@@ -33,7 +34,7 @@ export type JournalEntry = {
 type CancelledHeat = { actionId:string; date:string; notes:string|null };
 
 const dateFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeZone: "Europe/Paris" });
-const filters = ["all", "repro", "sante", "pesees"] as const;
+const filters = ["all", "repro", "sante", "pesees", "sorties"] as const;
 const pageSize = 8;
 
 function VeauxFrise({ calves }: { calves?: JournalEntry["calves"] }) {
@@ -113,7 +114,7 @@ export default function AnimalJournal({ entries, alerts, registryHref, frise, da
             setLimit(initialLimit);
           }}
           className="min-h-10 max-w-[57%] rounded-xl bg-[#edf4ee] px-2 text-sm font-semibold">
-          {filters.map(key=><option key={key} value={key}>{key==="all" ? "Tout" : key==="repro" ? "Reproduction" : categories[key].label}</option>)}
+          {filters.filter(key => key !== "sorties" || entries.some(e => e.category === "sorties")).map(key=><option key={key} value={key}>{key==="all" ? "Tout" : key==="repro" ? "Reproduction" : categories[key].label}</option>)}
           {entries.some(e=>e.id.startsWith("velage-")) && <option value="velages">Vêlages</option>}
           {entries.some(e=>e.conduite || e.id.startsWith("tarissement")) && <option value="conduite">Conduite</option>}
         </select>
@@ -129,8 +130,8 @@ export default function AnimalJournal({ entries, alerts, registryHref, frise, da
             <div className="relative min-w-0 border-l-2 border-emerald-100 pb-2 pl-3 sm:pl-5">
               <span aria-hidden="true" className="absolute -left-[6px] top-[17px] size-2.5 rounded-full bg-emerald-700 ring-4 ring-white"/>
               {actes.map(acte=>{
-                const Icon = acte.naissance || acte.conduite || acte.id.startsWith("tarissement") ? Leaf : acte.category==="pesees" ? WeighingIcon : acte.id.startsWith("vaccin-") ? Syringe : acte.category==="sante" ? HeartPulse : acte.id.startsWith("velage-") ? CalvingIcon : acte.id.startsWith("echo-") ? UltrasoundIcon : BreedingIcon;
-                const couleur = acte.naissance || acte.conduite || acte.id.startsWith("tarissement") ? "text-emerald-700" : acte.category==="pesees" ? "text-sky-700" : acte.category==="sante" ? "text-emerald-700" : "text-violet-700";
+                const Icon = acte.category === "sorties" ? LogOut : acte.naissance || acte.conduite || acte.id.startsWith("tarissement") ? Leaf : acte.category==="pesees" ? WeighingIcon : acte.id.startsWith("vaccin-") ? Syringe : acte.category==="sante" ? HeartPulse : acte.id.startsWith("velage-") ? CalvingIcon : acte.id.startsWith("echo-") ? UltrasoundIcon : BreedingIcon;
+                const couleur = acte.category === "sorties" ? "text-amber-900" : acte.naissance || acte.conduite || acte.id.startsWith("tarissement") ? "text-emerald-700" : acte.category==="pesees" ? "text-sky-700" : acte.category==="sante" ? "text-emerald-700" : "text-violet-700";
                 const contenu = <>
                   <Icon aria-hidden="true" size={17} className={"shrink-0 "+couleur}/>
                   <span className="min-w-0 flex-1 break-words text-sm font-semibold text-slate-900">
@@ -193,7 +194,7 @@ export default function AnimalJournal({ entries, alerts, registryHref, frise, da
       </div>
       <div className="p-3 sm:px-5">
         <div role="group" aria-label="Filtrer le journal" className="flex flex-wrap gap-1">
-          {filters.map((key) => (
+          {filters.filter(key => key !== "sorties" || entries.some(e => e.category === "sorties")).map((key) => (
             <button key={key} type="button" aria-pressed={key === filter}
               onClick={() => { setFilter(key); setLimit(initialLimit); }}
               className={`min-h-11 rounded-xl px-2.5 text-sm font-semibold sm:px-4 ${key === filter ? "bg-green-800 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}>
