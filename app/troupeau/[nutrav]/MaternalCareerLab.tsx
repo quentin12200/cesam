@@ -74,10 +74,10 @@ export default async function MaternalCareerLab({id,nutrav,period}:{id:string;nu
   return <div className="space-y-3 text-sm text-slate-800 tabular-nums" aria-label="Bilan de carrière de la mère">
     <section className="rounded-2xl bg-[#005449] px-4 py-4 text-white shadow-sm sm:px-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><p className="text-[11px] font-bold uppercase tracking-[.17em] text-lime-100">Labo · nouvelle présentation</p><h2 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">Bilan de carrière</h2><p className="mt-1 text-xs text-emerald-100">Régularité · veaux produits · résultats de vente</p></div>
+        <div><p className="text-[11px] font-bold uppercase tracking-[.17em] text-lime-100">Labo · nouvelle présentation</p><h2 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">Bilan de carrière</h2><p className="mt-1 text-xs text-emerald-100">Régularité · veaux produits · résultats de vente</p><p className="mt-1 text-[11px] text-emerald-100">{period === "recent" ? "Produits nés depuis " + dt(new Date(Date.UTC(now.getUTCFullYear()-3,now.getUTCMonth(),now.getUTCDate()))) : m.firstCalving ? "Depuis le premier vêlage enregistré : " + dt(m.firstCalving) : "Historique disponible"}</p></div>
         <Link href={archive} className="inline-flex items-center gap-1 rounded-full border border-white/40 px-3 py-2 text-xs font-semibold hover:bg-white/10">Ancienne vue <ChevronRight size={14}/></Link>
       </div>
-      <div className="mt-4 flex max-w-sm gap-1 rounded-xl bg-black/20 p-1" aria-label="Période d’analyse">
+      <div className="mt-4 flex max-w-sm gap-1 rounded-xl bg-black/20 p-1" role="group" aria-label="Période d’analyse">
         {([["career","Carrière"],["recent","3 dernières années"]] as const).map(([p,label])=><Link aria-current={period===p?"page":undefined} key={p} href={url(p)} className={"flex min-h-10 flex-1 items-center justify-center rounded-lg px-2 text-center text-xs font-bold "+(period===p?"bg-white text-emerald-950":"text-white hover:bg-white/10")}>{label}</Link>)}
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
