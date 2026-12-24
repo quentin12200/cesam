@@ -30,7 +30,7 @@ export default function CesamShell({children}: {children: React.ReactNode}) {
    observer.observe(header);
    return ()=>{observer.disconnect();document.documentElement.style.removeProperty("--cesam-shell-header-height");};
  },[labRoute]);
- if (labRoute) return <main className="min-h-screen bg-slate-50"><div className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 bg-blue-900 p-3 text-white"><strong>CESAM LAB · Données fictives</strong><a href="/config" className="inline-flex min-h-11 items-center rounded border border-white px-3 text-sm font-semibold">Quitter le Lab</a></div>{children}</main>;
+ if (isLabRoute(pathname)) return <main className="min-h-screen bg-slate-50"><div className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 bg-blue-900 p-3 text-white"><strong>CESAM LAB · Données fictives</strong><a href="/config" className="inline-flex min-h-11 items-center rounded border border-white px-3 text-sm font-semibold">Quitter le Lab</a></div>{children}</main>;
  return <>
         <GlobalDropdownDismissal />
         <UserPreferencesProvider>
@@ -44,7 +44,7 @@ export default function CesamShell({children}: {children: React.ReactNode}) {
             <ReturnNavigationConfirmation />
           </Suspense>
           <SplashScreen />
-          <main className="flex-1 overflow-auto pb-[calc(5rem+env(safe-area-inset-bottom))] print:pb-0 md:pb-0">
+          <main className="cesam-shell-main flex-1 overflow-auto pb-[calc(5rem+env(safe-area-inset-bottom))] print:pb-0 md:pb-0">
             {children}
           </main>
           <GlobalQuickActions />
