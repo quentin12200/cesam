@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { trouverAncienneVente, marqueurAncienneVente, type AncienneVente } from "./vente-historique-rapprochement.ts";
 
 export type VenteHistorique = {
   national: string; travail: string; nom: string | null; sexe: "M" | "F";
@@ -21,8 +22,8 @@ type DetailsRef = {
   statut: string; velageId: string;
 };
 type VelageRef = { id: string; vacheId: string; date: Date; veauId: string | null };
-export type EtatVentes = { animaux: AnimalRef[]; sorties: SortieRef[]; veauxVelage: DetailsRef[]; velages: VelageRef[] };
-export type ActionVente = { ligne: VenteHistorique; animalId: string; aCreer: boolean; mereId: string | null; detailId: string | null };
+export type EtatVentes = { animaux: AnimalRef[]; sorties: SortieRef[]; veauxVelage: DetailsRef[]; velages: VelageRef[]; ventesHistoriques?: AncienneVente[] };
+export type ActionVente = { ligne: VenteHistorique; animalId: string; aCreer: boolean; mereId: string | null; detailId: string | null; ancienneVenteId: string | null; ancienAcheteur: string | null; ancienneDate: string | null; categorieHistoriqueCorrigee: boolean };
 const iso = (d: Date | null) => d ? d.toISOString().slice(0, 10) : null;
 const dateValide = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0,10) === s;
 export function national(value: unknown): string | null {
@@ -114,18 +115,24 @@ export function preparerVentes(lignes:VenteHistorique[],etat:EtatVentes) {
       refuser("Détail de naissance discordant");continue;
     }
     if(!existant&&mereId&&details.length===1&&!details[0].animalId)detailId=details[0].id;
-    actions.push({ligne:v,animalId,aCreer:!existant,mereId,detailId});
+    const legacy=trouverAncienneVente({travail:v.travail,annee:v.annee,categorie:v.categorie,mode:v.categorie==="veau"?"vif":"carcasse",poidsPayable:v.poidsPayable,montant:v.montant,sexe:v.sexe,acheteur:v.acheteur},etat.ventesHistoriques??[]);
+    if(legacy.etat==="a_verifier"){refuser(legacy.raison);continue;}
+    const ancienneVenteId=legacy.etat==="rapprochee"?legacy.vente.id:null;
+    const ancienAcheteur=legacy.etat==="rapprochee"?legacy.vente.acheteur:null;
+    const ancienneDate=legacy.etat==="rapprochee"?iso(legacy.vente.date):null;
+    const categorieHistoriqueCorrigee=legacy.etat==="rapprochee"&&legacy.categorieCorrigee;
+    actions.push({ligne:v,animalId,aCreer:!existant,mereId,detailId,ancienneVenteId,ancienAcheteur,ancienneDate,categorieHistoriqueCorrigee});
   }
   const empreinte=createHash("sha256").update(JSON.stringify({lignes,actions,ecarts,dejaPresents})).digest("hex");
   return {actions,ecarts,dejaPresents,empreinte};
 }
-export function donneesVente(v:VenteHistorique,animalId:string){
+export function donneesVente(v:VenteHistorique,animalId:string,ancienneVenteId:string|null=null,ancienAcheteur:string|null=null,ancienneDate:string|null=null){
   const prix=Number((v.montant/v.poidsPayable).toFixed(6));
   const vif=v.categorie==="veau";
   return {id:"vente-historique-"+v.national,animalId,date:new Date(v.sortie),type:vif?"ELEVAGE":"BOUCHERIE",
-    categorieSortie:vif?"VEAU":"VACHE",sexeSortie:v.sexe,modeVente:vif?"VIF":"CARCASSE",acheteur:v.acheteur,
+    categorieSortie:vif?"VEAU":"VACHE",sexeSortie:v.sexe,modeVente:vif?"VIF":"CARCASSE",acheteur:v.acheteur??ancienAcheteur,
     poids:v.poidsPayable,poidsVifVente:vif?v.poidsPayable:null,poidsCarcasse:vif?null:v.poidsPayable,
     prixKilo:prix,prixKgVif:vif?prix:null,prixKgCarcasse:vif?null:prix,prixDefinitifHT:v.montant,
     dateDebutEngr:v.debutEngraissement?new Date(v.debutEngraissement):null,
-    notes:"Historique Excel / Synel · "+v.annee+" ligne "+v.ligne+" · Poids payable après réfaction, non pesée brute · Montant HT confirmé · Prix/kg équivalent montant/poids payable · Date sortie officielle Synel"+(v.dateExcel?" et date Excel concordante":" (date Excel non renseignée sur la ligne)")};
+    notes:"Historique Excel / Synel · "+v.annee+" ligne "+v.ligne+" · Poids payable après réfaction, non pesée brute · Montant HT confirmé · Prix/kg équivalent montant/poids payable · Date sortie officielle Synel"+(v.dateExcel?" et date Excel concordante":" (date Excel non renseignée sur la ligne)")+marqueurAncienneVente(ancienneVenteId)+(ancienneVenteId&&ancienneDate?" · Date ancienne ligne : "+ancienneDate:"")+(ancienneVenteId&&!v.acheteur&&ancienAcheteur?" · Acheteur issu de la ligne historique":"")};
 }

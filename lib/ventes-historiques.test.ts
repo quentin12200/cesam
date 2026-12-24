@@ -42,3 +42,14 @@ test("une vente d’archive conserve la généalogie existante, même sans fiche
  const plan=preparerVentes(lot,state);
  assert.equal(plan.actions.length,1);assert.equal(plan.actions[0].aCreer,false);
 });
+
+test("rapproche les anciennes ventes Excel sans les écraser",()=>{
+ const ancienne={id:"excel-1",annee:2024,typeAnimal:"Vaches",typeVente:"carcasse",nutrav:"7777",sexe:"F",poidsVif:null,poidsCarc:490,total:2500,acheteur:"Marchand",date:new Date("2024-01-01")};
+ const plan=preparerVentes(lireLotVentes([cow]),{...state,ventesHistoriques:[ancienne]});
+ assert.equal(plan.actions.length,1);const a=plan.actions[0];assert.equal(a.ancienneVenteId,"excel-1");
+ const data=donneesVente(a.ligne,a.animalId,a.ancienneVenteId,a.ancienAcheteur,a.ancienneDate);
+ assert.match(data.notes,/Vente historique rapprochée \[excel-1\]/);assert.equal(data.acheteur,"Marchand");
+ assert.equal(ancienne.total,2500);
+ const conflict=preparerVentes(lireLotVentes([cow]),{...state,ventesHistoriques:[{...ancienne,typeVente:"vif"}]});
+ assert.equal(conflict.actions.length,0);assert.equal(conflict.ecarts.length,1);
+});
