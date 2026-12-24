@@ -1,6 +1,7 @@
 import AnimalDeathStatus, { formatAnimalDeathStatus } from "./AnimalDeathStatus";
 import AnimalExitStatus from "./AnimalExitStatus";
 import doveStyles from "./AnimalDove.module.css";
+import Image from "next/image";
 import { lireSortieAffichee } from "@/lib/animal-exit-display";
 import EngraissementFiche from "./EngraissementFiche";
 import { jourEngraissement, lireEngraissement } from "@/lib/animal-finishing.mjs";
@@ -947,12 +948,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
               <span className="flex min-w-0 flex-col items-start gap-1">
                 <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                   {sortieAffichee && <span aria-hidden="true" className="pointer-events-none inline-flex shrink-0 items-center md:absolute md:right-5 md:top-4">
-                    {sortieAffichee.deces ? <svg viewBox="0 0 106 76" className={`h-8 w-12 text-stone-100 md:h-14 md:w-[84px] ${doveStyles.dove}`} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M7 57c14-1 25-8 36-17C29 35 19 24 16 11c17 4 31 16 39 28C54 22 65 9 82 4c-3 15-10 26-19 35 8-5 15-8 22-4 5 3 8 7 7 12l8 3-9 3c-7 12-22 13-34 7-6-3-10-7-15-12-11 8-22 12-35 9Z" strokeWidth="2.8" fill="currentColor" fillOpacity=".06"/>
-                      <path d="M28 20c6 7 13 13 22 17M73 13c-3 8-8 16-14 23M45 48c7 5 14 8 21 9M24 50c-6 2-11 3-16 3" strokeWidth="1.7" opacity=".8"/>
-                      <circle cx="87.5" cy="42" r="1.4" fill="currentColor" stroke="none"/>
-                      <path d="M5 38h9M3 46h6" strokeWidth="1.4" opacity=".55"/>
-                    </svg> : <span className="-rotate-6 select-none rounded-md border-[2px] border-white/90 px-2 py-1 text-sm font-black leading-none tracking-[0.12em] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.28)] md:border-[3px] md:px-4 md:py-2 md:text-3xl md:tracking-[0.18em]">{sortieAffichee.label.toLocaleUpperCase("fr")}</span>}
+                    {sortieAffichee.deces ? <Image src="/colombe-memoire.svg" width={96} height={64} alt="" aria-hidden="true" unoptimized className={`h-8 w-12 object-contain md:h-16 md:w-24 ${doveStyles.dove}`} /> : <span className="-rotate-6 select-none rounded-md border-[2px] border-white/90 px-2 py-1 text-sm font-black leading-none tracking-[0.12em] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.28)] md:border-[3px] md:px-4 md:py-2 md:text-3xl md:tracking-[0.18em]">{sortieAffichee.label.toLocaleUpperCase("fr")}</span>}
                   </span>}
                   {animal.nobovi?.trim() && <span className="[overflow-wrap:anywhere] text-xl font-extrabold tracking-tight first-letter:uppercase sm:text-4xl">{animal.nobovi.trim().toLocaleLowerCase("fr")}</span>}
                 </span>
