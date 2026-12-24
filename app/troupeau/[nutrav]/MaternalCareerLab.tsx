@@ -95,10 +95,9 @@ export default async function MaternalCareerLab({id,nutrav,period}:{id:string;nu
     <div className="grid gap-2.5 lg:grid-cols-2">
       <section className={card}>
         <SectionTitle title="Reproduction" icon={CalendarDays}/>
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className={m.lastIvv!==null?"grid grid-cols-2 gap-1.5":"grid gap-1.5"}>
           {m.lastIvv!==null&&<Stat label="Dernier IVV" value={fmt(m.lastIvv," j")}/>}
           <Stat label="Vêlages renseignés" value={fmt(m.calvings.length)} detail={m.difficult+"/"+m.knownDifficult+" difficiles"}/>
-          <Stat label="1er vêlage connu" value={m.firstCalving?dt(m.firstCalving):"—"} detail={m.ageFirst!==null&&m.ageFirst<1461?fieldAge(m.ageFirst)??undefined:undefined}/>
         </div>
         {m.recentIntervals.length>0&&<div className="mt-2"><h3 className="mb-1 text-xs font-bold text-emerald-950">Derniers IVV</h3><div className="flex gap-1.5">{m.recentIntervals.map(x=><div key={+x.date} className="flex min-w-0 flex-1 items-baseline justify-center gap-1 rounded-lg bg-stone-100 py-2"><b>{x.days} j</b><span className="text-[10px] text-slate-600">{dt(x.date).slice(3)}</span></div>)}</div></div>}
         {m.ivv!==null&&<div className="mt-2 flex flex-wrap gap-2 text-xs"><span className="rounded-md bg-stone-100 px-2 py-1">Troupeau : <b>{meanIvvPeers!==null?fmt(meanIvvPeers," j"):"—"}</b></span><span className="rounded-md bg-stone-100 px-2 py-1">Blonde 2025 : <b>{R.ivv} j</b></span></div>}
@@ -144,6 +143,7 @@ export default async function MaternalCareerLab({id,nutrav,period}:{id:string;nu
     </div></section>}
     <details className={card}><summary className="cursor-pointer text-xs font-bold text-emerald-950">Références, période et méthode de calcul</summary>
       <p className="mt-2 text-xs text-slate-600">{period === "recent" ? "Produits nés depuis " + dt(new Date(Date.UTC(now.getUTCFullYear()-3,now.getUTCMonth(),now.getUTCDate()))) : m.firstCalving ? "Depuis le premier vêlage enregistré : " + dt(m.firstCalving) : "Historique disponible"}. {m.firstCalving&&"Un premier vêlage enregistré peut ne pas être le premier vêlage de sa vie."}</p>
+      {m.firstCalving&&<p className="mt-2 text-xs text-slate-600">Premier vêlage connu : {dt(m.firstCalving)}{m.ageFirst!==null&&m.ageFirst<1461?` · ${fieldAge(m.ageFirst)}`:""}</p>}
       <p className="mt-2 text-xs text-slate-600">Référentiel Bovins Croissance France 2025 : 924 troupeaux Blonde d’Aquitaine. IVV moyen 406 j (388 j quart supérieur), IVV 1er–2e vêlage 423/405 j. Moyenne : 84,3 veaux sevrés pour 100 vaches présentes, 12,2 % de mortalité avant sevrage, 35,6 mois au premier vêlage ; quart supérieur par productivité : 103,3, 9 % et 34,1 mois. Repères collectifs et non seuils de réforme individuels.</p>
       <p className="mt-2 text-xs text-slate-600">PJV = poids vif enregistré à la vente ÷ jours depuis la naissance. Aucune soustraction de poids de naissance supposé. Les poids de carcasse ne servent pas au PJV. Même sexe, même campagne et âge de vente à ±30 jours ; au moins 3 autres veaux par comparaison et 2 produits pour une synthèse. Annualisation sur cohortes âgées d’au moins 15 mois, si issues documentées et au moins un an de présence observée. {m.kgPerYear!==null?`${m.maturedCount} produits, ${Math.round(m.exposure/30.4375)} mois observés. `:""}Les filles gardées restent hors des kilos vendus. Le poids à 210 j est une mesure ou interpolation locale encadrée, non un PAT certifié.</p>
       <p className="mt-2 text-xs text-slate-600">Les produits historiques sans vente ou pesée liée restent visibles mais hors classement. Ni les statuts inconnus ni les génisses conservées ne sont assimilés à des pertes. Pas de note globale ou décision automatique de réforme.</p>
