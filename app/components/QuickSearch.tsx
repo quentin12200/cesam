@@ -11,6 +11,7 @@ interface SearchResult {
   nutrav: string;
   nom: string | null;
   ageLabel: string;
+  sortieLabel?: string | null;
   categorie: string;
   etatGestation: string | null;
   mheVendable: boolean;
@@ -73,7 +74,7 @@ export default function QuickSearch() {
     const controller = new AbortController();
     controllerRef.current = controller;
     try {
-      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, { signal: controller.signal });
+      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&archives=1`, { signal: controller.signal });
       if (!res.ok) throw new Error("Search failed");
       const data = await res.json();
       if (!Array.isArray(data)) throw new Error("Invalid search response");
@@ -217,8 +218,8 @@ export default function QuickSearch() {
                   <span className="text-xs text-gray-500">{r.categorie}</span>
                 </div>
                 <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                  <span className="text-xs text-gray-400">{r.ageLabel}</span>
-                  {r.etatGestation && (
+                  {!r.sortieLabel && r.ageLabel && <span className="text-xs text-gray-400">{r.ageLabel}</span>}
+                  {!r.sortieLabel && r.etatGestation && (
                     <ReproductionListBadge
                       etat={r.etatGestation as EtatGestation}
                       fallbackLabel={ETAT_LABELS[r.etatGestation] ?? r.etatGestation}
@@ -226,21 +227,21 @@ export default function QuickSearch() {
                       className={r.etatGestation === "VERT" ? "" : ETAT_COLORS[r.etatGestation] ?? "bg-gray-400"}
                     />
                   )}
-                  {r.dernierPoids && (
+                  {!r.sortieLabel && r.dernierPoids && (
                     <span className="text-xs text-gray-500">{r.dernierPoids} kg</span>
                   )}
                 </div>
               </div>
 
-              {/* MHE badge */}
+              {/* Les archives ne portent pas de statut vaccinal actuel. */}
               <div className="flex-shrink-0 text-right">
-                <span className={`text-xs font-bold px-2 py-1 rounded-lg ${
-                  r.mheVendable
-                    ? "bg-green-100 text-green-700"
-                    : "bg-red-100 text-red-600"
-                }`}>
-                  {r.mheVendable ? "✓ MHE" : "✗ MHE"}
-                </span>
+                {r.sortieLabel ? (
+                  <span className="rounded-lg border border-gray-300 bg-gray-100 px-2 py-1 text-xs font-bold text-gray-700">{r.sortieLabel}</span>
+                ) : (
+                  <span className={`text-xs font-bold px-2 py-1 rounded-lg ${
+                    r.mheVendable ? "bg-green-100 text-green-700" : "bg-red-100 text-red-600"
+                  }`}>{r.mheVendable ? "✓ MHE" : "✗ MHE"}</span>
+                )}
               </div>
             </button>
           ))}
