@@ -62,3 +62,4 @@ jobs:
       - run: node --test --experimental-strip-types lib/animal-tab-navigation.test.ts
       - run: node --test --experimental-strip-types lib/performance-gmq.test.ts
       - run: node --test lib/archives-livre-synel.test.mjs lib/synel-sauvegarde.test.mjs
+      - run: node --test --experimental-strip-types lib/animal-exit-display.test.ts
