@@ -1,7 +1,7 @@
 // Calculs de carrière en lecture seule. Pas de donnée absente assimilée à un zéro.
 export type Sale = { date: Date; type: string; categorieSortie: string | null; modeVente: string | null;
   poids: number | null; poidsVif: number | null; poidsVifVente: number | null; poidsCarcasse: number | null; acheteur: string | null; prixDefinitifHT?: number | null; notes?: string | null };
-export type Product = { id: string; nunati: string; numeroNational: string | null; nutrav: string; nobovi: string | null; danais: Date; sexbov: string; statut: string;
+export type Product = { id: string; mereId?: string | null; nunati: string; numeroNational: string | null; nutrav: string; nobovi: string | null; danais: Date; sexbov: string; statut: string;
   categorie: string | null; estGenisse: boolean; sevreFait: boolean; dateSevrage: Date | null; sortie: Sale | null; pesees: {date:Date;poids:number}[] };
 type Detail = {id:string; nunati:string|null; nutrav:string|null; nom:string|null; sexe:string|null; statut:string; animal:Product|null};
 type Calving = {id:string;date:Date;qualificatif:string;sousType:string|null;nombreVeaux:number;jumeaux:boolean;notes:string|null;pereNom:string|null;veau:Product|null;veauxDetails:Detail[]};
@@ -48,7 +48,7 @@ export function localPat210(p:Product|null){
   // Estimation locale par interpolation uniquement, pas un PAT certifié Bovins Croissance.
   return {pat210:before.kg+(after.kg-before.kg)*(210-before.a)/(after.a-before.a),patEstimated:true};
 }
-function rowFor(key:string,p:Product|null,d:Detail|null,v:Calving|null,fallbackBirth:Date,asOf:Date):Row{
+function rowFor(key:string,p:Product|null,d:Detail|null,v:Calving|null,fallbackBirth:Date,asOf:Date,motherId:string,ambiguousProducts:ReadonlySet<string>):Row{
   const birth=p?.danais??fallbackBirth,sex=p?.sexbov??d?.sexe??null;
   const sale=saleData(p?.sortie&&day(p.sortie.date)>day(asOf)?{...p,sortie:null}:p);
   const last=p?.pesees.filter(w=>realWeight(w.poids)&&day(w.date)>=day(birth)&&day(w.date)<=day(asOf)&&(!p.sortie||day(w.date)<=day(p.sortie.date))).sort((a,b)=>+b.date-+a.date)[0];
@@ -56,15 +56,16 @@ function rowFor(key:string,p:Product|null,d:Detail|null,v:Calving|null,fallbackB
   const weaned=!!(p&&(p.sevreFait||(p.dateSevrage&&day(p.dateSevrage)>=day(birth)&&day(p.dateSevrage)<=day(asOf))));
   const laterEvidence=!!(sale.sold||weaned||last&&day(last.date)>day(birth)||mortality&&day(mortality)>day(birth)||p?.statut==="ACTIF");
   const explicitDead=d?.statut==="MORT_NE"||(!d&&v?.nombreVeaux===1&&!v.jumeaux&&["MORT_NE","MORT_NEE","MORT_NÉE"].includes(v.qualificatif));
-  const contradictory=!!(explicitDead&&laterEvidence);
+  const wrongMother=!!(p&&(p.mereId&&p.mereId!==motherId||ambiguousProducts.has(p.id)));
+  const contradictory=wrongMother||!!(explicitDead&&laterEvidence);
   const birthStatus=contradictory?"unknown":explicitDead?"dead":d?.statut==="VIVANT"||laterEvidence?"living":"unknown";
   const retained=!!(p&&sex==="F"&&p.statut==="ACTIF"&&(p.estGenisse||["PRESELECTION_GENISSE","GENISSE_VALIDEE","PETITE_GENISSE","MOYENNE_GENISSE","GRANDE_GENISSE","VACHE"].includes(p.categorie??"")));
   const outcome:Row["outcome"]=contradictory?"unknown":birthStatus==="dead"||mortality?"death":sale.sold?"sold":retained?"kept":p?.statut==="ACTIF"?"present":p?.sortie?"other":"unknown";
   const deathAfterBirth=!!(mortality&&day(mortality)>day(birth));
   const deathBeforeWeaning=!!(deathAfterBirth&&mortality&&p?.dateSevrage&&day(mortality)<day(p.dateSevrage));
   return {key,number:p?.nutrav??d?.nutrav??null,name:p?.nobovi??d?.nom??null,sex,birth,linked:!!p,linkedId:p?.id??null,documentedCalving:!!v,father:v?.pereNom??null,
-    birthStatus,weaned,outcome,saleAge:sale.saleAge,saleDate:sale.saleDate,buyer:sale.buyer,liveSaleKg:sale.liveSaleKg,saleWeight:sale.saleWeight,saleNature:sale.saleNature,saleBasis:sale.saleBasis,amountHT:sale.amountHT,pjv:sale.pjv,
-    currentWeight:last?.poids??null,currentWeightAge:last?age(birth,last.date):null,...localPat210(p),deathAfterBirth,deathBeforeWeaning,contradictory};
+    birthStatus,weaned:contradictory?false:weaned,outcome,saleAge:sale.saleAge,saleDate:sale.saleDate,buyer:sale.buyer,liveSaleKg:sale.liveSaleKg,saleWeight:sale.saleWeight,saleNature:sale.saleNature,saleBasis:sale.saleBasis,amountHT:sale.amountHT,pjv:sale.pjv,
+    currentWeight:last?.poids??null,currentWeightAge:last?age(birth,last.date):null,...localPat210(p),deathAfterBirth:contradictory?false:deathAfterBirth,deathBeforeWeaning:contradictory?false:deathBeforeWeaning,contradictory};
 }
 function documentedEnd(m:Mother,now:Date){
   if(m.sortie?.date)return new Date(Math.min(+now,+m.sortie.date));
@@ -74,7 +75,15 @@ function documentedEnd(m:Mother,now:Date){
   const d=new Date(iso+"T12:00:00Z");
   return Number.isFinite(+d)&&d.toISOString().slice(0,10)===iso&&+d>=+m.danais?new Date(Math.min(+d,+now)):null;
 }
-export function career(m:Mother,now:Date,period:"career"|"recent"="career"){
+export function ambiguousMaternalLinks(mothers:Mother[]){
+  const owners=new Map<string,Set<string>>();
+  for(const mother of mothers){
+    const products=[...mother.veaux,...mother.velagesVache.flatMap(v=>[v.veau,...v.veauxDetails.map(d=>d.animal)])].filter((p):p is Product=>p!==null);
+    for(const p of products){if(p.mereId)continue;const ids=owners.get(p.id)??new Set<string>();ids.add(mother.id);owners.set(p.id,ids);}
+  }
+  return new Set([...owners].filter(([,ids])=>ids.size>1).map(([id])=>id));
+}
+export function career(m:Mother,now:Date,period:"career"|"recent"="career",ambiguousProducts:ReadonlySet<string>=new Set()){
   const end=documentedEnd(m,now);
   const recent=new Date(now);recent.setUTCFullYear(recent.getUTCFullYear()-3);
   const start=period==="recent"?recent:null;
@@ -85,7 +94,7 @@ export function career(m:Mother,now:Date,period:"career"|"recent"="career"){
   const rows=new Map<string,Row>(); let duplicate=0;
   const add=(key:string,p:Product|null,d:Detail|null,v:Calving|null,b:Date)=>{
     if(rows.has(key)){duplicate++;return;}
-    rows.set(key,rowFor(key,p,d,v,b,now));
+    rows.set(key,rowFor(key,p,d,v,b,now,m.id,ambiguousProducts));
   };
   for (const v of allBirths){
     const used=new Set<string>();
@@ -128,8 +137,8 @@ export function career(m:Mother,now:Date,period:"career"|"recent"="career"){
   const complete=matured.length>0&&matured.every(x=>x.documentedCalving&&!x.contradictory&&(x.outcome==="sold"?x.liveSaleKg!==null:["kept","death","other"].includes(x.outcome)))&&duplicate===0;
   const kgPerYearBasis=new Set(matured.filter(x=>x.outcome==="sold").map(x=>x.saleBasis));
   const kgPerYear=complete&&exposure>=365&&kgPerYearBasis.size===1&&kgPerYearBasis.has("payable")?matured.reduce((sum,x)=>sum+(x.outcome==="sold"?x.liveSaleKg??0:0),0)*365.25/exposure:null;
-  const patMale=chosen.filter(r=>r.sex==="M"&&r.pat210!==null).map(r=>r.pat210!);
-  const patFemale=chosen.filter(r=>r.sex==="F"&&r.pat210!==null).map(r=>r.pat210!);
+  const patMale=chosen.filter(r=>!r.contradictory&&r.sex==="M"&&r.pat210!==null).map(r=>r.pat210!);
+  const patFemale=chosen.filter(r=>!r.contradictory&&r.sex==="F"&&r.pat210!==null).map(r=>r.pat210!);
   return {m,chosen,calvings,intervals,firstCalving:dates[0]??null,ageFirst,ivv:mean(intervals.map(x=>x.days)),lastIvv:intervals.at(-1)?.days??null,recentIntervals:intervals.slice(-3),
     knownDifficult:knownDifficult.length,difficult,bornKnown,living:chosen.filter(x=>x.birthStatus==="living").length,deadAtBirth:chosen.filter(x=>x.birthStatus==="dead").length,
     unknownBirth:chosen.length-bornKnown, weaned:chosen.filter(x=>x.weaned).length, deathsAfter:chosen.filter(x=>x.deathAfterBirth).length, deathsBeforeWeaning:chosen.filter(x=>x.deathBeforeWeaning).length,
@@ -137,7 +146,7 @@ export function career(m:Mother,now:Date,period:"career"|"recent"="career"){
     avgSaleAge:mean(sold.flatMap(x=>x.saleAge!==null?[x.saleAge]:[])),kgKnown:measured.length?measured.reduce((n,x)=>n+x.liveSaleKg!,0):null,kgPerYear,kgPerYearBasis:kgPerYearBasis.size===1?[...kgPerYearBasis][0]:null,cohortEnd,exposure,maturedCount:matured.length,complete,patMale,patFemale,abortions:valid.filter(v=>v.qualificatif==="AVORTEMENT"&&(!start||day(v.date)>=day(start))).length};
 }
 export function compareCalf(row:Row,peers:Row[]){
-  if(row.pjv===null||row.saleAge===null||row.saleBasis!=="payable"||!["M","F"].includes(row.sex??""))return {n:0,ref:null,delta:null};
+  if(row.outcome!=="sold"||row.contradictory||row.pjv===null||row.saleAge===null||row.saleBasis!=="payable"||!["M","F"].includes(row.sex??""))return {n:0,ref:null,delta:null};
   const candidates=peers.filter(p=>p.outcome==="sold"&&p.pjv!==null&&p.sex===row.sex&&p.saleBasis===row.saleBasis&&p.saleAge!==null&&Math.abs(p.saleAge-row.saleAge!)<=30&&cohort(p.birth)===cohort(row.birth));
   const ref=candidates.length>=3?mean(candidates.map(x=>x.pjv!)):null;
   return {n:candidates.length,ref,delta:ref&&ref>0?(row.pjv/ref-1)*100:null};
