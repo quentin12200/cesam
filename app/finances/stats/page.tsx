@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { prisma } from "@/lib/prisma";
+import { anciennesVentesNonComptabilisees, estVenteVeau } from "@/lib/vente-historique-rapprochement";
 import { billedSalesById, saleTicketsWithBilled, shownSaleAmount, type BilledSaleLine } from "@/lib/sale-ticket-finances";
 import { readSaleTicketBilled, readSaleTicketGroups } from "@/lib/sale-ticket-groups";
 import { groupSaleTickets, saleTicketMode } from "@/lib/sale-tickets";
@@ -74,7 +75,7 @@ export interface VenteHisto {
 async function getStatsPluri(): Promise<{ stats: AnneeStats[]; sortiesParAnnee: Record<number, SortieDetail[]>; ventesHisto: VenteHisto[] }> {
   const anneeMin = new Date().getFullYear() - 10;
 
-  const [sorties, velagesParAnneeRaw, historiques, ventesHistoRaw, lots, billed] = await Promise.all([
+  const [sorties, velagesParAnneeRaw, historiques, ventesHistoRaw, lots, billed, ventesImporteesHorsPeriode] = await Promise.all([
     prisma.sortie.findMany({
       where: { date: { gte: new Date(`${anneeMin}-01-01`) } },
       include: {
@@ -95,6 +96,7 @@ async function getStatsPluri(): Promise<{ stats: AnneeStats[]; sortiesParAnnee: 
     prisma.venteHistorique.findMany({ orderBy: [{ annee: "asc" }, { date: "asc" }] }),
     readSaleTicketGroups(),
     readSaleTicketBilled(),
+    prisma.sortie.findMany({where:{id:{startsWith:"vente-historique-FR"},date:{lt:new Date(`${anneeMin}-01-01`)}},include:{animal:{select:{nutrav:true,sexbov:true,velageVeau:{select:{id:true}}}}}}),
   ]);
 
   const billedById = billedSalesById(saleTicketsWithBilled(groupSaleTickets(sorties, lots), lots, billed));
@@ -120,12 +122,7 @@ async function getStatsPluri(): Promise<{ stats: AnneeStats[]; sortiesParAnnee: 
     byAnnee.get(annee)!.push(s);
   }
 
-  const clesSorties = new Set(
-    sorties.map((s) => `${s.animal.nutrav}|${s.date.toISOString().slice(0, 10)}`)
-  );
-  const ventesHistoUniquesRaw = ventesHistoRaw.filter(
-    (v) => !v.nutrav || !clesSorties.has(`${v.nutrav}|${v.date.toISOString().slice(0, 10)}`)
-  );
+  const ventesHistoUniquesRaw = anciennesVentesNonComptabilisees(ventesHistoRaw,[...sorties,...ventesImporteesHorsPeriode]);
 
   // Années avec sorties réelles
   const anneesReelles = new Set(byAnnee.keys());
@@ -133,9 +130,9 @@ async function getStatsPluri(): Promise<{ stats: AnneeStats[]; sortiesParAnnee: 
   // Années historiques (saisies manuellement, sans sortie réelle)
   const statsReelles = [...anneesReelles].sort().map((annee) => {
     const rows = byAnnee.get(annee) ?? [];
-    const veaux = rows.filter((s) => s.type === "ELEVAGE" && s.animal.velageVeau !== null);
+    const veaux = rows.filter((s) => s.type === "ELEVAGE" && estVenteVeau(s));
     const vaches = rows.filter((s) => s.type === "BOUCHERIE");
-    const elevageVaches = rows.filter((s) => s.type === "ELEVAGE" && s.animal.velageVeau === null);
+    const elevageVaches = rows.filter((s) => s.type === "ELEVAGE" && !estVenteVeau(s));
 
     const ventesHistoAnnee = ventesHistoUniquesRaw.filter((v) => v.annee === annee && v.typeVente !== "mort");
     const veauxHisto = ventesHistoAnnee.filter((v) => ["veau", "veaux"].includes(v.typeAnimal.trim().toLowerCase()));
@@ -229,7 +226,7 @@ async function getStatsPluri(): Promise<{ stats: AnneeStats[]; sortiesParAnnee: 
       prixKgVif: s.prixKgVif,
       poidsCarcasse: s.poidsCarcasse,
       prixKgCarcasse: s.prixKgCarcasse,
-      isVeau: s.type === "ELEVAGE" && s.animal.velageVeau !== null,
+      isVeau: s.type === "ELEVAGE" && estVenteVeau(s),
       animal: { nutrav: s.animal.nutrav, nobovi: s.animal.nobovi, sexbov: s.animal.sexbov },
     }));
   }

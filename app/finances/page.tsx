@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { prisma } from "@/lib/prisma";
+import { anciennesVentesNonComptabilisees, estVenteVeau } from "@/lib/vente-historique-rapprochement";
 import Link from "next/link";
 import { TrendingUp, Package, Euro, Plus, ChevronDown, BarChart2 } from "lucide-react";
 import EconomyYearSelector from "./EconomyYearSelector";
@@ -37,7 +38,7 @@ async function getFinancesData(annee: number) {
   const debut = new Date(`${annee}-01-01`);
   const fin = new Date(`${annee + 1}-01-01`);
 
-  const [sorties, ventesHistoriques, lots, billed, marchands] = await Promise.all([
+  const [sorties, ventesHistoriques, lots, billed, marchands, ventesImporteesHorsAnnee] = await Promise.all([
     prisma.sortie.findMany({
       where: { date: { gte: debut, lt: fin } },
       include: {
@@ -54,6 +55,7 @@ async function getFinancesData(annee: number) {
     readSaleTicketGroups(),
     readSaleTicketBilled(),
     prisma.marchand.findMany({ select: { nom: true }, orderBy: { nom: "asc" } }),
+    prisma.sortie.findMany({where:{id:{startsWith:"vente-historique-FR"},OR:[{date:{lt:debut}},{date:{gte:fin}}]},include:{animal:{select:{nutrav:true,sexbov:true,velageVeau:{select:{id:true}}}}}}),
 
   ]);
 
@@ -66,30 +68,25 @@ async function getFinancesData(annee: number) {
   const morts = sorties.filter((s) => s.type === "MORT");
   const engraissements = sorties.filter((s) => s.type === "ENGRAISSEMENT");
 
-  const clesSorties = new Set(
-    sorties.map((s) => `${s.animal.nutrav}|${s.date.toISOString().slice(0, 10)}`)
-  );
-  const ventesHistoriquesUniques = ventesHistoriques.filter(
-    (v) => !v.nutrav || !clesSorties.has(`${v.nutrav}|${v.date.toISOString().slice(0, 10)}`)
-  );
+  const ventesHistoriquesUniques = anciennesVentesNonComptabilisees(ventesHistoriques,[...sorties,...ventesImporteesHorsAnnee]);
   const veauxHistoriques = ventesHistoriquesUniques.filter((v) => v.typeVente !== "mort" && estVeauHistorique(v.typeAnimal));
   const vachesHistoriques = ventesHistoriquesUniques.filter((v) => v.typeVente !== "mort" && estVacheHistorique(v.typeAnimal));
   const ventesHistoriquesFinancieres = ventesHistoriquesUniques.filter((v) => v.typeVente !== "mort");
 
   const caVeaux = ventesElevage
-    .filter((s) => s.animal.velageVeau !== null)
+    .filter((s) => estVenteVeau(s))
     .reduce((sum, s) => sum + saleAmount(s), 0)
     + veauxHistoriques.reduce((sum, v) => sum + (v.total ?? 0), 0);
 
   const caVaches = [
-    ...ventesElevage.filter((s) => s.animal.velageVeau === null),
+    ...ventesElevage.filter((s) => !estVenteVeau(s)),
     ...ventesBoucherie,
   ].reduce((sum, s) => sum + saleAmount(s), 0)
     + vachesHistoriques.reduce((sum, v) => sum + (v.total ?? 0), 0);
 
   const caTotal = caVeaux + caVaches;
 
-  const veauxVendus = ventesElevage.filter((s) => s.animal.velageVeau !== null);
+  const veauxVendus = ventesElevage.filter((s) => estVenteVeau(s));
   const veauxVendusCount = veauxVendus.length + veauxHistoriques.length;
   // Priorité au poids vif facturé, sans modifier la pesée individuelle.
   const poidsVeauxConnus = [
@@ -147,17 +144,17 @@ async function getFinancesData(annee: number) {
 
   // CA by animal category
   const caVeauxVif = ventesElevage
-    .filter((s) => s.animal.velageVeau !== null)
+    .filter((s) => estVenteVeau(s))
     .reduce((sum, s) => sum + saleAmount(s), 0)
     + veauxHistoriques.reduce((sum, v) => sum + (v.total ?? 0), 0);
   const caGenisses = ventesElevage
-    .filter((s) => s.animal.velageVeau === null && s.animal.estGenisse)
+    .filter((s) => !estVenteVeau(s) && s.animal.estGenisse)
     .reduce((sum, s) => sum + saleAmount(s), 0);
   const caVachesBoucherie = ventesBoucherie
     .reduce((sum, s) => sum + saleAmount(s), 0)
     + vachesHistoriques.reduce((sum, v) => sum + (v.total ?? 0), 0);
   const caVachesElevage = ventesElevage
-    .filter((s) => s.animal.velageVeau === null && !s.animal.estGenisse && s.animal.sexbov === "F")
+    .filter((s) => !estVenteVeau(s) && !s.animal.estGenisse && s.animal.sexbov === "F")
     .reduce((sum, s) => sum + saleAmount(s), 0);
 
   // Statistiques mortalité — toutes années confondues pour le taux de troupeau

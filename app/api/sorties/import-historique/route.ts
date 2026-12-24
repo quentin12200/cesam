@@ -8,13 +8,14 @@ export const maxDuration=60;
 
 class EtatObsolete extends Error {}
 async function etat(db:Prisma.TransactionClient) {
-  const [animaux,sorties,velages,veauxVelage]=await Promise.all([
+  const [animaux,sorties,velages,veauxVelage,ventesHistoriques]=await Promise.all([
     db.animal.findMany({orderBy:{id:"asc"}}),
     db.sortie.findMany({orderBy:{id:"asc"}}),
     db.velage.findMany({orderBy:{id:"asc"}}),
     db.veauVelage.findMany({orderBy:{id:"asc"}}),
+    db.venteHistorique.findMany({orderBy:{id:"asc"}}),
   ]);
-  return {animaux,sorties,velages,veauxVelage};
+  return {animaux,sorties,velages,veauxVelage,ventesHistoriques};
 }
 export async function GET(request:Request){
   if(!await getAuthorizedEmail(request.headers.get("cookie")))return NextResponse.json({error:"Connexion requise"},{status:401});
@@ -23,7 +24,7 @@ export async function GET(request:Request){
     const empreinte=empreinteSauvegarde(donnees);
     const date=new Date().toISOString();
     return new Response(JSON.stringify({format:"cesam-ventes-sauvegarde-v1",date,empreinte,
-      effectifs:{animaux:donnees.animaux.length,sorties:donnees.sorties.length,velages:donnees.velages.length,veauxVelage:donnees.veauxVelage.length},donnees}),
+      effectifs:{animaux:donnees.animaux.length,sorties:donnees.sorties.length,velages:donnees.velages.length,veauxVelage:donnees.veauxVelage.length,ventesHistoriques:donnees.ventesHistoriques.length},donnees}),
       {headers:{"Content-Type":"application/json; charset=utf-8","Content-Disposition":`attachment; filename="cesam-sauvegarde-ventes-${date.slice(0,10)}.json"`,
         "Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
   }catch{return NextResponse.json({error:"Sauvegarde indisponible. Aucune écriture."},{status:500});}
@@ -45,6 +46,7 @@ export async function POST(request:Request){
       const plan=preparerVentes(lot,await prisma.$transaction(tx=>etat(tx),{timeout:45000}));
       return NextResponse.json({ventes:plan.actions.length,fichesACreer:plan.actions.filter(a=>a.aCreer).length,archivesACompleter:plan.actions.filter(a=>!a.aCreer).length,
         detailsALier:plan.actions.filter(a=>a.detailId).length,veaux:plan.actions.filter(a=>a.ligne.categorie==="veau").length,vaches:plan.actions.filter(a=>a.ligne.categorie==="vache").length,
+        anciennesVentesRapprochees:plan.actions.filter(a=>a.ancienneVenteId).length,anciensLibellesCorriges:plan.actions.filter(a=>a.categorieHistoriqueCorrigee).length,montantDejaComptabiliseHT:Math.round(plan.actions.filter(a=>a.ancienneVenteId).reduce((s,a)=>s+a.ligne.montant,0)*100)/100,
         montantHT:Math.round(plan.actions.reduce((s,a)=>s+a.ligne.montant,0)*100)/100,empreinte:plan.empreinte,ecarts:plan.ecarts,dejaPresents:plan.dejaPresents.length});
     }
     const resultat=await prisma.$transaction(async tx=>{
@@ -66,9 +68,9 @@ export async function POST(request:Request){
         if(compte!==lotLiens.length)throw new EtatObsolete("Un lien de naissance a changé. Aucun import effectué.");
         rattaches+=compte;
       }
-      const sorties=plan.actions.map(a=>donneesVente(a.ligne,a.animalId));
+      const sorties=plan.actions.map(a=>donneesVente(a.ligne,a.animalId,a.ancienneVenteId,a.ancienAcheteur,a.ancienneDate));
       for(let i=0;i<sorties.length;i+=40)await tx.sortie.createMany({data:sorties.slice(i,i+40)});
-      return {ventes:sorties.length,fichesCreees:animaux.length,archivesCompletees:plan.actions.length-animaux.length,detailsRattaches:rattaches,dejaPresents:plan.dejaPresents.length};
+      return {ventes:sorties.length,fichesCreees:animaux.length,archivesCompletees:plan.actions.length-animaux.length,detailsRattaches:rattaches,anciennesVentesRapprochees:plan.actions.filter(a=>a.ancienneVenteId).length,dejaPresents:plan.dejaPresents.length};
     },{timeout:45000});
     return NextResponse.json(resultat);
   }catch(e){
