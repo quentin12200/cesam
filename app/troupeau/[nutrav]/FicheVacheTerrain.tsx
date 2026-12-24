@@ -945,7 +945,17 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
                 </g>
               </svg>
               <span className="flex min-w-0 flex-col items-start gap-1">
-                {animal.nobovi?.trim() && <span className="[overflow-wrap:anywhere] text-xl font-extrabold tracking-tight first-letter:uppercase sm:text-4xl">{animal.nobovi.trim().toLocaleLowerCase("fr")}</span>}
+                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  {sortieAffichee && <span aria-hidden="true" className="pointer-events-none inline-flex shrink-0 items-center md:absolute md:right-5 md:top-4">
+                    {sortieAffichee.deces ? <svg viewBox="0 0 106 76" className={`h-8 w-12 text-stone-100 md:h-14 md:w-[84px] ${doveStyles.dove}`} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M7 57c14-1 25-8 36-17C29 35 19 24 16 11c17 4 31 16 39 28C54 22 65 9 82 4c-3 15-10 26-19 35 8-5 15-8 22-4 5 3 8 7 7 12l8 3-9 3c-7 12-22 13-34 7-6-3-10-7-15-12-11 8-22 12-35 9Z" strokeWidth="2.8" fill="currentColor" fillOpacity=".06"/>
+                      <path d="M28 20c6 7 13 13 22 17M73 13c-3 8-8 16-14 23M45 48c7 5 14 8 21 9M24 50c-6 2-11 3-16 3" strokeWidth="1.7" opacity=".8"/>
+                      <circle cx="87.5" cy="42" r="1.4" fill="currentColor" stroke="none"/>
+                      <path d="M5 38h9M3 46h6" strokeWidth="1.4" opacity=".55"/>
+                    </svg> : <span className="-rotate-6 select-none rounded-md border-[2px] border-white/90 px-2 py-1 text-sm font-black leading-none tracking-[0.12em] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.28)] md:border-[3px] md:px-4 md:py-2 md:text-3xl md:tracking-[0.18em]">{sortieAffichee.label.toLocaleUpperCase("fr")}</span>}
+                  </span>}
+                  {animal.nobovi?.trim() && <span className="[overflow-wrap:anywhere] text-xl font-extrabold tracking-tight first-letter:uppercase sm:text-4xl">{animal.nobovi.trim().toLocaleLowerCase("fr")}</span>}
+                </span>
                 <span className="text-xs font-medium sm:text-base">{sortieAffichee?.categorieLabel ?? getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie)}{!sortieAffichee && ` · ${formatAge(animal.danais)}`}</span>
                 {statutSortie}
                 {!sortieAffichee && isFemelle && etat && (
@@ -964,17 +974,13 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
             <div className="min-w-0 max-md:has-[form]:col-span-full">{postItFiche}</div>
           </div>
           <div className="relative mt-2 flex flex-wrap items-center justify-end gap-2 pt-11 md:static md:mt-0 md:pt-0">
-            {sortieAffichee?.deces ? <svg aria-hidden="true" viewBox="0 0 106 76" className={`pointer-events-none mr-3 h-12 w-[72px] text-stone-100 sm:mr-6 sm:h-16 sm:w-24 ${doveStyles.dove}`}>
-              <path d="M5 61c11-4 22-12 30-22C25 31 16 17 18 5c15 4 26 15 33 28C54 18 65 6 83 2c-2 12-10 26-19 35 7-5 12-10 20-10 8 0 13 5 13 12l8 3-9 4c-4 12-15 18-31 16-11-1-21-6-27-12L23 65 6 69l7-9-8 1Z" fill="currentColor"/>
-              <circle cx="89" cy="37.5" r="1.5" fill="#505050"/>
-              <path d="M5 43c7 0 13-2 18-6M1 51c6 0 11-2 15-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" fill="none" opacity=".55"/>
-            </svg> : sortieAffichee && <span aria-hidden="true" className="pointer-events-none mr-2 inline-flex -rotate-6 select-none items-center rounded-md border-[3px] border-white/60 px-3 py-1 text-lg font-black leading-none tracking-[0.18em] text-white/85 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.28)] sm:mr-4 sm:px-4 sm:py-1.5 sm:text-2xl">{sortieAffichee.label.toLocaleUpperCase("fr")}</span>}
+
             {animal.statut === "ACTIF" && <details className="group/saisie open:w-full">
               <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-xl bg-[#edfa83] px-4 text-sm font-bold text-emerald-950 hover:bg-lime-100 absolute right-12 top-0 md:right-16 md:top-12 [&::-webkit-details-marker]:hidden"><Plus size={18} className="group-open/saisie:rotate-45"/>Saisir</summary>
               <div className="mt-2 rounded-xl bg-[#00443b] p-2">{saisiesAnimal}</div>
             </details>}
             <details className="open:w-full">
-              <summary aria-label="Options de la fiche" title="Options de la fiche" className="flex size-11 cursor-pointer list-none items-center justify-center rounded-full bg-emerald-950/30 hover:bg-emerald-950/60 absolute right-0 top-0 md:right-3 md:top-12 [&::-webkit-details-marker]:hidden"><Ellipsis size={26}/></summary>
+              <summary aria-label="Options de la fiche" title="Options de la fiche" className={`flex size-11 cursor-pointer list-none items-center justify-center rounded-full bg-emerald-950/30 hover:bg-emerald-950/60 absolute right-0 top-0 md:right-3 [&::-webkit-details-marker]:hidden ${sortieAffichee ? "md:top-auto md:bottom-3" : "md:top-12"}`}><Ellipsis size={26}/></summary>
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white p-3 text-emerald-950">
                 <span className="text-sm">N° national · {animal.numeroNational ?? "à compléter"}</span>
                 {outilsFiche}
