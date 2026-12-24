@@ -1034,7 +1034,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
       </div>
       )}
       {/* Onglets */}
-      <nav aria-label="Rubriques de la fiche" className="sticky top-0 z-30 bg-[#faf8f4] px-2 py-2 sm:px-3">
+      <nav aria-label="Rubriques de la fiche" className="sticky top-[var(--cesam-shell-header-height,56px)] z-20 bg-[#faf8f4] px-2 py-2 sm:px-3 md:top-[var(--cesam-shell-header-height,112px)] print:static">
           <div className="flex gap-1 rounded-2xl border border-emerald-900/10 bg-white p-1 shadow-sm sm:gap-2">
             {tabs.map(tab => {
               const Icon = tab.id === "identite" ? LayoutList : tab.id === "reproduction" ? RefreshCw : tab.id === "performances" ? ChartNoAxesCombined : Plus;
