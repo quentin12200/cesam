@@ -5,6 +5,9 @@ import { useState } from "react";
 
 type Apercu = {
   aAjouter: number;
+  meresACreer: number;
+  livre?: { identites: number; dejaPresents: number; autresCandidats: number; ecarts: number; erreurs: number } | null;
+  exemplesMeres?: { national: string; travail: string; nom: string | null; naissance: string }[];
   aVerifier: number;
   dejaPresents: number;
   horsPeriode: number;
@@ -21,13 +24,22 @@ function dateFr(iso: string) {
 
 export default function ImportSynelPage() {
   const [csv, setCsv] = useState("");
+  const [livreCsv, setLivreCsv] = useState("");
   const [apercu, setApercu] = useState<Apercu | null>(null);
-  const [ajoutes, setAjoutes] = useState<number | null>(null);
+  const [ajoutes, setAjoutes] = useState<{ ajoutes: number; meresCreees: number } | null>(null);
+  const [inclureArchives, setInclureArchives] = useState(false);
   const [erreur, setErreur] = useState("");
   const [occupe, setOccupe] = useState(false);
 
   function changerReleve(value: string) {
     setCsv(value);
+    setApercu(null);
+    setAjoutes(null);
+    setErreur("");
+  }
+
+  function changerLivre(value: string) {
+    setLivreCsv(value);
     setApercu(null);
     setAjoutes(null);
     setErreur("");
@@ -42,13 +54,13 @@ export default function ImportSynelPage() {
       const response = await fetch("/api/velages/import-synel", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ csv, mode, empreinte: apercu?.empreinte }),
+        body: JSON.stringify({ csv, livreCsv, mode, empreinte: apercu?.empreinte, inclureArchives }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Impossible de traiter le relevé.");
       if (mode === "apercu") setApercu(result);
       else {
-        setAjoutes(result.ajoutes);
+        setAjoutes(result);
         setApercu(null);
       }
     } catch (error) {
@@ -91,7 +103,43 @@ export default function ImportSynelPage() {
             placeholder="mere;date;veau;nom;sexe" spellCheck={false}
             className="mt-1 w-full rounded-lg border p-2 font-mono text-sm" />
         </label>
-        <button type="button" onClick={() => envoyer("apercu")} disabled={occupe || !csv.trim()}
+        <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
+          <label className="block text-sm font-semibold">Livre des Bovins (identités CSV)
+            <input type="file" accept=".csv,text/csv" disabled={occupe}
+              className="mt-1 block max-w-full rounded-lg border p-2 text-sm"
+              onChange={async event => {
+                const f = event.target.files?.[0];
+                if (!f) return;
+                try {
+                  if (f.size > 300_000) throw new Error("Le Livre est trop volumineux.");
+                  changerLivre(await f.text());
+                } catch (error) {
+                  changerLivre("");
+                  setErreur(error instanceof Error ? error.message : "Livre illisible.");
+                }
+              }} />
+          </label>
+          <label className="block text-sm font-semibold">Ou coller le Livre
+            <textarea value={livreCsv} disabled={occupe} onChange={event => changerLivre(event.target.value)} rows={2}
+              placeholder="numero_national;numero_travail;nom;sexe;date_naissance_synel;…" spellCheck={false}
+              className="mt-1 w-full rounded-lg border p-2 font-mono text-sm" />
+          </label>
+          <p className="text-xs text-slate-600">Source séparée pour les dates de naissance et les sorties. Les fiches existantes ne sont pas modifiées.</p>
+        </div>
+        <label className="flex items-start gap-2 text-sm text-slate-800">
+          <input type="checkbox" checked={inclureArchives} disabled={occupe}
+            onChange={event => {
+              setInclureArchives(event.target.checked);
+              setApercu(null);
+              setAjoutes(null);
+              setErreur("");
+            }} />
+          <span>
+            <strong>Créer les fiches mères archivées</strong>
+            <span className="block text-slate-600">Uniquement si le Livre des Bovins confirme son identité, sa naissance et sa sortie, sans numéro de travail en conflit.</span>
+          </span>
+        </label>
+        <button type="button" onClick={() => envoyer("apercu")} disabled={occupe || !csv.trim() || (inclureArchives && !livreCsv.trim())}
           className="min-h-11 rounded-lg bg-emerald-800 px-4 font-bold text-white disabled:opacity-50">
           Voir l’aperçu
         </button>
@@ -99,7 +147,8 @@ export default function ImportSynelPage() {
       {occupe && <p role="status">Rapprochement en cours…</p>}
       {erreur && <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-900">{erreur}</p>}
       {ajoutes !== null && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-emerald-900">
-        {ajoutes} vêlage(s) ajouté(s) dans les fiches des mères.
+        {ajoutes.ajoutes} vêlage(s) ajouté(s) dans les fiches des mères.
+        {ajoutes.meresCreees > 0 && ` ${ajoutes.meresCreees} fiche(s) mère archivée(s) créée(s).`}
       </p>}
       {apercu && (
         <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
@@ -112,6 +161,17 @@ export default function ImportSynelPage() {
           <p className="text-sm text-slate-700">
             {apercu.horsPeriode} ligne(s) hors période · {apercu.doublons} doublon(s) dans le fichier · {apercu.erreurs.length} ligne(s) illisible(s)
           </p>
+          {inclureArchives && <p className="text-sm font-bold">{apercu.meresACreer} fiche(s) mère archivée(s) à créer</p>}
+          {apercu.livre && (
+            <div className="rounded-lg border border-slate-200 p-3 text-sm">
+              <strong>Livre des Bovins : aperçu des identités</strong>
+              <p>{apercu.livre.identites} identités documentées · {apercu.livre.dejaPresents} déjà recensées · {apercu.livre.ecarts} cas à écarter ou vérifier · {apercu.livre.erreurs} lignes de source illisibles</p>
+              <p>{apercu.livre.autresCandidats} autres fiches archivables à étudier séparément ; aucune autre fiche n’est créée par cet import de vêlages.</p>
+            </div>
+          )}
+          {!!apercu.exemplesMeres?.length && <ul aria-label="Exemples de mères archivées" className="divide-y text-sm">
+            {apercu.exemplesMeres.map(m => <li className="py-2" key={m.national}>{m.travail} {m.nom ?? ""} · {m.national} · née le {dateFr(m.naissance)}</li>)}
+          </ul>}
           {apercu.exemples.length > 0 && (
             <ul className="divide-y text-sm" aria-label="Exemples de vêlages proposés">
               {apercu.exemples.map(exemple => <li className="py-2" key={exemple.mere + exemple.date}>
