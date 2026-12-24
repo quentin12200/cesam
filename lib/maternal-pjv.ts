@@ -9,7 +9,7 @@ export function ageLabel(days: number | null) {
   return months ? months+" mois "+rest+" j" : rest+" j";
 }
 type Calf = {
-  id:string; nutrav:string; sexbov:string; danais:Date; statut:string;
+  id:string; nutrav:string; sexbov:string; danais:Date; statut:string; batchWeight?:boolean;
   pesees:{date:Date;poids:number}[];
   sortie:null | {date:Date;type:string;categorieSortie:string|null;poidsVif:number|null};
 };
@@ -22,7 +22,7 @@ export function measure(c:Calf) {
   if(!sold && !present) return null;
   const last=c.pesees.filter(p=>p.poids>0 && day(p.date)>day(c.danais) && (!s || day(p.date)<=day(s.date)))
     .sort((a,b)=>+b.date-+a.date)[0];
-  const saleKg=s && last && day(last.date)===day(s.date) ? last.poids : s?.poidsVif;
+  const saleKg=s && last && day(last.date)===day(s.date) ? last.poids : c.batchWeight ? null : s?.poidsVif;
   const atSale=!!(sold && saleKg && saleKg>0);
   const kg=atSale ? saleKg : last?.poids;
   const days=atSale ? age : last ? day(last.date)-day(c.danais) : null;
