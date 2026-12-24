@@ -963,6 +963,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
             <div className="min-w-0 max-md:has-[form]:col-span-full">{postItFiche}</div>
           </div>
           <div className="relative mt-2 flex flex-wrap items-center justify-end gap-2 pt-11 md:static md:mt-0 md:pt-0">
+            {sortieAffichee && <span aria-hidden="true" className="pointer-events-none mr-2 inline-flex -rotate-6 select-none items-center rounded-md border-[3px] border-white/60 px-3 py-1 text-lg font-black leading-none tracking-[0.18em] text-white/85 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.28)] sm:mr-4 sm:px-4 sm:py-1.5 sm:text-2xl">{sortieAffichee.label.toLocaleUpperCase("fr")}</span>}
             {animal.statut === "ACTIF" && <details className="group/saisie open:w-full">
               <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-xl bg-[#edfa83] px-4 text-sm font-bold text-emerald-950 hover:bg-lime-100 absolute right-12 top-0 md:right-16 md:top-12 [&::-webkit-details-marker]:hidden"><Plus size={18} className="group-open/saisie:rotate-45"/>Saisir</summary>
               <div className="mt-2 rounded-xl bg-[#00443b] p-2">{saisiesAnimal}</div>
