@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { saleWeightQualities } from "@/lib/sale-weight-quality-data";
+import { lotWeightLabel } from "@/lib/sale-weight-quality";
 import { Activity, BadgeCheck, CalendarDays, ChevronRight, CircleAlert, Euro, Scale, TrendingUp } from "lucide-react";
 import { ambiguousMaternalLinks, career, compareCalf, fieldAge, mean, REFERENCE_BLA_2025, type Row } from "@/lib/maternal-career";
 
@@ -43,7 +45,8 @@ export default async function MaternalCareer({id,nutrav,period}:{id:string;nutra
   });
   const now=new Date();
   const ambiguous=ambiguousMaternalLinks(herd);
-  const stats=herd.map(m=>career(m,now,period,ambiguous));
+  const qualities=await saleWeightQualities();
+  const stats=herd.map(m=>career(m,now,period,ambiguous,qualities));
   const m=stats.find(x=>x.m.id===id),mother=herd.find(x=>x.id===id);if(!m||!mother)return null;
   const others=stats.filter(x=>x.m.id!==id&&!!m.m.race&&m.m.race!=="INCONNUE"&&x.m.race===m.m.race);
   const peerIvv=others.filter(x=>x.m.statut==="ACTIF"&&x.intervals.length>=2&&x.ivv!==null);
@@ -64,14 +67,18 @@ export default async function MaternalCareer({id,nutrav,period}:{id:string;nutra
   if(comparisons.length<2)insufficient.push("Moins de 2 veaux comparables");
   if(m.unknownBirth>0)insufficient.push(m.unknownBirth+" statut(s) à la naissance inconnu(s)");
   if(m.duplicate>0||m.missingCalving>0||m.chosen.some(r=>r.contradictory))insufficient.push("Liens de naissance à vérifier");
-  if(m.sold.length>m.measured.length)insufficient.push("Poids vif de vente manquants");
+  if(m.lot.length>0)insufficient.push(m.lot.length+" poids de lot écarté(s) des performances");
+  if(m.sold.length>m.measured.length+m.lot.length)insufficient.push("Poids vif de vente manquants");
   if(m.sold.length>m.priced.length)insufficient.push("Montants HT manquants");
   const url=(p:"career"|"recent")=>"/troupeau/"+encodeURIComponent(nutrav)+"?onglet=performances&perf=bilan&perfPeriode="+p;
   const archive="/troupeau/"+encodeURIComponent(nutrav)+"?onglet=performances&perf=ancienne";
   const mainWeight=m.payable.length?m.payable:m.recorded;
   const weightLabel=m.payable.length?"PJV veaux · payable":"PJV veaux · enregistré";
   const pjvMain=mean(mainWeight.flatMap(r=>r.pjv===null?[]:[r.pjv]));
-  const avgSaleValue=m.revenueHT!==null&&m.priced.length?m.revenueHT/m.priced.length:null;
+  const individualPrices=m.priced.filter(r=>!r.weightQuality);
+  const lotPrices=m.priced.filter(r=>r.weightQuality);
+  const avgSaleValue=mean(individualPrices.map(r=>r.amountHT!));
+  const lotValue=lotPrices.length?lotPrices.reduce((n,r)=>n+Math.round(r.amountHT!*100),0)/100:null;
   const R=REFERENCE_BLA_2025;
   return <div className="space-y-2.5 text-sm text-slate-800 tabular-nums" aria-label="Bilan de carrière de la mère">
     <section className="rounded-2xl bg-[#005449] px-3.5 py-3 text-white shadow-sm sm:px-4">
@@ -85,7 +92,7 @@ export default async function MaternalCareer({id,nutrav,period}:{id:string;nutra
         </div>
       </div>
       <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-        {[["IVV moyen",fmt(m.ivv," j"),m.intervals.length+" IVV"],["Veaux nés vivants",m.bornKnown?fmt(m.living):"—",m.bornKnown+"/"+m.chosen.length+" naissances renseignées"],[weightLabel,fmt(pjvMain," g/j"),mainWeight.length+" veau(x)"],["Ventes des veaux HT",money(m.revenueHT),m.priced.length+"/"+m.sold.length+" montants connus"]].map(([l,v,d])=>
+        {[["IVV moyen",fmt(m.ivv," j"),m.intervals.length+" IVV"],["Veaux nés vivants",m.bornKnown?fmt(m.living):"—",m.bornKnown+"/"+m.chosen.length+" naissances renseignées"],[weightLabel,fmt(pjvMain," g/j"),mainWeight.length+" veau(x)"],["Ventes rattachées HT",money(m.revenueHT),m.priced.length+"/"+m.sold.length+" montants connus"+(lotPrices.length?" · dont "+lotPrices.length+" lot":"")]].map(([l,v,d])=>
           <div key={l} className="min-w-0 rounded-lg bg-white/10 px-2.5 py-2"><p className="text-[11px] font-medium text-emerald-100">{l}</p><p className="mt-0.5 break-words text-xl font-black leading-tight sm:text-2xl">{v}</p>{d&&<p className="mt-0.5 text-[10px] leading-snug text-emerald-100">{d}</p>}</div>)}
       </div>
     </section>
@@ -128,7 +135,9 @@ export default async function MaternalCareer({id,nutrav,period}:{id:string;nutra
         <SectionTitle title="Ventes des veaux" icon={Euro}/>
         <div className="grid grid-cols-2 gap-1.5">
           <Stat label="Ventes documentées" value={money(m.revenueHT)} detail={m.priced.length+"/"+m.sold.length+" prix HT connus"}/>
-          <Stat label="Prix moyen par veau" value={money(avgSaleValue)} detail="HT · ventes documentées"/>
+          <Stat label="Prix moyen hors lots" value={money(avgSaleValue)} detail={individualPrices.length+" prix HT connus"}/>
+          {lotValue!==null&&<Stat label="Montants rattachés · lots" value={money(lotValue)} detail={lotPrices.length+" vente(s) · inclus dans le total"}/>}
+          {m.lot.some(r=>r.liveSaleKg!==null)&&<Stat label="Kilos vifs attribués · lots" value={fmt(sumKg(m.lot.filter(r=>r.liveSaleKg!==null))," kg")} detail="Hors PJV et comparaison"/>}
           {m.payable.length>0&&<Stat label="Kilos vifs payables" value={fmt(sumKg(m.payable)," kg")} detail={m.payable.length+" vente(s)"}/>}
           {m.recorded.length>0&&<Stat label="Autres kilos vifs saisis" value={fmt(sumKg(m.recorded)," kg")} detail={m.recorded.length+" vente(s)"}/>}
           {m.kgPerYear!==null&&<Stat label={m.kgPerYearBasis==="payable"?"Kg payables / an":"Kg saisis / an"} value={fmt(m.kgPerYear," kg/an")} detail={m.maturedCount+" produits documentés"}/>}
@@ -142,7 +151,7 @@ export default async function MaternalCareer({id,nutrav,period}:{id:string;nutra
       {m.chosen.map(r=>{const state=outcome(r),comp=compareCalf(r,peers);return <div key={r.key} className="grid grid-cols-2 items-start gap-2 border-b border-slate-100 px-1 py-2 last:border-0 sm:grid-cols-[1.4fr_1.2fr_1fr_1fr] sm:gap-3">
         <div className="min-w-0"><p className="text-xs font-bold text-emerald-950">{r.linked&&r.number?<Link href={"/troupeau/"+encodeURIComponent(r.number)} className="inline-flex items-center break-words underline">{r.number}{r.name?" · "+r.name:""}<ChevronRight size={13} aria-hidden="true"/></Link>:r.number||r.name||(/^FR\d{10}$/.test(r.key)?r.key:"Produit non identifié")}</p><p className="mt-0.5 text-xs text-slate-600">{r.sex==="M"?"M":r.sex==="F"?"F":"?"} · {dt(r.birth)}{r.father?" · "+r.father:""}</p></div>
         <div><span className={"inline-block rounded-md px-2 py-1 text-[11px] font-bold "+state.c}>{state.t}</span>{!r.contradictory&&r.saleAge!==null&&<p className="mt-0.5 text-xs">{fieldAge(r.saleAge)} · {dt(r.saleDate)}</p>}{!r.contradictory&&r.buyer&&<p className="text-[11px] text-slate-600">{r.buyer}</p>}</div>
-        <div>{!r.contradictory&&r.saleWeight!==null?<><b>{fmt(r.saleWeight," kg")} {r.saleNature}</b>{r.saleBasis==="payable"&&<span className="ml-1 text-[10px] text-slate-500">payable</span>}{r.pjv!==null&&<p className="text-xs font-semibold text-emerald-800">{fmt(r.pjv," g/j")}</p>}</>:!r.contradictory&&r.currentWeight!==null?<><b>{fmt(r.currentWeight," kg")}</b><p className="text-[11px] text-slate-600">Pesée à {fieldAge(r.currentWeightAge)}</p></>:<span className="text-xs text-slate-500">—</span>}{r.amountHT!==null&&r.outcome==="sold"&&<p className="mt-0.5 text-xs font-bold text-emerald-950">{exactMoney(r.amountHT)} HT</p>}{!r.contradictory&&r.pat210!==null&&<p className="text-[11px] text-slate-600">210 j : {fmt(r.pat210," kg")}{r.patEstimated?" estimé":""}</p>}</div>
+        <div>{!r.contradictory&&r.saleWeight!==null?<><b>{fmt(r.saleWeight," kg")} {r.saleNature}</b>{r.saleBasis==="payable"&&<span className="ml-1 text-[10px] text-slate-500">payable</span>}{r.weightQuality&&<p className="mt-0.5 text-[11px] font-semibold text-amber-900">{lotWeightLabel(r.weightQuality)} · hors comparaison</p>}{r.pjv!==null&&<p className="text-xs font-semibold text-emerald-800">{fmt(r.pjv," g/j")}</p>}</>:!r.contradictory&&r.currentWeight!==null?<><b>{fmt(r.currentWeight," kg")}</b><p className="text-[11px] text-slate-600">Pesée à {fieldAge(r.currentWeightAge)}</p></>:<span className="text-xs text-slate-500">—</span>}{r.amountHT!==null&&r.outcome==="sold"&&<p className="mt-0.5 text-xs font-bold text-emerald-950">{exactMoney(r.amountHT)} HT{r.weightQuality?" · lot":""}</p>}{!r.contradictory&&r.pat210!==null&&<p className="text-[11px] text-slate-600">210 j : {fmt(r.pat210," kg")}{r.patEstimated?" estimé":""}</p>}</div>
         <div>{comp.delta!==null?<><b className={comp.delta>=0?"text-emerald-800":"text-amber-800"}>{pct(comp.delta)}</b><p className="text-[11px] text-slate-600">{comp.n} comparables</p></>:<p className="text-[11px] text-slate-500">—</p>}</div>
       </div>})}
     </section>
@@ -150,8 +159,8 @@ export default async function MaternalCareer({id,nutrav,period}:{id:string;nutra
       <p className="mt-2 text-xs text-slate-600">{period === "recent" ? "Produits nés depuis " + dt(new Date(Date.UTC(now.getUTCFullYear()-3,now.getUTCMonth(),now.getUTCDate()))) : m.firstCalving ? "Depuis le premier vêlage enregistré : " + dt(m.firstCalving) : "Historique disponible"}. {m.firstCalving&&"Un premier vêlage enregistré peut ne pas être le premier vêlage de sa vie."}</p>
       {m.firstCalving&&<p className="mt-2 text-xs text-slate-600">Premier vêlage connu : {dt(m.firstCalving)}{m.ageFirst!==null&&m.ageFirst<1461?` · ${fieldAge(m.ageFirst)}`:""}</p>}
       <p className="mt-2 text-xs text-slate-600">Référentiel Bovins Croissance France 2025 : 924 troupeaux Blonde d’Aquitaine. IVV moyen 406 j (388 j quart supérieur), IVV 1er–2e vêlage 423/405 j. Moyenne : 84,3 veaux sevrés pour 100 vaches présentes, 12,2 % de mortalité avant sevrage, 35,6 mois au premier vêlage ; quart supérieur par productivité : 103,3, 9 % et 34,1 mois. Repères collectifs et non seuils de réforme individuels.</p>
-      <p className="mt-2 text-xs text-slate-600">PJV = poids vif de vente ÷ jours depuis la naissance, sans poids de naissance inventé. Les ventes importées utilisent les kilos payables après réfaction, distingués des autres poids saisis ; aucune comparaison entre les deux bases. La carcasse est exclue du PJV. Comparaison sur poids payables confirmés, même sexe, même campagne et âge de vente ±30 jours ; minimum 3 autres veaux par comparaison et 2 produits pour une synthèse. Annualisation sur cohortes âgées d’au moins 15 mois, si issues documentées et au moins un an de présence observée. {m.kgPerYear!==null?`${m.maturedCount} produits, ${Math.round(m.exposure/30.4375)} mois observés. `:""}Les filles gardées restent hors des kilos vendus. Le poids à 210 j est une mesure ou interpolation locale encadrée, non un PAT certifié.</p>
-      <p className="mt-2 text-xs text-slate-600">Les montants sont les prix définitifs HT enregistrés : aucun montant manquant ne vaut zéro. Ce chiffre n’est ni une marge ni une rentrée supplémentaire. Les comparaisons de croissance concernent les veaux de la même race au niveau des mères, présents ou historiques. Les statuts inconnus et génisses gardées ne sont pas assimilés à des pertes.</p>
+      <p className="mt-2 text-xs text-slate-600">PJV = poids vif de vente ÷ jours depuis la naissance, sans poids de naissance inventé. Les ventes importées utilisent les kilos payables après réfaction, distingués des autres poids saisis ; aucune comparaison entre les deux bases. La carcasse et les moyennes de lot (confirmées ou possibles) sont exclues du PJV, des moyennes de poids individuelles et de la comparaison. Les poids identiques, le même jour, de même sexe et chez le même acheteur ou sans acheteur renseigné signalent un lot possible, pas une preuve. Comparaison sur poids payables confirmés, même sexe, même campagne et âge de vente ±30 jours ; minimum 3 autres veaux par comparaison et 2 produits pour une synthèse. Annualisation sur cohortes âgées d’au moins 15 mois, si issues documentées et au moins un an de présence observée. {m.kgPerYear!==null?`${m.maturedCount} produits, ${Math.round(m.exposure/30.4375)} mois observés. `:""}Les filles gardées restent hors des kilos vendus. Le poids à 210 j est une mesure ou interpolation locale encadrée, non un PAT certifié.</p>
+      <p className="mt-2 text-xs text-slate-600">Les montants sont les prix définitifs HT enregistrés : aucun montant manquant ne vaut zéro. Les montants des lots restent rattachés aux animaux pour le suivi des ventes, mais peuvent être répartis et ne servent pas au prix moyen individuel. Ce chiffre n’est ni une marge ni une rentrée supplémentaire. Les comparaisons de croissance concernent les veaux de la même race au niveau des mères, présents ou historiques. Les statuts inconnus et génisses gardées ne sont pas assimilés à des pertes.</p>
       <a href={referenceUrl} target="_blank" rel="noreferrer" className="mt-2 block text-xs font-bold text-emerald-800 underline">Institut de l’Élevage · référentiel Blonde d’Aquitaine, page 14</a></details>
   </div>;
 }
