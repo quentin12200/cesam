@@ -1,3 +1,5 @@
+import { lotWeightLabel, type SaleWeightQuality } from "./sale-weight-quality.ts";
+
 type SortieEnregistree = {
   id: string;
   type: string;
@@ -33,6 +35,7 @@ export type SortieAffichee = {
   acheteur?: string;
   poidsFinal?: { kg: number; nature: "vif" | "carcasse" };
   poidsJourVieVente?: number;
+  poidsLot?: SaleWeightQuality;
   categorieLabel?: string;
 };
 
@@ -51,7 +54,7 @@ export function detailDeces(cause: string | null | undefined, note: string | nul
   return [causeConnue ? `Cause renseignée : ${causeConnue}` : null, note?.trim() ? `Précisions de sortie : ${note.trim()}` : null].filter(Boolean).join(" · ") || undefined;
 }
 
-export function lireSortieAffichee(animal: AnimalPourSortie): SortieAffichee | null {
+export function lireSortieAffichee(animal: AnimalPourSortie, poidsLot?: SaleWeightQuality): SortieAffichee | null {
   const femelle = animal.sexbov === "F";
   const sorti = femelle ? "Sortie" : "Sorti";
   const vendu = femelle ? "Vendue" : "Vendu";
@@ -70,13 +73,13 @@ export function lireSortieAffichee(animal: AnimalPourSortie): SortieAffichee | n
     const veau = s.categorieSortie != null ? s.categorieSortie === "VEAU" : animal.categorie != null ? ["VEAU_M", "VEAU_F", "VELLE"].includes(animal.categorie) : jours > 0 && jours < 366;
     const categorieLabel = ({ VEAU: "Veau", GENISSE: "Génisse", VACHE: "Vache", TAUREAU: "Taureau" } as Record<string, string>)[s.categorieSortie ?? ""] ?? (veau ? "Veau" : undefined);
     // Poids par jour de vie, non un GMQ : aucun poids de naissance n’est supposé.
-    const poidsJourVieVente = veau && poidsFinal?.nature === "vif" && jours > 0 ? Math.round(1000 * poidsFinal.kg / jours) : undefined;
+    const poidsJourVieVente = veau && !poidsLot && poidsFinal?.nature === "vif" && jours > 0 ? Math.round(1000 * poidsFinal.kg / jours) : undefined;
     return {
       id: s.id, date: Number.isFinite(s.date.getTime()) ? s.date : null,
       label: deces ? decede : vente ? vendu : sorti,
       titreFrise: deces ? "Décès" : s.type === "ELEVAGE" ? "Vente vif" : s.type === "BOUCHERIE" ? "Sortie boucherie" : s.type === "ENGRAISSEMENT" ? "Sortie pour engraissement" : "Sortie du troupeau",
-      detail: deces ? detailDeces(s.causeMortalite,s.notes) : [acheteur ? `Acheteur : ${acheteur}` : null, poidsFinal ? `Poids de vente : ${poidsFinal.kg} kg ${poidsFinal.nature}` : null].filter(Boolean).join(" · ") || undefined,
-      source: "cesam", deces, acheteur, poidsFinal, poidsJourVieVente, categorieLabel,
+      detail: deces ? detailDeces(s.causeMortalite,s.notes) : [acheteur ? `Acheteur : ${acheteur}` : null, poidsFinal ? `${poidsLot ? lotWeightLabel(poidsLot) : "Poids de vente"} : ${poidsFinal.kg} kg ${poidsFinal.nature}` : null].filter(Boolean).join(" · ") || undefined,
+      source: "cesam", deces, acheteur, poidsFinal, poidsJourVieVente, poidsLot, categorieLabel,
     };
   }
   if (animal.statut === "ACTIF") return null;
