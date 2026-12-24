@@ -6,12 +6,16 @@ type SortieEnregistree = {
   poidsVif?: number | null;
   poids?: number | null;
   modeVente?: string | null;
+  acheteur?: string | null;
+  categorieSortie?: string | null;
+  poidsCarcasse?: number | null;
 };
 
 type AnimalPourSortie = {
   statut: string;
   sexbov: string;
   danais: Date;
+  categorie?: string | null;
   notes?: string | null;
   sortie?: SortieEnregistree | null;
 };
@@ -24,6 +28,10 @@ export type SortieAffichee = {
   detail?: string;
   source: "cesam" | "synel" | "statut";
   deces: boolean;
+  acheteur?: string;
+  poidsFinal?: { kg: number; nature: "vif" | "carcasse" };
+  poidsJourVieVente?: number;
+  categorieLabel?: string;
 };
 
 function lireDateArchive(notes: string | null | undefined, naissance: Date): Date | null {
@@ -43,13 +51,23 @@ export function lireSortieAffichee(animal: AnimalPourSortie): SortieAffichee | n
   if (s) {
     const deces = s.type === "MORT";
     const vente = s.type === "ELEVAGE" || s.type === "BOUCHERIE";
-    const poidsVif = s.poidsVifVente ?? s.poidsVif ?? (s.type === "ELEVAGE" && s.modeVente !== "CARCASSE" ? s.poids : null);
+    const acheteur = vente ? s.acheteur?.trim() || undefined : undefined;
+    const vif = s.poidsVifVente ?? (s.type === "ELEVAGE" && s.modeVente !== "CARCASSE" ? s.poids : null) ?? (s.modeVente === "VIF" ? s.poidsVif : null);
+    const carcasse = s.poidsCarcasse ?? (s.type === "BOUCHERIE" && s.modeVente !== "VIF" ? s.poids : null);
+    const nature = s.modeVente === "CARCASSE" || (s.modeVente !== "VIF" && s.type === "BOUCHERIE" && carcasse != null) ? "carcasse" as const : "vif" as const;
+    const kg = nature === "carcasse" ? carcasse : vif;
+    const poidsFinal = vente && kg != null && Number.isFinite(kg) && kg > 0 ? { kg, nature } : undefined;
+    const jours = Math.floor(s.date.getTime() / 86400000) - Math.floor(animal.danais.getTime() / 86400000);
+    const veau = s.categorieSortie != null ? s.categorieSortie === "VEAU" : animal.categorie != null ? ["VEAU_M", "VEAU_F", "VELLE"].includes(animal.categorie) : jours > 0 && jours < 366;
+    const categorieLabel = ({ VEAU: "Veau", GENISSE: "Génisse", VACHE: "Vache", TAUREAU: "Taureau" } as Record<string, string>)[s.categorieSortie ?? ""] ?? (veau ? "Veau" : undefined);
+    // Poids par jour de vie, non un GMQ : aucun poids de naissance n’est supposé.
+    const poidsJourVieVente = veau && poidsFinal?.nature === "vif" && jours > 0 ? Math.round(1000 * poidsFinal.kg / jours) : undefined;
     return {
       id: s.id, date: Number.isFinite(s.date.getTime()) ? s.date : null,
       label: deces ? decede : vente ? vendu : sorti,
       titreFrise: deces ? "Décès" : s.type === "ELEVAGE" ? "Vente vif" : s.type === "BOUCHERIE" ? "Sortie boucherie" : s.type === "ENGRAISSEMENT" ? "Sortie pour engraissement" : "Sortie du troupeau",
-      detail: !deces && poidsVif != null && poidsVif > 0 ? `Poids vif de vente : ${poidsVif} kg` : undefined,
-      source: "cesam", deces,
+      detail: [acheteur ? `Acheteur : ${acheteur}` : null, poidsFinal ? `Poids de vente : ${poidsFinal.kg} kg ${poidsFinal.nature}` : null].filter(Boolean).join(" · ") || undefined,
+      source: "cesam", deces, acheteur, poidsFinal, poidsJourVieVente, categorieLabel,
     };
   }
   if (animal.statut === "ACTIF") return null;
