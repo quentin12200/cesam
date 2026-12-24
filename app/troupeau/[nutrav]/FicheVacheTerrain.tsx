@@ -1,5 +1,6 @@
 import AnimalDeathStatus, { formatAnimalDeathStatus } from "./AnimalDeathStatus";
 import AnimalExitStatus from "./AnimalExitStatus";
+import doveStyles from "./AnimalDove.module.css";
 import { lireSortieAffichee } from "@/lib/animal-exit-display";
 import EngraissementFiche from "./EngraissementFiche";
 import { jourEngraissement, lireEngraissement } from "@/lib/animal-finishing.mjs";
@@ -963,7 +964,11 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
             <div className="min-w-0 max-md:has-[form]:col-span-full">{postItFiche}</div>
           </div>
           <div className="relative mt-2 flex flex-wrap items-center justify-end gap-2 pt-11 md:static md:mt-0 md:pt-0">
-            {sortieAffichee && <span aria-hidden="true" className="pointer-events-none mr-2 inline-flex -rotate-6 select-none items-center rounded-md border-[3px] border-white/60 px-3 py-1 text-lg font-black leading-none tracking-[0.18em] text-white/85 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.28)] sm:mr-4 sm:px-4 sm:py-1.5 sm:text-2xl">{sortieAffichee.label.toLocaleUpperCase("fr")}</span>}
+            {sortieAffichee?.deces ? <svg aria-hidden="true" viewBox="0 0 106 76" className={`pointer-events-none mr-3 h-12 w-[72px] text-stone-100 sm:mr-6 sm:h-16 sm:w-24 ${doveStyles.dove}`}>
+              <path d="M5 61c11-4 22-12 30-22C25 31 16 17 18 5c15 4 26 15 33 28C54 18 65 6 83 2c-2 12-10 26-19 35 7-5 12-10 20-10 8 0 13 5 13 12l8 3-9 4c-4 12-15 18-31 16-11-1-21-6-27-12L23 65 6 69l7-9-8 1Z" fill="currentColor"/>
+              <circle cx="89" cy="37.5" r="1.5" fill="#505050"/>
+              <path d="M5 43c7 0 13-2 18-6M1 51c6 0 11-2 15-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" fill="none" opacity=".55"/>
+            </svg> : sortieAffichee && <span aria-hidden="true" className="pointer-events-none mr-2 inline-flex -rotate-6 select-none items-center rounded-md border-[3px] border-white/60 px-3 py-1 text-lg font-black leading-none tracking-[0.18em] text-white/85 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.28)] sm:mr-4 sm:px-4 sm:py-1.5 sm:text-2xl">{sortieAffichee.label.toLocaleUpperCase("fr")}</span>}
             {animal.statut === "ACTIF" && <details className="group/saisie open:w-full">
               <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-xl bg-[#edfa83] px-4 text-sm font-bold text-emerald-950 hover:bg-lime-100 absolute right-12 top-0 md:right-16 md:top-12 [&::-webkit-details-marker]:hidden"><Plus size={18} className="group-open/saisie:rotate-45"/>Saisir</summary>
               <div className="mt-2 rounded-xl bg-[#00443b] p-2">{saisiesAnimal}</div>
