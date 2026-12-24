@@ -1,7 +1,7 @@
 import { effectiveManualReproduction } from "@/lib/calving-reproduction-reset";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Plus, TrendingUp, ChevronRight } from "lucide-react";
 import { subDays, addDays } from "date-fns";
 import { getAttenteInfoForTraitement, delaisInconnus } from "@/lib/withdrawal";
 import { Suspense } from "react";
@@ -375,6 +375,7 @@ export default async function TroupeauPage({ searchParams }: PageProps) {
         )}
       </div>
 
+      <Link href="/troupeau/performances-maternelles" prefetch={false} className="print:hidden flex min-h-10 items-center gap-2 rounded-xl bg-[#edf4ee] px-3 py-2 text-sm font-bold text-emerald-950 hover:bg-emerald-100"><TrendingUp size={18}/><span className="flex-1">Bilan comparatif des mères</span><ChevronRight size={16}/></Link>
       {showForm && <NouvelAnimalForm />}
 
       {/* 🚨 Alerte velles bientôt 1 an — très visible */}
