@@ -5,6 +5,7 @@ import { useState } from "react";
 
 type Apercu = {
   aAjouter: number;
+  meresACreer: number;
   aVerifier: number;
   dejaPresents: number;
   horsPeriode: number;
@@ -22,7 +23,8 @@ function dateFr(iso: string) {
 export default function ImportSynelPage() {
   const [csv, setCsv] = useState("");
   const [apercu, setApercu] = useState<Apercu | null>(null);
-  const [ajoutes, setAjoutes] = useState<number | null>(null);
+  const [ajoutes, setAjoutes] = useState<{ ajoutes: number; meresCreees: number } | null>(null);
+  const [inclureArchives, setInclureArchives] = useState(false);
   const [erreur, setErreur] = useState("");
   const [occupe, setOccupe] = useState(false);
 
@@ -42,13 +44,13 @@ export default function ImportSynelPage() {
       const response = await fetch("/api/velages/import-synel", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ csv, mode, empreinte: apercu?.empreinte }),
+        body: JSON.stringify({ csv, mode, empreinte: apercu?.empreinte, inclureArchives }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Impossible de traiter le relevé.");
       if (mode === "apercu") setApercu(result);
       else {
-        setAjoutes(result.ajoutes);
+        setAjoutes(result);
         setApercu(null);
       }
     } catch (error) {
@@ -91,6 +93,19 @@ export default function ImportSynelPage() {
             placeholder="mere;date;veau;nom;sexe" spellCheck={false}
             className="mt-1 w-full rounded-lg border p-2 font-mono text-sm" />
         </label>
+        <label className="flex items-start gap-2 text-sm text-slate-800">
+          <input type="checkbox" checked={inclureArchives} disabled={occupe}
+            onChange={event => {
+              setInclureArchives(event.target.checked);
+              setApercu(null);
+              setAjoutes(null);
+              setErreur("");
+            }} />
+          <span>
+            <strong>Créer les fiches mères archivées</strong>
+            <span className="block text-slate-600">Uniquement si la naissance de la mère figure dans le relevé et si ses numéros sont disponibles.</span>
+          </span>
+        </label>
         <button type="button" onClick={() => envoyer("apercu")} disabled={occupe || !csv.trim()}
           className="min-h-11 rounded-lg bg-emerald-800 px-4 font-bold text-white disabled:opacity-50">
           Voir l’aperçu
@@ -99,7 +114,8 @@ export default function ImportSynelPage() {
       {occupe && <p role="status">Rapprochement en cours…</p>}
       {erreur && <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-900">{erreur}</p>}
       {ajoutes !== null && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-emerald-900">
-        {ajoutes} vêlage(s) ajouté(s) dans les fiches des mères.
+        {ajoutes.ajoutes} vêlage(s) ajouté(s) dans les fiches des mères.
+        {ajoutes.meresCreees > 0 && ` ${ajoutes.meresCreees} fiche(s) mère archivée(s) créée(s).`}
       </p>}
       {apercu && (
         <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
@@ -112,6 +128,7 @@ export default function ImportSynelPage() {
           <p className="text-sm text-slate-700">
             {apercu.horsPeriode} ligne(s) hors période · {apercu.doublons} doublon(s) dans le fichier · {apercu.erreurs.length} ligne(s) illisible(s)
           </p>
+          {inclureArchives && <p className="text-sm font-bold">{apercu.meresACreer} fiche(s) mère archivée(s) à créer</p>}
           {apercu.exemples.length > 0 && (
             <ul className="divide-y text-sm" aria-label="Exemples de vêlages proposés">
               {apercu.exemples.map(exemple => <li className="py-2" key={exemple.mere + exemple.date}>

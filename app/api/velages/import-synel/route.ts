@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { parseSemicolonCsv } from "@/lib/csv";
-import { lireVelagesSynel, preparerVelagesSynel } from "@/lib/velages-synel.mjs";
+import { lireVelagesSynel, preparerVelagesSynel, proposerMeresArchivesSynel } from "@/lib/velages-synel.mjs";
 
 export const maxDuration = 60;
 
@@ -30,7 +30,7 @@ type Ligne = Ajout
   | { etat: "deja_present"; mere: string; date: string; motif: string }
   | { etat: "a_verifier"; mere: string; date: string; motif: string };
 
-async function analyser(db: Prisma.TransactionClient, source: LignesSynel) {
+async function analyser(db: Prisma.TransactionClient, source: LignesSynel, inclureArchives: boolean) {
   const [animaux, velages] = await Promise.all([
     db.animal.findMany({
       select: {
@@ -46,11 +46,29 @@ async function analyser(db: Prisma.TransactionClient, source: LignesSynel) {
     }),
   ]);
 
-  const lignes = preparerVelagesSynel(source.groupes, animaux, velages) as Ligne[];
+  type Candidate = (typeof animaux)[number];
+  const archives: { propositions: Candidate[]; motifs: Map<string, string> } = inclureArchives
+    ? proposerMeresArchivesSynel(source.groupes, animaux)
+    : { propositions: [], motifs: new Map() };
+  const lignes = preparerVelagesSynel(source.groupes, [...animaux, ...archives.propositions], velages) as Ligne[];
   const aAjouter = lignes.filter(ligne => ligne.etat === "a_ajouter");
-  const aVerifier = lignes.filter(ligne => ligne.etat === "a_verifier");
-  const empreinte = createHash("sha256").update(JSON.stringify(aAjouter)).digest("hex");
-  return { aAjouter, aVerifier, dejaPresents: lignes.length - aAjouter.length - aVerifier.length, empreinte };
+  const meresRetenues = new Set(aAjouter.map(ligne => ligne.mereId));
+  const aCreer = archives.propositions.filter(mere => meresRetenues.has(mere.id));
+  const virtuelles = new Set(archives.propositions.map(mere => mere.id));
+  for (const ligne of aAjouter) {
+    for (const veau of ligne.veaux) {
+      if (veau.animalId && virtuelles.has(veau.animalId) && !meresRetenues.has(veau.animalId)) {
+        veau.animalId = null;
+        veau.nutrav = null;
+      }
+    }
+  }
+  const aVerifier = lignes.filter(ligne => ligne.etat === "a_verifier").map(ligne => ({
+    ...ligne,
+    motif: archives.motifs.get(ligne.mere) ?? ligne.motif,
+  }));
+  const empreinte = createHash("sha256").update(JSON.stringify({ aAjouter, aCreer })).digest("hex");
+  return { aAjouter, aCreer, aVerifier, dejaPresents: lignes.length - aAjouter.length - aVerifier.length, empreinte };
 }
 
 export async function POST(request: Request) {
@@ -62,6 +80,7 @@ export async function POST(request: Request) {
   let source: LignesSynel;
   let mode: "apercu" | "import";
   let empreinte: unknown;
+  let inclureArchives = false;
   try {
     const body = await request.json();
     if (typeof body?.csv !== "string" || body.csv.length > 500_000 ||
@@ -73,15 +92,16 @@ export async function POST(request: Request) {
     source = lireVelagesSynel(rows);
     mode = body.mode;
     empreinte = body.empreinte;
+    inclureArchives = body.inclureArchives === true;
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Relevé illisible." }, { status: 400 });
   }
 
   try {
     if (mode === "apercu") {
-      const plan = await analyser(prisma, source);
+      const plan = await analyser(prisma, source, inclureArchives);
       return NextResponse.json({
-        aAjouter: plan.aAjouter.length, aVerifier: plan.aVerifier.length, dejaPresents: plan.dejaPresents,
+        aAjouter: plan.aAjouter.length, meresACreer: plan.aCreer.length, aVerifier: plan.aVerifier.length, dejaPresents: plan.dejaPresents,
         horsPeriode: source.horsPeriode, doublons: source.doublons, erreurs: source.erreurs,
         empreinte: plan.empreinte,
         exemples: plan.aAjouter.slice(0, 6).map(ligne => ({
@@ -91,10 +111,21 @@ export async function POST(request: Request) {
       });
     }
 
-    const ajoutes = await prisma.$transaction(async tx => {
-      const plan = await analyser(tx, source);
+    const resultat = await prisma.$transaction(async tx => {
+      const plan = await analyser(tx, source, inclureArchives);
       if (plan.empreinte !== empreinte) throw new ApercuObsolete();
-      if (plan.aAjouter.length === 0) return 0;
+      if (plan.aAjouter.length === 0) return { ajoutes: 0, meresCreees: 0 };
+      if (plan.aCreer.length > 0) {
+        await tx.animal.createMany({
+          data: plan.aCreer.map(mere => ({
+            ...mere,
+            categorie: "VACHE",
+            statut: "SORTI",
+            race: "INCONNUE",
+            notes: "Archive Synel · naissance déclarée dans Synel · date de sortie inconnue",
+          })),
+        });
+      }
 
       const nouveaux = plan.aAjouter.map(ligne => ({
         id: "synel-" + ligne.mereId + "-" + ligne.dateRetenue,
@@ -117,10 +148,10 @@ export async function POST(request: Request) {
           statut: veau.statut,
         }))),
       });
-      return nouveaux.length;
+      return { ajoutes: nouveaux.length, meresCreees: plan.aCreer.length };
     }, { timeout: 45_000 });
 
-    return NextResponse.json({ ajoutes });
+    return NextResponse.json(resultat);
   } catch (error) {
     if (error instanceof ApercuObsolete) {
       return NextResponse.json({ error: "Le rapprochement a changé. Relance l’aperçu." }, { status: 409 });
