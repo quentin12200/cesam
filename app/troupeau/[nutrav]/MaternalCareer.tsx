@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { Activity, BadgeCheck, CalendarDays, ChevronRight, CircleAlert, Euro, Scale, TrendingUp } from "lucide-react";
-import { career, compareCalf, fieldAge, mean, REFERENCE_BLA_2025, type Row } from "@/lib/maternal-career";
+import { ambiguousMaternalLinks, career, compareCalf, fieldAge, mean, REFERENCE_BLA_2025, type Row } from "@/lib/maternal-career";
 
 const fmt=(n:number|null|undefined,unit="")=>n==null?"—":Math.round(n).toLocaleString("fr-FR")+unit;
 const dt=(d:Date|null)=>d?d.toLocaleDateString("fr-FR",{timeZone:"UTC"}):"—";
@@ -32,7 +32,7 @@ function outcome(r:Row){
 }
 
 export default async function MaternalCareer({id,nutrav,period}:{id:string;nutrav:string;period:"career"|"recent"}){
-  const calf={id:true,nunati:true,numeroNational:true,nutrav:true,nobovi:true,danais:true,sexbov:true,statut:true,categorie:true,estGenisse:true,sevreFait:true,dateSevrage:true,
+  const calf={id:true,mereId:true,nunati:true,numeroNational:true,nutrav:true,nobovi:true,danais:true,sexbov:true,statut:true,categorie:true,estGenisse:true,sevreFait:true,dateSevrage:true,
     pesees:{select:{date:true,poids:true}},sortie:{select:{date:true,type:true,categorieSortie:true,modeVente:true,poids:true,poidsVif:true,poidsVifVente:true,poidsCarcasse:true,acheteur:true,prixDefinitifHT:true,notes:true}}} as const;
   const herd=await prisma.animal.findMany({
     where:{sexbov:"F",OR:[{id},{velagesVache:{some:{}}},{veaux:{some:{}}}]},
@@ -42,9 +42,10 @@ export default async function MaternalCareer({id,nutrav,period}:{id:string;nutra
         veau:{select:calf},veauxDetails:{select:{id:true,statut:true,nunati:true,nutrav:true,nom:true,sexe:true,animal:{select:calf}}}}}}
   });
   const now=new Date();
-  const stats=herd.map(m=>career(m,now,period));
+  const ambiguous=ambiguousMaternalLinks(herd);
+  const stats=herd.map(m=>career(m,now,period,ambiguous));
   const m=stats.find(x=>x.m.id===id),mother=herd.find(x=>x.id===id);if(!m||!mother)return null;
-  const others=stats.filter(x=>x.m.id!==id&&x.m.race===m.m.race);
+  const others=stats.filter(x=>x.m.id!==id&&!!m.m.race&&m.m.race!=="INCONNUE"&&x.m.race===m.m.race);
   const peerIvv=others.filter(x=>x.m.statut==="ACTIF"&&x.intervals.length>=2&&x.ivv!==null);
   const meanIvvPeers=peerIvv.length>=3?mean(peerIvv.map(x=>x.ivv!)):null;
   const ownKeys=new Set(m.chosen.map(r=>r.key));
@@ -140,8 +141,8 @@ export default async function MaternalCareer({id,nutrav,period}:{id:string;nutra
       {!m.chosen.length&&<p className="p-2 text-xs text-slate-600">Aucun produit documenté.</p>}
       {m.chosen.map(r=>{const state=outcome(r),comp=compareCalf(r,peers);return <div key={r.key} className="grid grid-cols-2 items-start gap-2 border-b border-slate-100 px-1 py-2 last:border-0 sm:grid-cols-[1.4fr_1.2fr_1fr_1fr] sm:gap-3">
         <div className="min-w-0"><p className="text-xs font-bold text-emerald-950">{r.linked&&r.number?<Link href={"/troupeau/"+encodeURIComponent(r.number)} className="inline-flex items-center break-words underline">{r.number}{r.name?" · "+r.name:""}<ChevronRight size={13} aria-hidden="true"/></Link>:r.number||r.name||(/^FR\d{10}$/.test(r.key)?r.key:"Produit non identifié")}</p><p className="mt-0.5 text-xs text-slate-600">{r.sex==="M"?"M":r.sex==="F"?"F":"?"} · {dt(r.birth)}{r.father?" · "+r.father:""}</p></div>
-        <div><span className={"inline-block rounded-md px-2 py-1 text-[11px] font-bold "+state.c}>{state.t}</span>{r.saleAge!==null&&<p className="mt-0.5 text-xs">{fieldAge(r.saleAge)} · {dt(r.saleDate)}</p>}{r.buyer&&<p className="text-[11px] text-slate-600">{r.buyer}</p>}</div>
-        <div>{r.saleWeight!==null?<><b>{fmt(r.saleWeight," kg")} {r.saleNature}</b>{r.saleBasis==="payable"&&<span className="ml-1 text-[10px] text-slate-500">payable</span>}{r.pjv!==null&&<p className="text-xs font-semibold text-emerald-800">{fmt(r.pjv," g/j")}</p>}</>:r.currentWeight!==null?<><b>{fmt(r.currentWeight," kg")}</b><p className="text-[11px] text-slate-600">Pesée à {fieldAge(r.currentWeightAge)}</p></>:<span className="text-xs text-slate-500">—</span>}{r.amountHT!==null&&r.outcome==="sold"&&<p className="mt-0.5 text-xs font-bold text-emerald-950">{exactMoney(r.amountHT)} HT</p>}{r.pat210!==null&&<p className="text-[11px] text-slate-600">210 j : {fmt(r.pat210," kg")}{r.patEstimated?" estimé":""}</p>}</div>
+        <div><span className={"inline-block rounded-md px-2 py-1 text-[11px] font-bold "+state.c}>{state.t}</span>{!r.contradictory&&r.saleAge!==null&&<p className="mt-0.5 text-xs">{fieldAge(r.saleAge)} · {dt(r.saleDate)}</p>}{!r.contradictory&&r.buyer&&<p className="text-[11px] text-slate-600">{r.buyer}</p>}</div>
+        <div>{!r.contradictory&&r.saleWeight!==null?<><b>{fmt(r.saleWeight," kg")} {r.saleNature}</b>{r.saleBasis==="payable"&&<span className="ml-1 text-[10px] text-slate-500">payable</span>}{r.pjv!==null&&<p className="text-xs font-semibold text-emerald-800">{fmt(r.pjv," g/j")}</p>}</>:!r.contradictory&&r.currentWeight!==null?<><b>{fmt(r.currentWeight," kg")}</b><p className="text-[11px] text-slate-600">Pesée à {fieldAge(r.currentWeightAge)}</p></>:<span className="text-xs text-slate-500">—</span>}{r.amountHT!==null&&r.outcome==="sold"&&<p className="mt-0.5 text-xs font-bold text-emerald-950">{exactMoney(r.amountHT)} HT</p>}{!r.contradictory&&r.pat210!==null&&<p className="text-[11px] text-slate-600">210 j : {fmt(r.pat210," kg")}{r.patEstimated?" estimé":""}</p>}</div>
         <div>{comp.delta!==null?<><b className={comp.delta>=0?"text-emerald-800":"text-amber-800"}>{pct(comp.delta)}</b><p className="text-[11px] text-slate-600">{comp.n} comparables</p></>:<p className="text-[11px] text-slate-500">—</p>}</div>
       </div>})}
     </section>
