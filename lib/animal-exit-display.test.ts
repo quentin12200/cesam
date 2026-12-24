@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { lireSortieAffichee } from "./animal-exit-display.ts";
+import { detailDeces, lireSortieAffichee } from "./animal-exit-display.ts";
 
 const animal = { statut: "SORTI", sexbov: "M", danais: new Date("2020-03-15"), notes: null };
 test("une vente existante est prioritaire et fournit une date, un poids vif et un libellé", () => {
@@ -47,4 +47,14 @@ test("la fiche et sa frise utilisent la même sortie, sans âge actuel ni badge 
   assert.match(journal, /sorties: \{ label: "Sorties"/);
   assert.match(fiche, /Poids par jour de vie à la vente/);
   assert.match(fiche, /!sortieAffichee && \(dateMesure/);
+});
+
+test("la frise reprend la cause enregistrée sans déduire de diagnostic", () => {
+  assert.equal(detailDeces("PNEUMONIE", null), "Cause renseignée : Pneumonie");
+  assert.equal(detailDeces("Cause personnalisée", "Note de la sortie"), "Cause renseignée : Cause personnalisée · Précisions de sortie : Note de la sortie");
+  assert.equal(detailDeces("Inconnue", null), undefined);
+  assert.equal(detailDeces("AUTRE", null), undefined);
+  assert.equal(detailDeces(null, null), undefined);
+  const animal = { statut:"SORTI", sexbov:"M", danais:new Date("2020-03-15"), sortie:{id:"m",date:new Date("2020-03-20"),type:"MORT",causeMortalite:"DIARRHEE"} };
+  assert.equal(lireSortieAffichee(animal)?.detail, "Cause renseignée : Diarrhée");
 });
