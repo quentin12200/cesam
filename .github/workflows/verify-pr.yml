@@ -67,3 +67,5 @@ jobs:
 
       - run: node --test --experimental-strip-types lib/maternal-career.test.ts
       - run: node --test lib/global-search-archives.test.mjs
+
+      - run: node --test --experimental-strip-types lib/sale-weight-quality.test.ts

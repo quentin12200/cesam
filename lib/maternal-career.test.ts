@@ -64,3 +64,11 @@ test("aucune recette attribuée à deux mères quand le lien est incertain",()=>
   assert.equal(career(verified,d(1000)).revenueHT,1710.25);
   assert.equal(career(wrong,d(1000)).revenueHT,null);
 });
+
+test("moyenne de lot : montant et poids attribué conservés, mais pas de PJV ni kilos annuels individuels",()=>{
+  const b=career(mother,d(1000),"career",new Set(),new Map([[calf.id,"lot_possible"]]));
+  assert.equal(b.sold.length,1);assert.equal(b.lot.length,1);assert.equal(b.measured.length,0);
+  assert.equal(b.revenueHT,1710.25);assert.equal(b.sold[0].liveSaleKg,354);
+  assert.equal(b.sold[0].pjv,null);assert.equal(b.kgPerYear,null);
+  assert.equal(compareCalf(b.sold[0],[]).delta,null);
+});

@@ -40,7 +40,8 @@ test("le décès reste un décès, le poids carcasse n’est jamais présenté c
 test("la fiche et sa frise utilisent la même sortie, sans âge actuel ni badge brut", () => {
   const fiche = readFileSync(new URL("../app/troupeau/[nutrav]/FicheVacheTerrain.tsx", import.meta.url), "utf8");
   const journal = readFileSync(new URL("../app/troupeau/[nutrav]/AnimalJournal.tsx", import.meta.url), "utf8");
-  assert.match(fiche, /lireSortieAffichee\(animal\)/);
+  assert.match(fiche, /lireSortieAffichee\(animal, poidsLot\)/);
+  assert.match(fiche, /saleWeightQualities\(animal\.sortie\.date\)/);
   assert.match(fiche, /!sortieAffichee && ` · \$\{formatAge\(animal\.danais\)\}`/);
   assert.match(fiche, /sortieAffichee\?\.date[\s\S]*?titreFrise/);
   assert.doesNotMatch(fiche, /\{animal\.statut\}<\/span>/);

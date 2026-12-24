@@ -1,5 +1,6 @@
 import AnimalExitStatus from "./AnimalExitStatus";
 import { lireSortieAffichee } from "@/lib/animal-exit-display";
+import { saleWeightQualities } from "@/lib/sale-weight-quality-data";
 import AnimalPostIt from "./AnimalPostIt";
 import { animalPostItId, lireAnimalPostIt } from "@/lib/animal-post-it";
 import FicheVacheTerrain from "./FicheVacheTerrain";
@@ -225,7 +226,8 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
   ]);
 
   if (!animal) notFound();
-  const sortieAffichee = lireSortieAffichee(animal);
+  const poidsLot = animal.sortie && ["ELEVAGE","BOUCHERIE"].includes(animal.sortie.type) ? (await saleWeightQualities(animal.sortie.date)).get(animal.id) : undefined;
+  const sortieAffichee = lireSortieAffichee(animal, poidsLot);
   const statutSortie = sortieAffichee && <AnimalExitStatus sortie={sortieAffichee} naissance={animal.danais} femelle={animal.sexbov === "F"} />;
   const noteEpinglee = await prisma.noteTerrain.findUnique({ where: { id: animalPostItId(animal.id) }, select: { texte: true } });
   // Read-only, using existing animal, weighing and exit records.
@@ -243,6 +245,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
   const growthPoints: GrowthPoint[] = [];
   const deathMarkers: DeathMarker[] = [];
   const growthBuckets = new Map<string, Map<string, { sum: number; count: number }>>();
+  const growthWeightQualities = growthAnimals.length ? await saleWeightQualities() : new Map();
   for (const calf of growthAnimals) {
     const retained = calf.sexbov === "F" && (calf.estGenisse || ["PRESELECTION_GENISSE", "GENISSE_VALIDEE", "PETITE_GENISSE", "MOYENNE_GENISSE", "GRANDE_GENISSE"].includes(calf.categorie ?? ""));
     const sold = calf.sortie && ["ELEVAGE", "BOUCHERIE", "ENGRAISSEMENT"].includes(calf.sortie.type);
@@ -255,7 +258,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
     // A retained heifer sold later stays in the retained group; never count her as a sold calf.
     const sex = calf.sexbov === "M" ? "M" : "F";
     const observations = calf.pesees.map((p) => ({ date: p.date, kg: p.poids, source: "Pesée" }));
-    if (sold && calf.sortie) {
+    if (sold && calf.sortie && !growthWeightQualities.has(calf.id)) {
       const kg = calf.sortie.poidsVifVente ?? calf.sortie.poidsVif ?? (calf.sortie.modeVente !== "CARCASSE" && calf.sortie.type === "ELEVAGE" ? calf.sortie.poids : null);
       if (kg != null) observations.push({ date: calf.sortie.date, kg, source: "Poids vif de vente" });
     }
