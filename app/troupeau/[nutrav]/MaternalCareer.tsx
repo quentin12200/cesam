@@ -88,6 +88,7 @@ export default async function MaternalCareer({id,nutrav,period}:{id:string;nutra
           <div className="flex gap-0.5 rounded-lg bg-black/20 p-0.5" role="group" aria-label="Période d’analyse">
             {([["career","Carrière"],["recent","3 ans"]] as const).map(([p,label])=><Link aria-current={period===p?"page":undefined} key={p} href={url(p)} className={"inline-flex min-h-9 items-center rounded-md px-3 text-xs font-bold "+(period===p?"bg-white text-emerald-950":"text-white hover:bg-white/10")}>{label}</Link>)}
           </div>
+          <Link href="/troupeau/performances-maternelles" prefetch={false} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-white/40 px-2 text-xs font-semibold hover:bg-white/10"><TrendingUp size={14}/> Bilan troupeau</Link>
           <Link href={archive} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-white/40 px-2 text-xs font-semibold hover:bg-white/10">Vue actuelle <ChevronRight size={14}/></Link>
         </div>
       </div>
