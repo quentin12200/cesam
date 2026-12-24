@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { career, saleData, compareCalf, localPat210, type Product, type Mother } from "./maternal-career.ts";
+import { ambiguousMaternalLinks, career, saleData, compareCalf, localPat210, type Product, type Mother } from "./maternal-career.ts";
 const d=(n:number)=>new Date(Date.UTC(2020,0,1+n));
 const calf:Product={id:"p",nunati:"FR0000000001",numeroNational:"FR0000000001",nutrav:"0001",nobovi:"Test",danais:d(0),sexbov:"M",statut:"SORTI",categorie:"VEAU_M",estGenisse:false,sevreFait:true,dateSevrage:d(200),
   pesees:[{date:d(240),poids:365}],sortie:{date:d(240),type:"ELEVAGE",categorieSortie:"VEAU",modeVente:"VIF",poids:365,poidsVifVente:354,poidsVif:null,poidsCarcasse:null,acheteur:"Acheteur test",prixDefinitifHT:1710.25,notes:"Poids payable après réfaction"}};
@@ -50,4 +50,17 @@ test("pas de comparaison entre poids payables et autres poids saisis",()=>{
   const peers=[{...r,key:"a",pjv:1000,saleBasis:"recorded" as const},{...r,key:"b",pjv:1100,saleBasis:"recorded" as const},{...r,key:"c",pjv:1200,saleBasis:"recorded" as const}];
   assert.equal(compareCalf(r,peers).delta,null);
   assert.equal(compareCalf({...r,saleBasis:"recorded"},peers).delta,null);
+});
+
+test("aucune recette attribuée à deux mères quand le lien est incertain",()=>{
+  const rival={...mother,id:"m2"};
+  const ambiguity=ambiguousMaternalLinks([mother,rival]);
+  assert.equal(ambiguity.has(calf.id),true);
+  assert.equal(career(mother,d(1000),"career",ambiguity).revenueHT,null);
+  assert.equal(career(rival,d(1000),"career",ambiguity).measured.length,0);
+  const known={...calf,mereId:mother.id};
+  const verified={...mother,veaux:[known],velagesVache:[{...v,veau:known,veauxDetails:[{...v.veauxDetails[0],animal:known},v.veauxDetails[1]]}]};
+  const wrong={...verified,id:"m2"};
+  assert.equal(career(verified,d(1000)).revenueHT,1710.25);
+  assert.equal(career(wrong,d(1000)).revenueHT,null);
 });
