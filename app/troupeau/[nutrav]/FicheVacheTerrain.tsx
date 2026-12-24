@@ -922,7 +922,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
     <div className={ficheTerrainEssai && onglet !== "sante" ? "mx-auto min-h-screen max-w-5xl bg-[#faf8f4]" : ficheTerrainEssai && onglet === "sante" ? "mx-auto min-h-screen max-w-6xl bg-gray-50" : "max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto min-h-screen bg-gray-50"}>
       {/* Header */}
       {ficheTerrainEssai ? (
-        <header className={`relative isolate mx-2 mt-2 rounded-2xl p-3 text-white sm:mx-3 sm:p-5 ${sortieAffichee ? "bg-neutral-700" : "bg-[#005449]"}`}>
+        <header className={`relative isolate mx-2 mt-2 rounded-2xl p-3 text-white max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:gap-x-2 max-md:gap-y-2 sm:mx-3 sm:p-5 ${sortieAffichee ? "bg-neutral-700" : "bg-[#005449]"}`}>
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-2xl">
             <svg viewBox="0 0 1100 180" preserveAspectRatio="none" className="h-full w-full">
               <defs>
@@ -936,10 +936,10 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
               <path fill="url(#val)" d="M640 180Q870 69 1100 180Z"/>
             </svg>
           </div>
-          <div className="grid grid-cols-[auto_minmax(0,1fr)_fit-content(36%)] items-center gap-2 max-md:has-[form]:grid-cols-[auto_minmax(0,1fr)] sm:gap-4 md:grid-cols-[auto_minmax(0,1fr)_fit-content(45%)] md:pr-44">
-            <BackButton className="justify-self-start rounded-full border border-white/80 p-1.5 text-white hover:bg-white/20" />
-            <h2 className="flex min-w-0 items-center gap-2 sm:gap-5">
-              <svg viewBox="0 0 120 108" role="img" aria-label={animal.numeroNational || animal.nutrav} className="w-[clamp(50px,15vw,80px)] shrink-0 -rotate-6 drop-shadow-sm sm:w-28">
+          <div className="max-md:contents md:grid md:grid-cols-[auto_minmax(0,1fr)_fit-content(45%)] md:items-center md:gap-4 md:pr-44">
+            <BackButton className="justify-self-start rounded-full border border-white/80 p-1.5 text-white hover:bg-white/20 max-md:absolute max-md:left-3 max-md:top-3 max-md:z-10" />
+            <h2 className="flex min-w-0 items-center gap-2 max-md:col-span-full max-md:min-h-16 max-md:pl-10 sm:gap-5">
+              <svg viewBox="0 0 120 108" role="img" aria-label={animal.numeroNational || animal.nutrav} className="w-[clamp(50px,15vw,80px)] shrink-0 -rotate-6 drop-shadow-sm max-md:w-16 sm:w-28">
                 <path fill="#edfa83" fillRule="evenodd" d="M45 15Q48 3 60 3T75 15Q78 29 106 35Q118 37 118 50V93Q118 105 106 105H14Q2 105 2 93V50Q2 37 14 35Q42 29 45 15ZM55 17a5 5 0 1 0 10 0a5 5 0 1 0-10 0"/>
                 <g textAnchor="middle" fill="#062f29" fontWeight="800">
                   {animal.numeroNational && <text x="60" y="52" fontSize="15" textLength="87" lengthAdjust="spacingAndGlyphs">{(animal.numeroNational.endsWith(animal.nutrav) ? animal.numeroNational.slice(0,-animal.nutrav.length) : animal.numeroNational).replace(/^FR/,"FR ")}</text>}
@@ -954,7 +954,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
                   {animal.nobovi?.trim() && <span className="[overflow-wrap:anywhere] text-xl font-extrabold tracking-tight first-letter:uppercase sm:text-4xl">{animal.nobovi.trim().toLocaleLowerCase("fr")}</span>}
                 </span>
                 <span className="flex flex-wrap items-center gap-1.5 text-xs font-medium sm:text-base">{animal.statut === "ACTIF" && !sortieAffichee ? <CategorieButton bandeau nutrav={animal.nutrav} sexbov={animal.sexbov} danais={animal.danais.toISOString()} estGenisse={animal.estGenisse} categorie={animal.categorie}/> : (sortieAffichee?.categorieLabel ?? getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie))}{!sortieAffichee && ` · ${formatAge(animal.danais)}`}</span>
-                {statutSortie}
+                {statutSortie && <span className="hidden md:contents">{statutSortie}</span>}
                 {!sortieAffichee && isFemelle && etat && (
                 <Link href={tabHref("reproduction")} className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs sm:text-sm font-semibold leading-5 hover:underline underline-offset-2 ${
                   retard > 0 ? "bg-red-900 text-white" :
@@ -968,16 +968,17 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
               )}
               </span>
             </h2>
-            <div className="min-w-0 max-md:has-[form]:col-span-full">{postItFiche}</div>
+            {statutSortie && <div className="col-span-full min-w-0 md:hidden [&>span]:flex [&>span]:w-full [&>span]:bg-white/10 [&>span]:text-white">{statutSortie}</div>}
+            <div className="min-w-0 max-md:col-start-1 max-md:has-[form]:col-span-full max-md:has-[form]:w-full">{postItFiche}</div>
           </div>
-          <div className="relative mt-2 flex flex-wrap items-center justify-end gap-2 pt-11 md:static md:mt-0 md:pt-0">
+          <div className={`relative flex min-w-0 flex-wrap items-center justify-end gap-2 max-md:has-[details[open]]:col-span-full md:static ${!sortieAffichee && onglet !== "identite" && animal.demandesEchographie.length > 0 ? "max-md:col-span-full" : "max-md:col-start-2 max-md:has-[details[open]]:col-start-1"}`}>
 
             {animal.statut === "ACTIF" && <details className="group/saisie open:w-full">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-xl bg-[#edfa83] px-4 text-sm font-bold text-emerald-950 hover:bg-lime-100 absolute right-12 top-0 md:right-16 md:top-12 [&::-webkit-details-marker]:hidden"><Plus size={18} className="group-open/saisie:rotate-45"/>Saisir</summary>
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-xl bg-[#edfa83] px-4 text-sm font-bold text-emerald-950 hover:bg-lime-100 md:absolute md:right-16 md:top-12 [&::-webkit-details-marker]:hidden"><Plus size={18} className="group-open/saisie:rotate-45"/>Saisir</summary>
               <div className="mt-2 rounded-xl bg-[#00443b] p-2">{saisiesAnimal}</div>
             </details>}
             <details className="open:w-full">
-              <summary aria-label="Options de la fiche" title="Options de la fiche" className={`flex size-11 cursor-pointer list-none items-center justify-center rounded-full bg-emerald-950/30 hover:bg-emerald-950/60 absolute right-0 top-0 md:right-3 [&::-webkit-details-marker]:hidden ${sortieAffichee ? "md:top-auto md:bottom-3" : "md:top-12"}`}><Ellipsis size={26}/></summary>
+              <summary aria-label="Options de la fiche" title="Options de la fiche" className={`flex size-11 cursor-pointer list-none items-center justify-center rounded-full bg-emerald-950/30 hover:bg-emerald-950/60 md:absolute md:right-3 [&::-webkit-details-marker]:hidden ${sortieAffichee ? "md:top-auto md:bottom-3" : "md:top-12"}`}><Ellipsis size={26}/></summary>
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white p-3 text-emerald-950">
                 <span className="text-sm">N° national · {animal.numeroNational ?? "à compléter"}</span>
                 {outilsFiche}
