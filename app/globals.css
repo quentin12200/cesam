@@ -108,3 +108,6 @@ body {
     }
   }
 }
+
+/* Fiches : le menu général et les onglets partagent le défilement de la page. */
+.cesam-shell-main:has(nav[data-animal-tabs]) { overflow: visible; }

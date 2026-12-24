@@ -1,12 +1,30 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logAction } from "@/lib/action-log";
+import { getAuthorizedEmail } from "@/lib/cesam-auth";
 import { getAttenteInfoForTraitement, delaisInconnus } from "@/lib/withdrawal";
 import { uniqueAnimalIds, claimAnimalForExit } from "@/lib/grouped-sale";
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
+    // Export privé en lecture seule pour rapprocher les ventes historiques.
+    if (searchParams.get("export") === "rapprochement") {
+      if (!await getAuthorizedEmail(request.headers.get("cookie"))) return NextResponse.json({error:"Non autorisé"}, {status:401});
+      const animaux = await prisma.animal.findMany({
+        select:{id:true,nutrav:true,nunati:true,numeroNational:true,sexbov:true,statut:true,danais:true,
+          mere:{select:{nunati:true,numeroNational:true}},
+          sortie:{select:{type:true,date:true,modeVente:true,poids:true,poidsVif:true,poidsVifVente:true,poidsCarcasse:true,prixKilo:true,prixKgVif:true,prixKgCarcasse:true,prixDefinitifHT:true,dateDebutEngr:true,acheteur:true}}
+        },
+        orderBy:{nutrav:"asc"},
+      });
+      const day=new Date().toISOString().slice(0,10);
+      return new NextResponse(JSON.stringify({animaux}), {headers:{
+        "Content-Type":"application/json; charset=utf-8",
+        "Content-Disposition":`attachment; filename="cesam-rapprochement-ventes-${day}.json"`,
+        "Cache-Control":"private, no-store", "X-Content-Type-Options":"nosniff"
+      }});
+    }
     const annee = searchParams.get("annee");
     const type = searchParams.get("type");
 
