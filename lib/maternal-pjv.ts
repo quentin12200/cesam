@@ -32,14 +32,17 @@ export function measure(c:Calf) {
 }
 type Birth = {date:Date;qualificatif:string;sousType:string|null;nombreVeaux:number;jumeaux:boolean;
   veauxDetails:{statut:string}[]};
-export function births(events:Birth[]) {
+export function births<T extends Birth>(events:T[]) {
   const list=events.filter(v=>v.qualificatif!=="AVORTEMENT").sort((a,b)=>+a.date-+b.date);
   const intervals=list.slice(1).map((v,i)=>day(v.date)-day(list[i].date)).filter(d=>d>0);
   const born=list.reduce((n,v)=>n+Math.max(v.nombreVeaux,v.jumeaux?2:1,v.veauxDetails.length),0);
   const dead=list.reduce((n,v)=>n+(v.veauxDetails.length ? v.veauxDetails.filter(d=>d.statut==="MORT_NE").length :
     ["MORT_NEE","MORT_NE","MORT_NÉE"].includes(v.qualificatif)?1:0),0);
+  const unknown=list.reduce((n,v)=>n+v.veauxDetails.filter(d=>d.statut==="INCONNU").length,0);
+  const knownBirths=born-unknown;
+  const twins=list.filter(v=>v.jumeaux || v.nombreVeaux===2 || v.veauxDetails.length===2).length;
   const known=list.filter(v=>["NORMAL","DIFFICILE"].includes(v.qualificatif));
   const normal=known.filter(v=>v.qualificatif==="NORMAL").length;
-  return {list, born,dead,known:known.length,normal,ivv:mean(intervals),
-    easy:known.length?normal/known.length:null, loss:born?dead/born:null, abortions:events.length-list.length};
+  return {list, born,dead,unknown,knownBirths,alive:knownBirths-dead,twins,intervals,known:known.length,normal,ivv:mean(intervals),
+    easy:known.length?normal/known.length:null, loss:knownBirths?dead/knownBirths:null, abortions:events.length-list.length};
 }
