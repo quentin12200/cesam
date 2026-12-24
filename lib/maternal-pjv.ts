@@ -32,7 +32,7 @@ export function measure(c:Calf) {
 }
 type Birth = {date:Date;qualificatif:string;sousType:string|null;nombreVeaux:number;jumeaux:boolean;
   veauxDetails:{statut:string}[]};
-export function births(events:Birth[]) {
+export function births<T extends Birth>(events:T[]) {
   const list=events.filter(v=>v.qualificatif!=="AVORTEMENT").sort((a,b)=>+a.date-+b.date);
   const intervals=list.slice(1).map((v,i)=>day(v.date)-day(list[i].date)).filter(d=>d>0);
   const born=list.reduce((n,v)=>n+Math.max(v.nombreVeaux,v.jumeaux?2:1,v.veauxDetails.length),0);
