@@ -7,6 +7,7 @@ const groups = [
     title: "Filiations et reproducteurs",
     description: "Contrôler les liens entre les animaux et leurs reproducteurs.",
     tools: [
+      { href: "/config/coulisses/import-synel", title: "Importer l’historique Synel", description: "Comparer les vêlages d’avant mai 2026 et ajouter ceux qui manquent." },
       { href: "/config/coulisses/peres", title: "Tableau des pères", description: "Consulter les descendants et corriger manuellement les noms." },
       { href: "/taureaux/controle", title: "Contrôle des pères", description: "Consulter les filiations et les contradictions existantes." },
       { href: "/taureaux/controle/anciens-velages", title: "Anciens pères de vêlage", description: "Diagnostic en lecture seule des anciennes saisies." },

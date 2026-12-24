@@ -14,7 +14,7 @@ export default async function MaternalPerformance({id}:{id:string}) {
   const herd=await prisma.animal.findMany({
     where:{sexbov:"F",OR:[{id},{statut:"ACTIF",OR:[{velagesVache:{some:{}}},{veaux:{some:{}}}]}]},
     select:{id:true,veaux:{select:calf},velagesVache:{select:{
-      date:true,qualificatif:true,sousType:true,nombreVeaux:true,jumeaux:true,
+      date:true,qualificatif:true,sousType:true,nombreVeaux:true,jumeaux:true,notes:true,
       veau:{select:calf},veauxDetails:{select:{statut:true,animal:{select:calf}}}
     }}}
   });
@@ -25,6 +25,7 @@ export default async function MaternalPerformance({id}:{id:string}) {
     const sold=calves.filter(c=>c.sold);
     const sales=sold.filter(c=>c.atSale && c.pjv!==null);
     return {id:m.id,calves,sold,sales,...births(m.velagesVache),
+      deathsAfterBirth:[...unique.values()].filter(c=>c.sortie?.type==="MORT" && +c.sortie.date>+c.danais).length,
       pjv:mean(sales.map(c=>c.pjv!)),age:mean(sold.flatMap(c=>c.age && c.age>0?[c.age]:[])),
       weight:mean(sales.map(c=>c.kg!))};
   });
@@ -37,7 +38,7 @@ export default async function MaternalPerformance({id}:{id:string}) {
   const peers=mothers.filter(row=>row!==m).flatMap(row=>row.calves);
   return <div className="space-y-3 text-sm text-slate-800 tabular-nums">
     <section className="rounded-2xl bg-emerald-950 p-4 text-white">
-      <h2 className="font-semibold text-emerald-100">Poids par jour de vie à la vente</h2>
+      <h2 className="font-semibold text-emerald-100">Poids des veaux par jour de vie à la vente</h2>
       <div className="my-2 text-3xl font-bold">{m.pjv===null?"À compléter":fmt(m.pjv," g/j")}</div>
       <p>{m.sales.length} sur {m.sold.length} veaux vendus avec poids vif vérifiable</p>
       {m.sales.length<2 && <p className="mt-2 text-amber-200">Recul limité pour classer la croissance.</p>}
@@ -59,15 +60,44 @@ export default async function MaternalPerformance({id}:{id:string}) {
     </section>
     <section className={panel}>
       <h2 className="text-base font-bold">{m.list.length} vêlage(s) · {m.born} veau(x) né(s)</h2>
-      {([["Normaux",m.normal,m.known],["Difficiles",m.known-m.normal,m.known],["Mort-nés",m.dead,m.born]] as const).map(([label,n,d])=>
+      {([["Normaux",m.normal,m.known],["Difficiles",m.known-m.normal,m.known],["Mort-nés",m.dead,m.knownBirths]] as const).map(([label,n,d])=>
         <p key={label} className="flex justify-between pt-2"><span>{label}</span><b>{rate(n,d)}</b></p>)}
+      <p className="flex justify-between pt-2"><span>Nés vivants renseignés</span><b>{m.alive}</b></p>
+      <p className="flex justify-between pt-2"><span>Morts après la naissance</span><b>{m.deathsAfterBirth}</b></p>
+      <p className="flex justify-between pt-2"><span>Vêlages gémellaires</span><b>{m.twins}</b></p>
+      {m.unknown>0 && <p className="flex justify-between pt-2"><span>Statut à la naissance inconnu</span><b>{m.unknown}</b></p>}
+      <p className="flex justify-between pt-2"><span>Dernier IVV</span><b>{fmt(m.intervals.at(-1) ?? null," j")}</b></p>
+      <p className="flex justify-between pt-2"><span>IVV moyen · {m.intervals.length} intervalle(s)</span><b>{fmt(m.ivv," j")}</b></p>
       {Object.entries(causes).map(([code,label])=>{
         const n=m.list.filter(v=>v.sousType===code).length;
         return n>0 && <p key={code} className="flex justify-between pt-2"><span>{label}</span><b>{rate(n,m.list.length)}</b></p>;
       })}
       {m.abortions>0 && <p>Avortements hors calcul · {m.abortions}</p>}
-      <p className="mt-3 text-xs text-slate-500">Difficulté sur les vêlages qualifiés. Précisions sur tous les vêlages. Mort-nés sur les veaux nés, jumeaux compris.</p>
+      <p className="mt-3 text-xs text-slate-500">Difficulté sur les vêlages qualifiés. Précisions sur tous les vêlages. Le taux de mort-nés porte sur les statuts de naissance renseignés.</p>
     </section>
+    {m.list.length>0 && <section className={panel}>
+      <h2 className="text-base font-bold">Historique des vêlages</h2>
+      {(() => {
+        const dates = [...m.list].reverse();
+        const renderDate = (event: typeof dates[number], index: number) => {
+          const earlier = dates[index+1];
+          const interval = earlier ? Math.round((+event.date - +earlier.date)/86_400_000) : null;
+          return <li key={index} className="border-b border-slate-100 py-2">
+            <time dateTime={event.date.toISOString().slice(0,10)}>{event.date.toLocaleDateString("fr-FR",{timeZone:"UTC"})}</time>
+            {" · "}{Math.max(event.nombreVeaux,event.jumeaux?2:1,event.veauxDetails.length)} veau(x)
+            {interval ? " · IVV " + interval + " j" : ""}
+            {event.notes?.startsWith("Historique Synel") && <span className="block text-xs text-slate-600">{event.notes}</span>}
+          </li>;
+        };
+        return <>
+          <ul>{dates.slice(0,3).map(renderDate)}</ul>
+          {dates.length>3 && <details className="mt-2">
+            <summary className="cursor-pointer font-semibold">Voir les {dates.length-3} vêlages précédents</summary>
+            <ul>{dates.slice(3).map((event,index)=>renderDate(event,index+3))}</ul>
+          </details>}
+        </>;
+      })()}
+    </section>}
     {[true,false].map(sold=><section key={String(sold)} className={panel}>
       <h2 className="text-base font-bold">{sold?"Veaux vendus":"En cours · dernière pesée"}</h2>
       {!m.calves.some(c=>c.sold===sold) && <p className="pt-2 text-slate-500">Aucun veau dans ce groupe.</p>}
