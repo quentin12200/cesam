@@ -945,7 +945,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
               </svg>
               <span className="flex min-w-0 flex-col items-start gap-1">
                 {animal.nobovi?.trim() && <span className="[overflow-wrap:anywhere] text-xl font-extrabold tracking-tight first-letter:uppercase sm:text-4xl">{animal.nobovi.trim().toLocaleLowerCase("fr")}</span>}
-                <span className="text-xs font-medium sm:text-base">{getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie)}{!sortieAffichee && ` · ${formatAge(animal.danais)}`}</span>
+                <span className="text-xs font-medium sm:text-base">{sortieAffichee?.categorieLabel ?? getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie)}{!sortieAffichee && ` · ${formatAge(animal.danais)}`}</span>
                 {statutSortie}
                 {!sortieAffichee && isFemelle && etat && (
                 <Link href={tabHref("reproduction")} className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs sm:text-sm font-semibold leading-5 hover:underline underline-offset-2 ${
@@ -998,7 +998,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${getCategorieColor(getCategorie(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie))}`}>
-                {getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie)}
+                {sortieAffichee?.categorieLabel ?? getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie)}
               </span>
               {statutSortie || <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">{formatAge(animal.danais)}</span>}
               <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">{animal.sexbov === "F" ? "Femelle" : "Mâle"}</span>
@@ -1066,6 +1066,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
 
       <div className="p-3 space-y-3">
         {onglet === "performances" && suiviEngraissement}
+        {onglet === "performances" && sortieAffichee?.poidsJourVieVente != null && <section className="rounded-2xl bg-white p-4 text-emerald-950 shadow-sm"><h2 className="text-sm font-bold">Poids par jour de vie à la vente</h2><p className="mt-1 text-2xl font-black tabular-nums">{sortieAffichee.poidsJourVieVente.toLocaleString("fr-FR")} <span className="text-sm">g/j</span></p><p className="text-xs text-slate-600">Poids vif de vente rapporté au nombre de jours de vie.</p></section>}
         {ficheTerrainEssai && onglet === "performances" && (aDesProduits ? <MaternalPerformance id={animal.id} /> :
           <section className="rounded-2xl bg-white p-4 text-sm text-slate-800 shadow-sm">
             <h2 className="text-lg font-bold text-emerald-950">Croissance individuelle</h2>
@@ -1081,15 +1082,17 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
         {/* ─── ONGLET IDENTITÉ ─── */}
         {onglet === "identite" && (
           <>
-            {ficheTerrainEssai && <div className="grid [&_#actions-essentielles]:scroll-mt-64 gap-2 sm:grid-cols-2">
+            {ficheTerrainEssai && <div className={`grid [&_#actions-essentielles]:scroll-mt-64 gap-2 ${sortieAffichee ? "" : "sm:grid-cols-2"}`}>
               <section className="rounded-2xl bg-white px-4 py-3 shadow-sm text-emerald-950">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <h3 className="text-xl font-bold tracking-tight">L’essentiel</h3>
-                  {animal.tarieFaite && <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-bold">Tarie{animal.dateTarie && " le " + formatDate(animal.dateTarie)}</span>}
+                  <h3 className="text-xl font-bold tracking-tight">{sortieAffichee ? "Bilan de vie" : "L’essentiel"}</h3>
+                  {!sortieAffichee && animal.tarieFaite && <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-bold">Tarie{animal.dateTarie && " le " + formatDate(animal.dateTarie)}</span>}
                 </div>
                 {suiviEngraissement}
+                {sortieAffichee?.poidsJourVieVente != null && <Link href={tabHref("performances")} className="mb-2 flex min-h-14 flex-wrap items-center justify-between gap-2 rounded-xl bg-[#edf4ee] px-3 py-2"><span className="text-sm font-semibold">Poids par jour de vie à la vente</span><strong className="text-xl tabular-nums">{sortieAffichee.poidsJourVieVente.toLocaleString("fr-FR")} <span className="text-xs">g/j</span></strong></Link>}
+                {sortieAffichee && aDesProduits && ivvMoyen != null && ivvMoyen > 0 && <Link href={tabHref("performances")} className="mb-2 flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-xl bg-[#edf4ee] px-3 py-2"><span className="text-sm font-semibold">IVV moyen</span><strong className="text-xl tabular-nums">{ivvMoyen} <span className="text-xs">j</span></strong></Link>}
                 {!aDesProduits && <p className="text-sm">Naissance le {formatDate(animal.danais)}{animal.dateSevrage && " · Sevrage le " + formatDate(animal.dateSevrage)}</p>}
-                {isFemelle && <Link href={tabHref("reproduction")} className="block rounded-lg hover:underline">
+                {isFemelle && !sortieAffichee && <Link href={tabHref("reproduction")} className="block rounded-lg hover:underline">
                   {termeTerrain && joursAvantTermeTerrain !== null && <p className="text-lg font-bold">Terme le {formatDate(termeTerrain)}</p>}
                   {lastCalving && joursAvantTermeTerrain === null && <p className="text-base font-bold">Dernier vêlage le {formatDate(lastCalving)}</p>}
                   {currentBreeding?.date && joursAvantTermeTerrain !== null && <p className="text-sm">
@@ -1121,7 +1124,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
                                       {veau.sortie?.type === "MORT" ? (
                                         <span className="ml-auto"><AnimalDeathStatus date={veau.sortie.date} naissance={veau.danais} femelle={veau.sexbov === "F"} /></span>
                                       ) : (
-                                        <span className="ml-auto text-xs text-slate-600">{(veau.sexbov === "M" || veau.sexbov === "F") && `${veau.sexbov} · `}{formatAgeTerrain(veau.danais)} · né le {formatDate(veau.danais)}</span>
+                                        <span className="ml-auto text-xs text-slate-600">{(veau.sexbov === "M" || veau.sexbov === "F") && `${veau.sexbov} · `}{veau.statut === "ACTIF" ? `${formatAgeTerrain(veau.danais)} · né le ${formatDate(veau.danais)}` : veau.sortie ? `${["ELEVAGE","BOUCHERIE"].includes(veau.sortie.type) ? (veau.sexbov === "F" ? "Vendue" : "Vendu") : (veau.sexbov === "F" ? "Sortie" : "Sorti")} le ${formatDate(veau.sortie.date)} à ${formatAgeTerrain(veau.danais, veau.sortie.date)}` : `${veau.sexbov === "F" ? "Sortie" : "Sorti"} · date non renseignée`}</span>
                                       )}
                                     </Link>
                                   </li>
@@ -1144,7 +1147,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
                     </Link>
                   ))}
                 </div>}
-                {(dateMesure || animal.groupe?.nom) && <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm">
+                {!sortieAffichee && (dateMesure || animal.groupe?.nom) && <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm">
                   {derniereMesure && ageMesure && dateMesure &&
                     <a href="#historique-pesees" className="inline-flex min-h-10 items-center gap-2 hover:underline" title={"Pesée du "+dateMesure.split("-").reverse().join("/")}>
                       <span className={`size-2.5 rounded-full ${ageMesure.couleur}`} aria-hidden="true"/>
@@ -1155,7 +1158,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
                   {animal.groupe?.nom && <span>{animal.groupe.nom}</span>}
                 </div>}
               </section>
-            <section aria-label="Échéances" className="rounded-2xl bg-[#e2e8ff] shadow-sm [&>div]:bg-transparent [&_li_a]:rounded-xl [&_li_a]:bg-white/70 [&_li_a]:px-3 [&_li_a_span]:no-underline [&_h4]:mb-2">
+            {!sortieAffichee && <section aria-label="Échéances" className="rounded-2xl bg-[#e2e8ff] shadow-sm [&>div]:bg-transparent [&_li_a]:rounded-xl [&_li_a]:bg-white/70 [&_li_a]:px-3 [&_li_a_span]:no-underline [&_h4]:mb-2">
                 <TerrainActions
                   echo={activeEchoRequest ? (
                 <EchoStatusBadge
@@ -1171,7 +1174,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
                   reproHref={tabHref("reproduction")}
                   traitementHref={traitementTerrainHref}
                 />
-            </section>
+            </section>}
             </div>}
             {detail && <section id="detail-soin" className="scroll-mt-32 rounded-2xl bg-white p-4 shadow-sm">
               <div className="flex items-center justify-between gap-2">
