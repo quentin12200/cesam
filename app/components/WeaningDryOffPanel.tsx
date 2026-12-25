@@ -443,7 +443,7 @@ export default function WeaningDryOffPanel({
     {key:"now",label:"À sevrer",count:pageLists.now.length},
     {key:"soon",label:"À prévoir",count:pageLists.soon.length},
     {key:"done",label:"Sevrés",count:pageLists.done.length},
-    {key:"dryOff",label:"Taries",count:dryOffHistory.length},
+    {key:"dryOff",label:"Mères taries",count:dryOffHistory.length},
   ];
 
   async function performAction(
