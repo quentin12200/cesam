@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { construireCarnetUnique, filtrerCarnetUnique } from "./carnet-unique.ts";
+import { construireCarnetUnique, filtrerCarnetUnique, construireExportCarnet } from "./carnet-unique.ts";
 import type { CarnetSanitaireRow, EvenementCarnetRow } from "./carnet-sanitaire.ts";
 const d=new Date("2026-11-20T12:00:00Z");
 const row: CarnetSanitaireRow={id:"v1",date:d,animalId:"a1",animalNutrav:"7485",animalNational:"FR00007485",animalNom:"BANOUFEE",ordonnanceNumero:null,prescripteur:null,produit:"HEPIZOVAC",dose:"4 ml",voie:"SC",motif:"VACCINATION",dateRemiseLait:null,dateRemiseViande:null};
@@ -108,3 +108,14 @@ test("plusieurs produits explicitement liés à une vaccination conservent chacu
  assert.ok(lignes.every(l=>l.commentaire==="Rappel"));
  assert.deepEqual(lignes.map(l=>l.dose),["2 ml","3 ml"]);
 });
+
+const exportV={...row,origine:"vaccination" as const,id:"vExport",produit:"VACCIN EXEMPLE",dose:"2 ml",voie:"IM"};
+const exportT={...exportV,origine:"traitement" as const,id:"tExport",motif:"Prévention",restrictionLait:"Inconnu",restrictionViande:"Inconnu"};
+const exportActe={id:"vaccination:vExport",animalId:row.animalId,nutrav:row.animalNutrav,nom:row.animalNom,date:d,produit:"VACCIN EXEMPLE",medicamentId:"produit",source:"Vaccination + Traitement" as const,ordonnanceNumero:null,executant:null,protocoleNom:null,etapeNom:null};
+test("export complet et sélection : une paire concordante, motif et délais préservés",()=>{
+ for(const q of [undefined,"vaccin exemple","prévention"]){const l=construireExportCarnet([exportT,exportV],[exportActe],"animal",q);assert.equal(l.length,1);assert.equal(l[0].motif,"Prévention");assert.equal(l[0].restrictionViande,"Inconnu");assert.equal(l[0].dose,"2 ml");}
+});
+test("export : ne pas cacher des doses, voies ou ordonnances incompatibles",()=>{
+ for(const [v,t] of [[exportV,{...exportT,dose:"4 ml"}],[exportV,{...exportT,voie:"SC"}],[{...exportV,ordonnanceNumero:"A"},{...exportT,ordonnanceNumero:"B"}]])assert.equal(construireExportCarnet([v,t],[exportActe],"animal").length,2);
+});
+test("export : deux lignes traitement le même jour ne sont pas dédupliquées arbitrairement",()=>{assert.equal(construireExportCarnet([exportV,exportT,{...exportT,id:"t2"}],[exportActe],"chrono").length,3);});
