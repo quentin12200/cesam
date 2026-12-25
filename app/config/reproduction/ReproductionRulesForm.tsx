@@ -178,6 +178,15 @@ export default function ReproductionRulesForm({ initial }: { initial: Reproducti
       <div className="rounded-xl border border-green-200 bg-green-50 p-3 text-sm font-semibold text-green-900">Ces réglages seront utilisés par le cycle reproductif, les alertes, les listes et l’accueil.</div>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <h2 className="font-extrabold text-slate-900">Entrée des génisses en reproduction</h2>
+        <label className="mt-3 block text-sm font-semibold text-slate-700">Âge à partir duquel afficher le suivi repro
+          <select aria-label="Âge d’entrée en reproduction" value={config.heiferEntryAgeMonths} onChange={(e)=>setConfig(current=>({...current,heiferEntryAgeMonths:e.target.value==="12"?12:24}))} className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm sm:w-56">
+            <option value={12}>12 mois</option><option value={24}>24 mois</option>
+          </select>
+        </label>
+        <p className="mt-2 text-xs text-slate-500">Avant cet âge, aucun statut de gestation n’est affiché par défaut. Les saillies, vêlages et demandes d’échographie réellement enregistrés restent visibles. Ce réglage ne change pas les catégories ou les lots.</p>
+      </section>
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <SectionHeader title="Durées principales" summary={`${config.phases.length} phases fondamentales · aucune suppression possible`} onRestore={() => restoreSection("phases")} />
         <div className="mt-3 space-y-2">
           {config.phases.map((phase) => (

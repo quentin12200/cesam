@@ -2,21 +2,22 @@ import "server-only";
 import { effectiveManualReproduction } from "@/lib/calving-reproduction-reset";
 
 import { prisma } from "@/lib/prisma";
-import { addDays, differenceInDays, subMonths } from "date-fns";
+import { addDays, differenceInDays } from "date-fns";
 import { syncAutomaticEchoRequests } from "@/lib/echo-requests";
 import { getCurrentCycleBreeding } from "@/lib/current-reproduction-cycle";
 import { getEchoListEntryDays, getEchoListStatus } from "@/lib/echo-list-status";
 import { parseReproductionRules } from "@/lib/reproduction-rules";
+import { reproductionEntryCutoff } from "@/lib/reproduction-entry";
 
 export async function getReproductionListData(synchronize=true) {
   if(synchronize)await syncAutomaticEchoRequests();
   const now = new Date();
-  const dateMin24Mois = subMonths(now, 24);
   const storedRules = await prisma.exploitationConfig.findUnique({
     where: { id: "singleton" },
     select: { reproductionRulesJson: true, reproReposObjectifJours: true },
   }).catch(() => null);
   const rules = parseReproductionRules(storedRules?.reproductionRulesJson);
+  const dateEntreeRepro = reproductionEntryCutoff(now,rules.heiferEntryAgeMonths);
   const echoListEnabled = rules.phases.find((phase) => phase.id === "echo_due")?.enabledAlert ?? true;
   const echoEntryDays = getEchoListEntryDays(rules.echoTiming);
 
@@ -34,9 +35,9 @@ export async function getReproductionListData(synchronize=true) {
         {
           // Les antécédents reproductifs et demandes explicites priment sur l'âge.
           OR: [
-            { danais: { lte: dateMin24Mois } },
+            { danais: { lte: dateEntreeRepro } },
             { velagesVache: { some: {} } },
-            { saillies: { some: { gestation: { isNot: null } } } },
+            { saillies: { some: {} } },
             { demandesEchographie: { some: { etat: "A_FAIRE", origine: "MANUELLE" } } },
             { aEchographier: true },
           ],

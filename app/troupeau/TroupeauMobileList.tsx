@@ -175,7 +175,7 @@ export default function TroupeauMobileList({
         const categoryLabel = getCategorieLabel(animal.sexbov, birthDate, animal.estGenisse, animal.categorie);
         const categoryColor = getCategorieColor(category);
         const reproduction: EtatGestation | null =
-          ["VACHE", "MOYENNE_GENISSE", "GRANDE_GENISSE", "A_ENGRAISSER"].includes(category)
+          (animal.reproEligible ?? ["VACHE", "MOYENNE_GENISSE", "GRANDE_GENISSE", "A_ENGRAISSER"].includes(category))
             ? animal.reproductionEtatManuel ?? getEtatGestation(
                 animal.saillieDate ? new Date(animal.saillieDate) : null,
                 animal.gestationEtat,

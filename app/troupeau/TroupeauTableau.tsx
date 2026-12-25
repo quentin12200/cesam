@@ -27,6 +27,7 @@ export interface AnimalRow {
   danais: string;
   sexbov: string;
   estGenisse: boolean;
+  reproEligible?: boolean;
   aEchographier: boolean;
   reproductionEtatManuel: EtatGestation | null;
   reproductionEtatPrecedent: EtatGestation | null;
@@ -154,7 +155,7 @@ export default function TroupeauTableau({ animaux, postCalvingRestDays }: Props)
       animal.categorie,
     );
     return animal.sexbov === "F"
-      && ["VACHE", "MOYENNE_GENISSE", "GRANDE_GENISSE", "A_ENGRAISSER"].includes(category);
+      && (animal.reproEligible ?? ["VACHE", "MOYENNE_GENISSE", "GRANDE_GENISSE", "A_ENGRAISSER"].includes(category));
   });
   const eligibleIds = new Set(eligibleAnimals.map((animal) => animal.id));
   const allEligibleSelected = eligibleAnimals.length > 0
@@ -375,7 +376,7 @@ export default function TroupeauTableau({ animaux, postCalvingRestDays }: Props)
               const catColor = getCategorieColor(cat);
 
               const etat: EtatGestation | null =
-                ["VACHE", "MOYENNE_GENISSE", "GRANDE_GENISSE", "A_ENGRAISSER"].includes(cat)
+                (animal.reproEligible ?? ["VACHE", "MOYENNE_GENISSE", "GRANDE_GENISSE", "A_ENGRAISSER"].includes(cat))
                   ? (animal.gestationTermineeParVelage ? null : animal.reproductionEtatManuel) ?? getEtatGestation(
                       animal.saillieDate ? new Date(animal.saillieDate) : null,
                       animal.gestationEtat ?? null,
