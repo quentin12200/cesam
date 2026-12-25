@@ -9,7 +9,9 @@ export const maxDuration=60;
 const headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"};
 const erreur=(message:string,status:number)=>Response.json({error:message},{status,headers});
 export async function POST(request:Request){
- if(!await getAuthorizedEmail(request.headers.get("cookie")))return erreur("Connexion requise",401);
+ const email=await getAuthorizedEmail(request.headers.get("cookie"));
+ if(!email)return erreur("Connexion requise",401);
+ if(email!=="gaec.cesam@gmail.com")return erreur("Sauvegarde réservée au compte du GAEC.",403);
  if(request.headers.get("origin")!==new URL(request.url).origin)return erreur("Origine non autorisée",403);
  if(!request.headers.get("content-type")?.startsWith("application/json")||Number(request.headers.get("content-length")??0)>4096)return erreur("Requête invalide",400);
  let key;

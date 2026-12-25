@@ -5,6 +5,9 @@ import { capture,references,collectDocuments } from "@/lib/sauvegarde-integrale-
 
 type ReferenceRow = { id: string; photoUrl?: string | null; photoUrls?: string | null; documentUrl?: string | null; documentUrls?: string | null; photos?: string | null };
 const MAX_BYTES=32*1024*1024;
+function deadline<T>(promise:Promise<T>,ms:number):Promise<T>{
+ let timer:ReturnType<typeof setTimeout>;return Promise.race([promise,new Promise<T>((_,reject)=>{timer=setTimeout(()=>reject(new Error("Délai dépassé")),ms);})]).finally(()=>clearTimeout(timer));
+}
 const required=["Animal","Velage","VeauVelage","Traitement","Vaccination","ActionLog","Sortie","VenteHistorique","Ordonnance","ExtractionOrdonnance","EvenementSanitaire"];
 export async function collecterSauvegardeIntegrale(){
  const started=Date.now();
@@ -26,10 +29,10 @@ export async function collecterSauvegardeIntegrale(){
   if(remaining<=0||Date.now()-started>42000)throw new Error("Limite de sauvegarde");
   const bucket=getAdminStorageBucket();
   const file=bucket.file(key);
-  const [meta]=await file.getMetadata();
+  const [meta]=await deadline(file.getMetadata(),Math.max(1000,Math.min(5000,45000-(Date.now()-started))));
   const size=Number(meta.size),generation=String(meta.generation??"");
   if(!Number.isSafeInteger(size)||size<0||size>remaining||!generation||!Number.isSafeInteger(Number(generation)))throw new Error("Objet trop volumineux ou non vérifiable");
-  const [data]=await bucket.file(key,{generation:Number(generation)}).download({validation:"crc32c"});
+  const [data]=await deadline(bucket.file(key,{generation:Number(generation)}).download({validation:"crc32c"}),Math.max(1000,Math.min(10000,50000-(Date.now()-started))));
   if(data.length!==size)throw new Error("Objet incomplet");
   return {data,generation,contentType:meta.contentType??null};
  },MAX_BYTES);
