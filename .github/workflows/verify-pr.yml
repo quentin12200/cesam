@@ -71,3 +71,5 @@ jobs:
       - run: node --test --experimental-strip-types lib/sale-weight-quality.test.ts
 
       - run: node --test --experimental-strip-types lib/maternal-herd.test.ts
+
+      - run: node --test lib/sauvegarde-integrale.test.mjs
