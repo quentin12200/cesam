@@ -49,8 +49,8 @@ export async function restoreIsolated(payload,output){
   db.exec("VACUUM INTO '"+path.join(path.resolve(output),"cesam-restore.sqlite").replace(/'/g,"''")+"'");
   const docDir=path.join(output,"pieces");fs.mkdirSync(docDir);
   const documents=payload.documents.objects.map(doc=>{const filename=hash(doc.key)+"."+({"application/pdf":"pdf","image/jpeg":"jpg","image/png":"png","image/webp":"webp"}[doc.contentType]??"bin");fs.writeFileSync(path.join(docDir,filename),Buffer.from(doc.data,"base64"),{flag:"wx"});return {key:doc.key,generation:doc.generation,sha256:doc.sha256,filename};});
-  const summary={date:payload.snapshot.date,complete:payload.complete,tables:verified.tables.map(t=>({name:t.name,count:t.rows.length})),documents,refs:payload.documents.refs,missing:payload.documents.failures};
+  const summary={date:payload.snapshot.date,scope:payload.scope??"integral",complete:payload.complete,documentsExcluded:payload.documents.excluded===true,tables:verified.tables.map(t=>({name:t.name,count:t.rows.length})),documents,refs:payload.documents.refs,missing:payload.documents.failures};
   fs.writeFileSync(path.join(output,"verification.json"),JSON.stringify(summary,null,2),{flag:"wx"});
-  return {tables:summary.tables.length,documents:documents.length,missing:summary.missing.length,complete:summary.complete};
+  return {tables:summary.tables.length,documents:documents.length,missing:summary.missing.length,complete:summary.complete,scope:summary.scope,documentsExcluded:summary.documentsExcluded};
  }finally{db.close();}
 }

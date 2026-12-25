@@ -26,7 +26,7 @@ export async function POST(request:Request){
  try{
   const payload=await collecterSauvegardeIntegrale();
   const archive=encryptArchive(payload,key);
-  const json=JSON.stringify({date:payload.snapshot.date,complete:payload.complete,tables:payload.snapshot.tables.length,documents:payload.documents.objects.length,missing:payload.documents.failures.length,archive});
+  const json=JSON.stringify({date:payload.snapshot.date,scope:payload.scope,complete:payload.complete,tables:payload.snapshot.tables.length,documents:0,missing:0,excludedReferences:payload.documents.referenceCount,archive});
   // Streaming avoids the non-streamed response limit; only encrypted content is returned.
   const encoder=new TextEncoder(),chunk=64*1024;let cursor=0;
   const stream=new ReadableStream<Uint8Array>({pull(controller){if(cursor>=json.length){controller.close();return;}controller.enqueue(encoder.encode(json.slice(cursor,cursor+chunk)));cursor+=chunk;}});
