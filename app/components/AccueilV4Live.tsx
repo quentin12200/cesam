@@ -6,6 +6,7 @@ import CalvingIcon from "@/components/CalvingIcon";
 import { WeighingIcon, UltrasoundIcon } from "@/components/CesamActionIcons";
 import { ReproductionIcon } from "@/components/TroupeauIcons";
 import Link from "next/link";
+import MomentCesam from "@/app/components/MomentCesam";
 import { lienFocusVaccin } from "@/lib/vaccine-home-focus.mjs";
 import { lireDecisionsVaccinales,echeanceVisible } from "@/lib/vaccine-agenda-decisions";
 import { ArrowUpRight, Check, ChevronLeft, ChevronRight, ClipboardList, Clock, RefreshCw, Scissors, Stethoscope, Syringe, Tag, X, Wifi, Activity, AlertTriangle, Scale } from "lucide-react";
@@ -73,7 +74,7 @@ export default function AccueilV4({ tasks, todayIso, identificationTotal=0, vacc
  return <main className="cesam-v4">
  <div className="wrap">
  <section className="hero">
-  <div className="herotop"><div className="date"><span className="live"/> {todayLabel.toUpperCase()} <span className="demo">MA JOURNÉE</span></div><button className="reset" onClick={()=>{setActive(null);router.refresh()}} aria-label="Actualiser les données"><RefreshCw size={15}/></button></div>
+  <div className="herotop"><div className="date"><span className="live"/> {todayLabel.toUpperCase()} <span className="demo">MA JOURNÉE</span></div><MomentCesam todayIso={todayIso}/><button className="reset" onClick={()=>{setActive(null);router.refresh()}} aria-label="Actualiser les données"><RefreshCw size={15}/></button></div>
   <div className="today-summary" aria-label="Actions aujourd’hui">
    <button type="button" className="summary-cell summary-link" onClick={()=>voirGroupe("velage")}><strong>{todayCount("velage")}</strong><b>{todayCount("velage")===1?"Vêlage":"Vêlages"}</b><small className={lateCount?"summary-late":""}>{lateCount?lateCount+" terme dépassé"+(lateCount>1?"s":""):"À surveiller"}</small>{lateNumbers.length>0&&<span className="summary-cow-numbers">{lateNumbers.join(" · ")}</span>}</button>
    <Link href={lienFocusVaccin({type:"aujourdhui"})} aria-label={`${todayVaccinees} animaux concernés aujourd’hui — ouvrir le tableau vaccinal`} className="summary-cell summary-link"><strong>{decisions?todayVaccinees:"–"}</strong><b>Suivi vaccins <ChevronRight size={13} aria-hidden="true"/></b><small>{decisions?(todayVaccineCount?`${todayVaccineCount} vaccin${todayVaccineCount>1?"s":""} concerné${todayVaccineCount>1?"s":""}`:"Aucun vaccin"):"Vérification des échéances"}</small></Link>
