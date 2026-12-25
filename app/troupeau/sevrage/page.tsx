@@ -1,14 +1,12 @@
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import { Scissors } from "lucide-react";
-import { formatAge, formatDate } from "@/lib/utils";
 import { differenceInDays, subDays } from "date-fns";
 
 import BackButton from "@/app/components/BackButton";
 import WeaningDryOffPanel from "@/app/components/WeaningDryOffPanel";
 import { getWeaningDryOffCandidates } from "@/lib/weaning-dry-off-data";
 import { resolveCalfMother } from "@/lib/weaning-dry-off";
-import { formatWeaningAgeDays } from "@/lib/weaning-age-display";
 // Page sans segment dynamique ni searchParams : sans cette directive, Next.js
 // la fige en HTML statique au moment du build et ne reflète plus les
 // évolutions de la base tant qu'un nouveau déploiement n'a pas lieu.
@@ -113,16 +111,8 @@ export default async function SevragePage() {
     getWeaningDryOffCandidates(),
   ]);
 
-  const ageMoyenJours =
-    veaux.length > 0
-      ? Math.round(veaux.reduce((s, v) => s + v.ageSevrageJours, 0) / veaux.length)
-      : null;
-
-  const recents = veaux.filter((v) => differenceInDays(new Date(), v.dateSevrage) <= 14);
-
   return (
-    <div className="max-w-3xl mx-auto p-4 pb-24 space-y-6">
-      {/* Header */}
+    <div className="max-w-3xl mx-auto p-3 sm:p-4 pb-24 space-y-3">
       <div className="flex flex-wrap items-center gap-3 mt-2">
         <BackButton className="p-2 bg-white rounded-lg shadow text-gray-500 hover:bg-gray-50" iconSize={18} />
         <div className="flex-1">
@@ -130,151 +120,27 @@ export default async function SevragePage() {
             <Scissors size={20} className="text-orange-600" />
             Sevrage et tarissement
           </h2>
-          <p className="text-xs text-gray-500 mt-0.5">
-            À faire, bientôt à prévoir et récemment effectués
-          </p>
         </div>
         <Link
           href="/troupeau/sevrage/impression"
-          className="w-full shrink-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-center text-sm font-semibold text-gray-800 shadow-sm sm:w-auto"
+          className="shrink-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-center text-sm font-semibold text-gray-800 shadow-sm"
         >
           🖨️ Imprimer la liste
         </Link>
       </div>
-
       <WeaningDryOffPanel
         initialCandidates={weaningDryOff.candidates}
         thresholdMonths={weaningDryOff.thresholdMonths}
+        fullPage
+        history={veaux.map(v => ({
+          id: v.id, nutrav: v.nutrav, nobovi: v.nobovi,
+          birthDate: v.danais.toISOString(), weaningDate: v.dateSevrage.toISOString(),
+          ageWeaningDays: v.ageSevrageJours, recent: differenceInDays(new Date(),v.dateSevrage)>=0 && differenceInDays(new Date(),v.dateSevrage)<=14, motherNutrav: v.mereNutrav, motherName: v.mereNobovi,
+        }))}
+        dryOffHistory={meresTariesRecemment.map(mere => ({
+          id: mere.id, nutrav: mere.nutrav, nobovi: mere.nobovi, dryOffDate: mere.dateTarie.toISOString(),
+        }))}
       />
-
-      {/* Résumé global */}
-      <div className="grid grid-cols-2 gap-3">
-        <div className="bg-white rounded-xl shadow p-4 text-center">
-          <div className="text-2xl font-bold text-gray-800">{veaux.length}</div>
-          <div className="text-xs text-gray-500 mt-1">veaux sevrés</div>
-        </div>
-        <div className="bg-white rounded-xl shadow p-4 text-center">
-          <div className="text-2xl font-bold text-orange-700">
-            {ageMoyenJours !== null ? formatWeaningAgeDays(ageMoyenJours) : "—"}
-          </div>
-          <div className="text-xs text-gray-500 mt-1">âge moyen au sevrage</div>
-        </div>
-      </div>
-
-      {veaux.length === 0 && (
-        <div className="bg-white rounded-xl shadow p-8 text-center text-gray-400 text-sm">
-          Aucun sevrage récent enregistré pour l&apos;instant.
-        </div>
-      )}
-
-      {/* Événements récents, issus des dates déjà stockées sur les animaux. */}
-      {(recents.length > 0 || meresTariesRecemment.length > 0) && (
-        <section>
-          <h3 className="text-sm font-semibold text-gray-700 mb-2 flex items-center gap-2">
-            <span className="text-base">🕐</span> Récemment effectués (14 derniers jours)
-          </h3>
-          <div className="space-y-2">
-            {recents.map((v) => (
-              <div key={v.id} className="bg-white rounded-xl shadow p-3 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <Link href={`/troupeau/${v.nutrav}`} className="hover:underline">
-                    <span className="font-mono font-bold text-green-700 text-xs bg-green-50 px-1.5 py-0.5 rounded">
-                      {v.nutrav}
-                    </span>
-                    {v.nobovi && <span className="ml-2 text-gray-800 text-sm font-medium">{v.nobovi}</span>}
-                  </Link>
-                  <div className="text-xs text-gray-500 mt-1">
-                    Sevré le {formatDate(v.dateSevrage)} à {formatAge(v.danais, v.dateSevrage)}
-                  </div>
-                </div>
-                <div className="text-right shrink-0">
-                  {v.mereNutrav ? (
-                    <Link href={`/troupeau/${v.mereNutrav}`} className="hover:underline">
-                      <span className="font-mono font-bold text-xs bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded">
-                        {v.mereNutrav}
-                      </span>
-                      {v.mereNobovi && <span className="ml-1 text-gray-600 text-xs">{v.mereNobovi}</span>}
-                    </Link>
-                  ) : (
-                    <span className="text-gray-400 text-xs">Mère inconnue</span>
-                  )}
-                </div>
-              </div>
-            ))}
-            {meresTariesRecemment.map((mere) => (
-              <div key={`dry-off-${mere.id}`} className="bg-white rounded-xl shadow p-3 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <Link href={`/troupeau/${mere.nutrav}`} className="hover:underline">
-                    <span className="font-mono font-bold text-xs bg-blue-50 text-blue-800 px-1.5 py-0.5 rounded">
-                      {mere.nutrav}
-                    </span>
-                    {mere.nobovi && <span className="ml-2 text-gray-800 text-sm font-medium">{mere.nobovi}</span>}
-                  </Link>
-                  <div className="text-xs text-gray-500 mt-1">
-                    Tarissement enregistré le {formatDate(mere.dateTarie)}
-                  </div>
-                </div>
-                <span className="shrink-0 rounded-full bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-800">
-                  Mère tarie
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Historique complet */}
-      {veaux.length > 0 && (
-        <section>
-          <h3 className="text-sm font-semibold text-gray-700 mb-2">Historique des sevrages</h3>
-          <div className="bg-white rounded-xl shadow overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="bg-gray-50 border-b border-gray-100">
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 whitespace-nowrap">Veau</th>
-                    <th className="text-left px-3 py-3 text-xs font-semibold text-gray-500 whitespace-nowrap">Mère</th>
-                    <th className="text-right px-3 py-3 text-xs font-semibold text-gray-500 whitespace-nowrap">Date sevrage</th>
-                    <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 whitespace-nowrap">Âge au sevrage</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {veaux.map((v, i) => (
-                    <tr key={v.id} className={`border-b border-gray-50 ${i % 2 === 0 ? "" : "bg-gray-50/50"}`}>
-                      <td className="px-4 py-3">
-                        <Link href={`/troupeau/${v.nutrav}`} className="hover:underline">
-                          <span className="font-mono font-bold text-green-700 text-xs bg-green-50 px-1.5 py-0.5 rounded">
-                            {v.nutrav}
-                          </span>
-                          {v.nobovi && <span className="ml-2 text-gray-600 text-xs">{v.nobovi}</span>}
-                        </Link>
-                      </td>
-                      <td className="px-3 py-3">
-                        {v.mereNutrav ? (
-                          <Link href={`/troupeau/${v.mereNutrav}`} className="hover:underline">
-                            <span className="font-mono text-xs bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded">
-                              {v.mereNutrav}
-                            </span>
-                            {v.mereNobovi && <span className="ml-1 text-gray-600 text-xs">{v.mereNobovi}</span>}
-                          </Link>
-                        ) : (
-                          <span className="text-gray-400 text-xs">—</span>
-                        )}
-                      </td>
-                      <td className="px-3 py-3 text-right text-gray-600 text-xs whitespace-nowrap">
-                        {formatDate(v.dateSevrage)}
-                      </td>
-                      <td className="px-4 py-3 text-right text-gray-600 text-xs whitespace-nowrap">
-                        {formatAge(v.danais, v.dateSevrage)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-      )}
     </div>
   );
 }
