@@ -111,7 +111,7 @@ export default async function RenewalPage({searchParams}: {searchParams:Promise<
       <BackButton className="rounded-lg bg-white p-2 text-gray-500 shadow-sm" iconSize={18} />
       <div className="min-w-0 flex-1"><h1 className="flex items-center gap-2 text-xl font-black text-gray-900"><Sprout size={21} className="text-green-700" /> Renouvellement</h1><p className="text-xs text-gray-500">Sélection aujourd’hui, entrées comme mères dans les années à venir</p></div>
     </header>
-    <Link href="/troupeau/renouvellement/generations" className="mb-3 block rounded-xl border border-emerald-200 bg-white p-3 font-semibold text-emerald-950">Préparer mes générations · Aperçu des lots</Link>
+    <nav aria-label="Renouvellement" className="mb-3 flex gap-2 rounded-xl bg-slate-100 p-1 text-sm font-bold"><Link href="/troupeau/renouvellement?vue=choix" className="flex flex-1 items-center justify-center rounded-lg bg-emerald-950 px-2 py-3 text-white">Choisir les velles</Link><Link href="/troupeau/renouvellement/generations" className="flex flex-1 items-center justify-center rounded-lg bg-white px-2 py-3 text-emerald-950">Gérer les générations</Link></nav>
     <RenewalDashboard
       initialCompare={vue==="choix"}
       motherAudit={motherAudit}
