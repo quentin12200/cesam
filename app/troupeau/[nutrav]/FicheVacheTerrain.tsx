@@ -5,6 +5,7 @@ import Image from "next/image";
 import { lireSortieAffichee } from "@/lib/animal-exit-display";
 import { saleWeightQualities } from "@/lib/sale-weight-quality-data";
 import { motifTraitementFrise } from "@/lib/treatment-journal-reason.mjs";
+import { detailNaissanceFrise } from "@/lib/birth-timeline";
 import EngraissementFiche from "./EngraissementFiche";
 import { jourEngraissement, lireEngraissement } from "@/lib/animal-finishing.mjs";
 import AnimalPostIt from "./AnimalPostIt";
@@ -196,7 +197,6 @@ async function getAnimal(nutrav: string, onglet: string) {
         },
       },
       veauxVelage: {
-        take: 1,
         include: {
           velage: { include: {
             vache: { select: { id: true, nutrav: true, nobovi: true } },
@@ -561,7 +561,8 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
   />;
   if (ficheTerrainEssai && onglet==="identite") {
     const repro = {href:tabHref("reproduction"), label:"Voir la reproduction"};
-    friseComplement.push({id:"naissance",date:animal.danais.toISOString(),category:"repro",naissance:true,title:"Naissance"});
+    friseComplement.push({id:"naissance",date:animal.danais.toISOString(),category:"repro",naissance:true,title:"Naissance",
+      detail:detailNaissanceFrise([animal.velageVeau,...animal.veauxVelage.map(v=>v.velage)])});
     if (sortieAffichee?.date) {
       friseComplement.push({ id: (sortieAffichee.deces ? "deces-" : "sortie-") + sortieAffichee.id, date: sortieAffichee.date.toISOString(), category: sortieAffichee.deces ? "sante" : "sorties", title: sortieAffichee.titreFrise, detail: sortieAffichee.detail });
     }
