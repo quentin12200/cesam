@@ -27,6 +27,7 @@ export default function CesamLabPage() {
       <p className="mt-1 text-sm">Les simulations de cette page utilisent uniquement des exemples fictifs.</p>
     </header>
     <nav className="grid gap-2 sm:grid-cols-2" aria-label="Autres prototypes">
+      <Link href="/lab/tournee" prefetch={false} className="min-h-11 rounded-xl border bg-white p-3 text-sm font-bold">Ma tournée · prototype terrain</Link>
       <Link href="/prototype-espace-travail" prefetch={false} className="min-h-11 rounded-xl border bg-white p-3 text-sm font-bold">Prototype espace de travail</Link>
       <Link href="/prototype-accueil-v3" prefetch={false} className="min-h-11 rounded-xl border bg-white p-3 text-sm font-bold">Prototype accueil V3</Link>
     </nav>
