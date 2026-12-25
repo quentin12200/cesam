@@ -41,6 +41,35 @@ function animalLabel(animal: { nutrav: string; nobovi: string | null }) {
   return `${animal.nutrav}${animal.nobovi ? ` — ${animal.nobovi}` : ""}`;
 }
 
+function WeaningIdentity({
+  calf, mother, birthDate, weaningDate
+}: {
+  calf: {nutrav:string; nobovi:string|null};
+  mother: {nutrav:string; nobovi:string|null}|null;
+  birthDate: string;
+  weaningDate?: string;
+}) {
+  const age = formatAge(new Date(birthDate),weaningDate?new Date(weaningDate):undefined).replace(/(\d+) m\b/g,"$1 mois");
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,.95fr)] items-stretch gap-1.5 sm:gap-3" data-weaning-identities>
+      <Link href={`/troupeau/${calf.nutrav}`} className="min-w-0 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-2 hover:border-emerald-400">
+        <span className="block text-[11px] font-bold uppercase tracking-wide text-emerald-800">Veau</span>
+        <span className="block font-mono text-lg font-black leading-snug text-emerald-950 sm:text-xl">{calf.nutrav}</span>
+        {calf.nobovi&&<span className="block break-words text-xs font-semibold leading-tight text-emerald-950">{calf.nobovi}</span>}
+      </Link>
+      {mother?<Link href={`/troupeau/${mother.nutrav}`} className="min-w-0 rounded-lg border border-amber-200 bg-amber-50 px-2 py-2 hover:border-amber-400">
+        <span className="block text-[11px] font-bold uppercase tracking-wide text-amber-900">Mère</span>
+        <span className="block font-mono text-lg font-black leading-snug text-amber-950 sm:text-xl">{mother.nutrav}</span>
+        {mother.nobovi&&<span className="block break-words text-xs font-semibold leading-tight text-amber-950">{mother.nobovi}</span>}
+      </Link>:<div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-2"><span className="block text-[11px] font-bold uppercase tracking-wide text-slate-700">Mère</span><span className="text-sm font-bold text-slate-700">Inconnue</span></div>}
+      <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2">
+        <span className="block text-[11px] font-bold uppercase leading-tight tracking-wide text-slate-700">{weaningDate?"Âge au sevrage":"Âge du veau"}</span>
+        <strong className="mt-1 block break-words text-base font-black leading-tight text-slate-900 sm:text-lg">{age}</strong>
+      </div>
+    </div>
+  );
+}
+
 function CandidateLine({
   candidate,
   thresholdMonths,
@@ -181,7 +210,13 @@ function CandidateLine({
         }}
       >
         <div className="min-w-0 flex-1">
-          {compact ? (
+          {dedicated ? (
+            <>
+              <WeaningIdentity calf={candidate.calf} mother={candidate.mother} birthDate={candidate.calf.birthDate} weaningDate={recordedWeaningDate}/>
+              {recordedWeaningDate&&<p className="mt-1 text-xs font-semibold text-slate-600">Sevré le {dateLabel(recordedWeaningDate)}</p>}
+              {motherReproductionStatus&&<ReproductionListBadge etat={motherReproductionStatus} fallbackLabel={getEtatLabel(motherReproductionStatus)} gestationDays={null} prefix="Mère · " className="mt-1 py-1 text-[11px]"/>}
+            </>
+          ) : compact ? (
             <>
               <div className="grid grid-cols-2 gap-2">
                 <Link
@@ -575,9 +610,8 @@ export default function WeaningDryOffPanel({
               if(row.kind==="candidate")return pageLine(row.candidate,row.date||undefined);
               const h=row.history;
               return <article key={h.id} className="rounded-lg border border-slate-200 bg-white p-3">
-                <div className="flex flex-wrap items-baseline justify-between gap-2"><Link href={`/troupeau/${h.nutrav}`} className="text-sm font-extrabold text-green-800 hover:underline">{animalLabel(h)}</Link><span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-bold text-slate-700">{h.recent?"Sevré récemment":"Sevré"}</span></div>
-                <p className="mt-1 text-xs text-slate-600">Le {dateLabel(h.weaningDate)} · à {formatAge(new Date(h.birthDate),new Date(h.weaningDate))}</p>
-                <p className="mt-1 text-xs text-slate-600">Mère : {h.motherNutrav?<Link href={`/troupeau/${h.motherNutrav}`} className="font-semibold text-amber-800 hover:underline">{h.motherNutrav} {h.motherName??""}</Link>:"inconnue"}</p>
+                <WeaningIdentity calf={h} mother={h.motherNutrav?{nutrav:h.motherNutrav,nobovi:h.motherName}:null} birthDate={h.birthDate} weaningDate={h.weaningDate}/>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold text-slate-700">Sevré le {dateLabel(h.weaningDate)}</p><span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-bold text-slate-700">{h.recent?"Sevré récemment":"Sevré"}</span></div>
               </article>;
             })}
             {pageView==="dryOff"&&dryOffHistory.map(mere=><article key={mere.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-3"><div><Link href={`/troupeau/${mere.nutrav}`} className="text-sm font-extrabold text-amber-800 hover:underline">{animalLabel(mere)}</Link><p className="mt-1 text-xs text-slate-600">Tarie le {dateLabel(mere.dryOffDate)}</p></div><span className="rounded-full bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-800">Mère tarie</span></article>)}
