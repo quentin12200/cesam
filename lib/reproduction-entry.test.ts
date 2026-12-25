@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { eligibleForReproduction,reproductionEntryCutoff } from "./reproduction-entry.ts";
+const now=new Date("2026-12-25T12:00:00Z");
+const base={sexbov:"F",danais:new Date("2026-12-02T00:00:00Z")};
+test("une velle de 23 jours sans historique n'entre jamais dans le suivi",()=>{assert.equal(eligibleForReproduction(base,12,now),false);assert.equal(eligibleForReproduction(base,24,now),false);});
+test("12 et 24 mois inclus, indépendamment des catégories",()=>{let a={...base,danais:new Date("2025-12-25T00:00:00Z")};assert.equal(eligibleForReproduction(a,12,now),true);assert.equal(eligibleForReproduction(a,24,now),false);assert.equal(eligibleForReproduction({...a,danais:new Date("2024-12-25")},24,now),true);assert.equal(eligibleForReproduction({...a,danais:new Date("2024-12-26")},24,now),false);});
+test("les vrais antécédents et échos manuelles restent visibles, le mâle exclu",()=>{assert.equal(eligibleForReproduction({...base,hasReproductionHistory:true},24,now),true);assert.equal(eligibleForReproduction({...base,manualEcho:true},24,now),true);assert.equal(eligibleForReproduction({...base,sexbov:"M",hasReproductionHistory:true},12,now),false);});
+test("une femelle sortie jeune n'entre pas artificiellement dans le cycle avec le temps",()=>{const a={...base,danais:new Date("2024-01-02"),referenceDate:new Date("2024-04-03")};assert.equal(eligibleForReproduction(a,12,now),false);});
+test("fin de mois calendaire gérée",()=>assert.equal(reproductionEntryCutoff(new Date("2028-02-29"),12).toISOString(),"2027-02-28T23:59:59.999Z"));

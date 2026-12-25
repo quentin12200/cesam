@@ -16,6 +16,8 @@ import { syncAutomaticEchoRequests } from "@/lib/echo-requests";
 import TroupeauFilters from "./TroupeauFilters";
 import { getCurrentCycleBreeding } from "@/lib/current-reproduction-cycle";
 import { getCategorie, getEtatGestation } from "@/lib/utils";
+import { eligibleForReproduction } from "@/lib/reproduction-entry";
+import { parseReproductionRules } from "@/lib/reproduction-rules";
 import { getCurrentReproductionSummary } from "@/lib/current-reproduction-summary";
 import { classifyWeaningWindow } from "@/lib/weaning-dry-off";
 import { workNumberFromHistoricalNational } from "@/lib/animal-genealogy";
@@ -70,6 +72,7 @@ async function getAnimaux(params: TroupeauFilterParams & { tri2?: string; multi?
         danais: true,
         sexbov: true,
         statut: true,
+        sortie:{select:{date:true}},
         estGenisse: true,
         race: true,
         categorie: true,
@@ -165,11 +168,13 @@ async function getAnimaux(params: TroupeauFilterParams & { tri2?: string; multi?
     prisma.groupe.findMany({ orderBy: { nom: "asc" } }),
     prisma.exploitationConfig.findUnique({
       where: { id: "singleton" },
-      select: { reproReposObjectifJours: true, tarissementVeauAgeMois: true },
+      select: { reproReposObjectifJours: true, tarissementVeauAgeMois: true, reproductionRulesJson:true },
     }).catch(() => null),
   ]);
 
-  const animaux = filtrerAnimauxParCriteresLocaux(animauxNonFiltres, filters, now);
+  const heiferEntryAgeMonths=parseReproductionRules(reproductionConfig?.reproductionRulesJson).heiferEntryAgeMonths;
+  const reproEligible=(a:(typeof animauxNonFiltres)[number])=>eligibleForReproduction({sexbov:a.sexbov,danais:a.danais,referenceDate:a.sortie?.date??null,hasReproductionHistory:a.velagesVache.length>0||a.saillies.length>0,manualEcho:a.aEchographier||a.demandesEchographie.some(r=>r.origine==="MANUELLE")},heiferEntryAgeMonths,now)&&a.categorie!=="ENGRAISSEMENT";
+  const animaux = filtrerAnimauxParCriteresLocaux(animauxNonFiltres, filters, now).filter(a=>!filters.repro||reproEligible(a));
   // Un moteur unique : le second critère départage uniquement les ex æquo du premier.
   const validSort = /^(numero|nom|age|sexe|categorie|repro|velage|veau)_(asc|desc)$/;
   const primarySort = filters.tri && validSort.test(filters.tri) ? filters.tri : "numero_asc";
@@ -220,6 +225,7 @@ async function getAnimaux(params: TroupeauFilterParams & { tri2?: string; multi?
 
   return {
     animaux,
+    heiferEntryAgeMonths,
     total: animaux.length,
     groupes,
     postCalvingRestDays: reproductionConfig?.reproReposObjectifJours ?? 60,
@@ -242,7 +248,7 @@ export default async function TroupeauPage({ searchParams }: PageProps) {
   const showForm = params.nouveau === "1";
   const autoPrint = params.print === "1";
 
-  const { animaux, total, groupes, postCalvingRestDays, weaningThresholdMonths } = await getAnimaux({
+  const { animaux, total, groupes, postCalvingRestDays, weaningThresholdMonths, heiferEntryAgeMonths } = await getAnimaux({
     sexe, q, categorie, tarie, repro, sanitaire, sevrage, groupe, tri, tri2, multi: params.multi,
   });
 
@@ -309,6 +315,7 @@ export default async function TroupeauPage({ searchParams }: PageProps) {
       danais: animal.danais.toISOString(),
       sexbov: animal.sexbov,
       estGenisse: animal.estGenisse,
+      reproEligible:eligibleForReproduction({sexbov:animal.sexbov,danais:animal.danais,referenceDate:animal.sortie?.date??null,hasReproductionHistory:animal.saillies.length>0||animal.velagesVache.length>0,manualEcho:animal.aEchographier||animal.demandesEchographie.some(r=>r.origine==="MANUELLE")},heiferEntryAgeMonths,today)&&animal.categorie!=="ENGRAISSEMENT",
       aEchographier: belongsToEchoActionList({
         aEchographier: animal.aEchographier,
         reproductionEtatManuel: manual,

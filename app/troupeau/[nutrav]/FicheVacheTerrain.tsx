@@ -48,7 +48,8 @@ import { CANCELLED_ECHO_PREFIX, isPlannedEchoAction, plannedEchoTerrainActions }
 import { opensPlannedMedication } from "@/lib/planned-action-medication";
 import { animalTabHref, withReturnTo } from "@/lib/origin-navigation";
 import { echoHistoryHref } from "@/lib/echo-history-navigation";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { eligibleForReproduction, type ReproductionEntryAge } from "@/lib/reproduction-entry";
 import {
   LayoutList, RefreshCw, ChartNoAxesCombined, Dna,
   Euro,
@@ -107,6 +108,7 @@ async function getGroupes() {
 async function getExploitationDisplayConfig(): Promise<{
   affichageDelaiAttente: string;
   reproReposObjectifJours: number;
+  heiferEntryAgeMonths: ReproductionEntryAge;
   tarissementVeauAgeMois: number;
   reproductionPreviewRules: ReproductionPreviewRules;
   heatReturnMonitoring: ReturnType<typeof parseReproductionRules>["heatReturnMonitoring"];
@@ -134,6 +136,7 @@ async function getExploitationDisplayConfig(): Promise<{
     return {
       affichageDelaiAttente: config?.affichageDelaiAttente ?? "LES_DEUX",
       reproReposObjectifJours: config?.reproReposObjectifJours ?? 60,
+      heiferEntryAgeMonths: parseReproductionRules(config?.reproductionRulesJson).heiferEntryAgeMonths,
       tarissementVeauAgeMois: config?.tarissementVeauAgeMois ?? 6,
       reproductionPreviewRules: previewRules(config?.reproductionRulesJson),
       heatReturnMonitoring: parseReproductionRules(config?.reproductionRulesJson).heatReturnMonitoring,
@@ -142,6 +145,7 @@ async function getExploitationDisplayConfig(): Promise<{
     return {
       affichageDelaiAttente: "LES_DEUX",
       reproReposObjectifJours: 60,
+      heiferEntryAgeMonths: 24,
       tarissementVeauAgeMois: 6,
       reproductionPreviewRules: previewRules(null),
       heatReturnMonitoring: parseReproductionRules(null).heatReturnMonitoring,
@@ -249,6 +253,8 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
   if (!animal) notFound();
   const poidsLot = animal.sortie && ["ELEVAGE","BOUCHERIE"].includes(animal.sortie.type) ? (await saleWeightQualities(animal.sortie.date)).get(animal.id) : undefined;
   const sortieAffichee = lireSortieAffichee(animal, poidsLot);
+  const reproEligible=eligibleForReproduction({sexbov:animal.sexbov,danais:animal.danais,referenceDate:animal.sortie?.date??null,hasReproductionHistory:animal.velagesVache.length>0||animal.saillies.length>0,manualEcho:animal.aEchographier||animal.demandesEchographie.some(r=>r.origine==="MANUELLE")},configAffichage.heiferEntryAgeMonths);
+  if(onglet==="reproduction"&&!reproEligible)redirect(`/troupeau/${encodeURIComponent(animal.nutrav)}`);
   const statutSortie = sortieAffichee && <AnimalExitStatus sortie={sortieAffichee} naissance={animal.danais} femelle={animal.sexbov === "F"} />;
   const noteEpinglee = await prisma.noteTerrain.findUnique({ where: { id: animalPostItId(animal.id) }, select: { texte: true } });
   // Read-only, using existing animal, weighing and exit records.
@@ -365,7 +371,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
   const activeEchoRequest = animal.demandesEchographie[0] ?? null;
 
   const etat: EtatGestation | null =
-    animal.sexbov === "F"
+    reproEligible
       ? effectiveManualReproduction(animal.reproductionEtatManuel as EtatGestation | null, animal.reproductionEtatModifieAt, lastCalving) ?? getEtatGestation(
           currentBreeding?.date ?? null,
           currentBreeding?.gestation?.etat ?? null,
@@ -479,7 +485,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
   const activeHeat = animal.statut === "ACTIF"
     ? getActiveHeat(animal.chaleurs, animal.saillies)
     : null;
-  const heatReturnReminder = animal.statut === "ACTIF" && !testReproEnabled
+  const heatReturnReminder = reproEligible && animal.statut === "ACTIF" && !testReproEnabled
     ? getHeatReturnReminder(
         animal.chaleurs,
         animal.saillies,
@@ -492,7 +498,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
   const tabs = [
     { id: "identite", label: "Résumé" },
     ...(!ficheTerrainEssai ? [{ id: "sante", label: "Santé" }] : []),
-    ...(isFemelle ? [{ id: "reproduction", label: "Repro" }] : []),
+    ...(reproEligible ? [{ id: "reproduction", label: "Repro" }] : []),
     ...(ficheTerrainEssai ? [{id:"performances", label:"Performances"}] : []),
   ];
 
@@ -910,7 +916,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
             <QuickActionsBar
               animalId={animal.id}
               nutrav={animal.nutrav}
-              isFemelle={isFemelle}
+              isFemelle={reproEligible}
               isActif={animal.statut === "ACTIF"}
               saillieId={currentBreeding?.id ?? null}
               saillieDate={currentBreeding?.date.toISOString() ?? null}
@@ -1108,7 +1114,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
                 {sortieAffichee?.poidsJourVieVente != null && <Link href={tabHref("performances")} className="mb-2 flex min-h-14 flex-wrap items-center justify-between gap-2 rounded-xl bg-[#edf4ee] px-3 py-2"><span className="text-sm font-semibold">Poids par jour de vie à la vente</span><strong className="text-xl tabular-nums">{sortieAffichee.poidsJourVieVente.toLocaleString("fr-FR")} <span className="text-xs">g/j</span></strong></Link>}
                 {sortieAffichee && aDesProduits && ivvMoyen != null && ivvMoyen > 0 && <Link href={tabHref("performances")} className="mb-2 flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-xl bg-[#edf4ee] px-3 py-2"><span className="text-sm font-semibold">IVV moyen</span><strong className="text-xl tabular-nums">{ivvMoyen} <span className="text-xs">j</span></strong></Link>}
                 {!aDesProduits && <p className="text-sm">Naissance le {formatDate(animal.danais)}{animal.dateSevrage && " · Sevrage le " + formatDate(animal.dateSevrage)}</p>}
-                {isFemelle && !sortieAffichee && <Link href={tabHref("reproduction")} className="block rounded-lg hover:underline">
+                {reproEligible && !sortieAffichee && <Link href={tabHref("reproduction")} className="block rounded-lg hover:underline">
                   {termeTerrain && joursAvantTermeTerrain !== null && <p className="text-lg font-bold">Terme le {formatDate(termeTerrain)}</p>}
                   {lastCalving && joursAvantTermeTerrain === null && <p className="text-base font-bold">Dernier vêlage le {formatDate(lastCalving)}</p>}
                   {currentBreeding?.date && joursAvantTermeTerrain !== null && <p className="text-sm">
@@ -1200,7 +1206,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
               {vaccinChoisi && <p>{formatDate(vaccinChoisi.date)} · {vaccinChoisi.etape}</p>}
               {(evenementsSante.length > 0 || traitementsOrphelinsSante.length > 0) ? soinsDetails : !vaccinChoisi && <p>Soin introuvable.</p>}
             </section>}
-            <AnimalJournal dateReference={dateFrise.toISOString()} entries={journalEntries} alerts={ficheTerrainEssai ? [] : journalAlerts} registryHref={isFemelle ? registryHref : undefined} frise={ficheTerrainEssai} initialLimit={ficheTerrainEssai ? 5 : undefined} cancelledHeats={cancelledHeats} testReproEnabled={testReproEnabled} />
+            <AnimalJournal dateReference={dateFrise.toISOString()} entries={journalEntries} alerts={ficheTerrainEssai ? [] : journalAlerts} registryHref={reproEligible ? registryHref : undefined} frise={ficheTerrainEssai} initialLimit={ficheTerrainEssai ? 5 : undefined} cancelledHeats={cancelledHeats} testReproEnabled={testReproEnabled} />
             <Liste>
             <div className={ficheTerrainEssai ? "border-t border-emerald-950/10 pt-3" : "bg-white rounded-xl shadow overflow-hidden"}>
               {ficheTerrainEssai ? <>
@@ -1489,7 +1495,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
         )}
 
         {/* ─── ONGLET REPRODUCTION ─── */}
-        {onglet === "reproduction" && isFemelle && (
+        {onglet === "reproduction" && reproEligible && (
           <>
           <div className="pb-0">
             {testReproEnabled ? (

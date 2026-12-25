@@ -32,7 +32,8 @@ import {
 import Link from "next/link";
 import BackButton from "./BackButton";
 import { animalTabHref } from "@/lib/origin-navigation";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { eligibleForReproduction, type ReproductionEntryAge } from "@/lib/reproduction-entry";
 import {
   AlertCircle,
   Euro,
@@ -104,6 +105,7 @@ async function getProtocoles(): Promise<ProtocoleVaccinConfig[]> {
 async function getExploitationDisplayConfig(): Promise<{
   affichageDelaiAttente: string;
   reproReposObjectifJours: number;
+  heiferEntryAgeMonths: ReproductionEntryAge;
   tarissementVeauAgeMois: number;
   reproductionPreviewRules: ReproductionPreviewRules;
   heatReturnMonitoring: ReturnType<typeof parseReproductionRules>["heatReturnMonitoring"];
@@ -131,6 +133,7 @@ async function getExploitationDisplayConfig(): Promise<{
     return {
       affichageDelaiAttente: config?.affichageDelaiAttente ?? "LES_DEUX",
       reproReposObjectifJours: config?.reproReposObjectifJours ?? 60,
+      heiferEntryAgeMonths: parseReproductionRules(config?.reproductionRulesJson).heiferEntryAgeMonths,
       tarissementVeauAgeMois: config?.tarissementVeauAgeMois ?? 6,
       reproductionPreviewRules: previewRules(config?.reproductionRulesJson),
       heatReturnMonitoring: parseReproductionRules(config?.reproductionRulesJson).heatReturnMonitoring,
@@ -139,6 +142,7 @@ async function getExploitationDisplayConfig(): Promise<{
     return {
       affichageDelaiAttente: "LES_DEUX",
       reproReposObjectifJours: 60,
+      heiferEntryAgeMonths: 24,
       tarissementVeauAgeMois: 6,
       reproductionPreviewRules: previewRules(null),
       heatReturnMonitoring: parseReproductionRules(null).heatReturnMonitoring,
@@ -228,6 +232,8 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
   if (!animal) notFound();
   const poidsLot = animal.sortie && ["ELEVAGE","BOUCHERIE"].includes(animal.sortie.type) ? (await saleWeightQualities(animal.sortie.date)).get(animal.id) : undefined;
   const sortieAffichee = lireSortieAffichee(animal, poidsLot);
+  const reproEligible=eligibleForReproduction({sexbov:animal.sexbov,danais:animal.danais,referenceDate:animal.sortie?.date??null,hasReproductionHistory:animal.velagesVache.length>0||animal.saillies.length>0,manualEcho:animal.aEchographier||animal.demandesEchographie.some(r=>r.origine==="MANUELLE")},configAffichage.heiferEntryAgeMonths);
+  if(onglet==="reproduction"&&!reproEligible)redirect(`/troupeau/${encodeURIComponent(animal.nutrav)}`);
   const statutSortie = sortieAffichee && <AnimalExitStatus sortie={sortieAffichee} naissance={animal.danais} femelle={animal.sexbov === "F"} />;
   const noteEpinglee = await prisma.noteTerrain.findUnique({ where: { id: animalPostItId(animal.id) }, select: { texte: true } });
   // Read-only, using existing animal, weighing and exit records.
@@ -339,7 +345,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
   const activeEchoRequest = animal.demandesEchographie[0] ?? null;
 
   const etat: EtatGestation | null =
-    animal.sexbov === "F"
+    reproEligible
       ? effectiveManualReproduction(animal.reproductionEtatManuel as EtatGestation | null, animal.reproductionEtatModifieAt, lastCalving) ?? getEtatGestation(
           currentBreeding?.date ?? null,
           currentBreeding?.gestation?.etat ?? null,
@@ -429,7 +435,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
   const activeHeat = animal.statut === "ACTIF"
     ? getActiveHeat(animal.chaleurs, animal.saillies)
     : null;
-  const heatReturnReminder = animal.statut === "ACTIF" && !testReproEnabled
+  const heatReturnReminder = reproEligible && animal.statut === "ACTIF" && !testReproEnabled
     ? getHeatReturnReminder(
         animal.chaleurs,
         animal.saillies,
@@ -442,7 +448,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
   const tabs = [
     { id: "identite", label: "Identité" },
     { id: "sante", label: "Santé" },
-    ...(isFemelle ? [{ id: "reproduction", label: "Repro" }] : []),
+    ...(reproEligible ? [{ id: "reproduction", label: "Repro" }] : []),
   ];
 
   function tabHref(id: string) {
@@ -450,7 +456,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
   }
 
   const postItFiche = (
-    <AnimalPostIt key={animal.id} nutrav={animal.nutrav} initial={lireAnimalPostIt(noteEpinglee?.texte)} isFemelle={isFemelle} />
+    <AnimalPostIt key={animal.id} nutrav={animal.nutrav} initial={lireAnimalPostIt(noteEpinglee?.texte)} isFemelle={reproEligible} />
   );
   return (
     <div className="max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto min-h-screen bg-gray-50">
@@ -490,7 +496,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
             <QuickActionsBar
               animalId={animal.id}
               nutrav={animal.nutrav}
-              isFemelle={isFemelle}
+              isFemelle={reproEligible}
               isActif={animal.statut === "ACTIF"}
               saillieId={currentBreeding?.id ?? null}
               saillieDate={currentBreeding?.date.toISOString() ?? null}
@@ -975,7 +981,7 @@ export default async function FicheAnimal({ params, searchParams }: PageProps) {
         )}
 
         {/* ─── ONGLET REPRODUCTION ─── */}
-        {onglet === "reproduction" && isFemelle && (
+        {onglet === "reproduction" && reproEligible && (
           <>
             {/* État gestation courant */}
             {etat && (

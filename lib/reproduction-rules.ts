@@ -52,6 +52,7 @@ export interface ReproductionEventRule {
 
 export interface ReproductionRulesConfig {
   version: number; phases: ReproductionPhaseRule[];
+  heiferEntryAgeMonths: 12 | 24;
   echoTiming: { usePreparationPhase: boolean; listFromDays: number; dueFromDays: number };
   heatReturnMonitoring: { enabled: boolean; startDay: number; endDay: number; showOnHome: boolean };
   alerts: { reproductionDelay: boolean; echoDue: boolean; imminentCalving: boolean; dryOff: boolean };
@@ -80,6 +81,7 @@ const ordered = (fields: ReproductionEventField[]) => fields.map((item, order) =
 
 export const CESAM_REPRODUCTION_RULES: ReproductionRulesConfig = {
   version: REPRODUCTION_RULES_VERSION,
+  heiferEntryAgeMonths: 24,
   echoTiming: { usePreparationPhase: true, listFromDays: ECHOGRAPHY_WAIT_DAYS, dueFromDays: 40 },
   heatReturnMonitoring: { enabled: true, startDay: 18, endDay: 24, showOnHome: true },
   phases: [
@@ -185,7 +187,7 @@ export function parseReproductionRules(raw: string | null | undefined): Reproduc
       ? savedEchoPhase.startRule.offset
       : defaults.echoTiming.dueFromDays;
     return {
-      ...defaults, ...saved, version: REPRODUCTION_RULES_VERSION, alerts: { ...defaults.alerts, ...(saved.alerts ?? {}) },
+      ...defaults, ...saved, version: REPRODUCTION_RULES_VERSION, heiferEntryAgeMonths: saved.heiferEntryAgeMonths === 12 ? 12 : 24, alerts: { ...defaults.alerts, ...(saved.alerts ?? {}) },
       heatReturnMonitoring: {
         ...defaults.heatReturnMonitoring,
         ...(saved.heatReturnMonitoring ?? {}),
@@ -240,6 +242,7 @@ export function describeHeatReturnMonitoring(rule: ReproductionRulesConfig["heat
 
 export function validateReproductionRules(config: ReproductionRulesConfig) {
   const errors: string[] = []; const warnings: string[] = [];
+  if (config.heiferEntryAgeMonths !== 12 && config.heiferEntryAgeMonths !== 24) errors.push("L’entrée des génisses en reproduction doit être à 12 ou 24 mois.");
   if (config.echoTiming.listFromDays < 0 || config.echoTiming.dueFromDays < 0) errors.push("Les délais d’échographie ne peuvent pas être négatifs.");
   if (config.echoTiming.usePreparationPhase && config.echoTiming.listFromDays > config.echoTiming.dueFromDays) errors.push("L’entrée dans la liste des échos doit avoir lieu avant ou le même jour que le statut « À échographier ».");
   if (!Number.isInteger(config.heatReturnMonitoring.startDay) || !Number.isInteger(config.heatReturnMonitoring.endDay) || config.heatReturnMonitoring.startDay <= 0 || config.heatReturnMonitoring.endDay <= 0) errors.push("Les jours de surveillance du retour en chaleur doivent être des nombres entiers positifs.");
