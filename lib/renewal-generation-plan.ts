@@ -27,3 +27,16 @@ export function mergeGenerationDraft(raw:string|null|undefined,draft:GenerationD
  const config=JSON.parse(raw||"{}");
  return JSON.stringify({...config,renewalGenerationDraft:draft});
 }
+
+export type GenerationRepro="pleine"|"saillie"|"vide"|"sans_saillie";
+export function generationRepro(service: {date:Date;gestation:{etat:string;dateVelagePrevue:Date|null}|null}|null|undefined): {status:GenerationRepro;serviceDate:string|null;term:string|null} {
+ if(!service)return {status:"sans_saillie",serviceDate:null,term:null};
+ const g=service.gestation;
+ const status:GenerationRepro=g?.etat==="VERT"||g?.etat==="ROSE"?"pleine":g?.etat==="ROUGE"?"vide":"saillie";
+ return {status,serviceDate:service.date.toISOString(),term:status!=="vide"&&g?.dateVelagePrevue?g.dateVelagePrevue.toISOString():null};
+}
+export function applyGenerationTargets(assignments:Record<string,number>,ids:string[],target:number|null,onlyUnassigned=false):Record<string,number>{
+ const next={...assignments};
+ for(const id of ids){if(onlyUnassigned&&next[id]!==undefined)continue;if(target===null)delete next[id];else if(year(target))next[id]=target;}
+ return next;
+}
