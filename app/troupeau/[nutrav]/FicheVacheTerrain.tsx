@@ -16,6 +16,9 @@ import { formatAgeTerrain } from "@/lib/animal-age";
 import CalvingIcon from "@/components/CalvingIcon";
 import MaternalPerformance from "./MaternalPerformance";
 import MaternalCareer from "./MaternalCareer";
+import RenewalCandidatePanel from "./RenewalCandidatePanel";
+import { getHerdMaternalRows } from "@/lib/maternal-herd-data";
+import { candidateOwnPerformance, isRenewalCandidate, renewalMotherLink } from "@/lib/renewal-decision";
 import { getGestationProgress } from "@/lib/gestation-progress";
 import { delaisInconnus } from "@/lib/withdrawal";
 import { prisma } from "@/lib/prisma";
@@ -725,6 +728,10 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
   const derniereMesure = pesees.at(-1);
   const aDesProduits = isFemelle && (animal.velagesVache.length > 0 || animal.veaux.length > 0);
   const bilanMaternelDisponible = isFemelle && (aDesProduits || ["VACHE","ENGRAISSEMENT","A_ENGRAISSER"].includes(getCategorie(animal.sexbov,animal.danais,animal.estGenisse,animal.categorie)));
+  const renewalCategory=getCategorie(animal.sexbov,animal.danais,animal.estGenisse,animal.categorie);
+  const showRenewal=onglet==="performances"&&!aDesProduits&&isRenewalCandidate({sexbov:animal.sexbov,statut:animal.statut,effectiveCategory:renewalCategory,hasCalving:animal.velagesVache.length>0});
+  const renewalLink=renewalMotherLink(animal.mereId,[animal.velageVeau?.vache.id,...animal.veauxVelage.map(v=>v.velage.vache.id)]);
+  const renewalMaternal=showRenewal&&renewalLink.id?(await getHerdMaternalRows("career")).find(m=>m.id===renewalLink.id)??null:null;
   const performancesPropres = ficheTerrainEssai && !aDesProduits && onglet === "performances"
     ? pesees.slice().reverse().map(mesure => {
         const jours = Math.floor(mesure.date.getTime()/86400000) - Math.floor(animal.danais.getTime()/86400000);
@@ -1088,6 +1095,7 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
 
       <div className="p-3 space-y-3">
         {onglet === "performances" && suiviEngraissement}
+        {showRenewal && <RenewalCandidatePanel maternal={renewalMaternal} conflict={renewalLink.conflict} own={candidateOwnPerformance(animal.danais,animal.pesees)} category={renewalCategory} />}
         {onglet === "performances" && sortieAffichee?.poidsJourVieVente != null && <section className="rounded-2xl bg-white p-4 text-emerald-950 shadow-sm"><h2 className="text-sm font-bold">Poids par jour de vie à la vente</h2><p className="mt-1 text-2xl font-black tabular-nums">{sortieAffichee.poidsJourVieVente.toLocaleString("fr-FR")} <span className="text-sm">g/j</span></p><p className="text-xs text-slate-600">Poids vif de vente rapporté au nombre de jours de vie.</p></section>}
         {ficheTerrainEssai && onglet === "performances" && bilanMaternelDisponible && perf !== "bilan" && <Link href={tabHref("performances")+"&perf=bilan"} className="flex min-h-12 items-center justify-between gap-2 rounded-xl bg-[#005449] px-4 py-2 text-sm font-bold text-white">Nouveau bilan de carrière · ventes et reproduction <ChevronRight size={18}/></Link>}
         {ficheTerrainEssai && onglet === "performances" && (bilanMaternelDisponible && perf === "bilan" ? <MaternalCareer id={animal.id} nutrav={animal.nutrav} period={perfPeriode==="recent"?"recent":"career"}/> : aDesProduits ? <MaternalPerformance id={animal.id} /> :
