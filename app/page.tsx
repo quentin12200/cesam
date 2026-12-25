@@ -31,7 +31,6 @@ import Collapsible from "@/app/components/Collapsible";
 import ChecklistSection, {
   type ChecklistItem,
 } from "@/app/components/ChecklistSection";
-import AccueilQuickActions from "@/app/components/AccueilQuickActions";
 import HomeActiveWeighingNews from "@/app/components/HomeActiveWeighingNews";
 import { obtenirLotBouclesActif } from "@/lib/lot-boucles";
 import { animauxABouclerWhere } from "@/lib/identification-a-boucler";
@@ -1004,8 +1003,6 @@ export default async function Dashboard({ searchParams }: PageProps) {
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 p-4 md:max-w-3xl lg:max-w-4xl">
-      <AccueilQuickActions />
-
       <Link
         href="/soutien"
         className="flex min-h-14 items-center gap-3 rounded-lg border-l-4 border-l-green-600 bg-white px-4 py-3 shadow-sm transition active:bg-green-50"
