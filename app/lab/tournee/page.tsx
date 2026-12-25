@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, ClipboardList, MapPin, Syringe, Tag, Wifi, Stethoscope, CalendarClock } from "lucide-react";
 
@@ -31,12 +31,14 @@ export default function TourneeLab() {
   const remaining = visits.filter(v=>!vu.includes(v.id));
   const visible = useMemo(()=>visits.filter(v=>(mode==="tous"||!vu.includes(v.id))&&(mode!=="urgent"||order(v)===0)&&(!zone||v.place===zone)).sort((a,b)=>order(a)-order(b)),[vu,mode,zone]);
   const current = visits.find(v=>v.id===active);
+  const passageRef = useRef<HTMLElement>(null);
+  useEffect(()=>{ if(active && passageRef.current){ passageRef.current.scrollIntoView({block:"start",behavior:"auto"}); passageRef.current.focus({preventScroll:true}); } },[active]);
   const actionCount = visits.reduce((n,v)=>n+v.actions.length,0);
   function finish() {
     if (!current) return;
     const updated = vu.includes(current.id) ? vu : [...vu,current.id];
     setVu(updated);
-    const next = visits.filter(v=>!updated.includes(v.id) && (mode!=="urgent"||order(v)===0)).sort((a,b)=>Number(b.place===current.place)-Number(a.place===current.place)||order(a)-order(b))[0];
+    const next = visits.filter(v=>!updated.includes(v.id) && (mode!=="urgent"||order(v)===0)).sort((a,b)=>order(a)-order(b)||Number(b.place===current.place)-Number(a.place===current.place))[0];
     setActive(next?.id??null);
     if (next && zone && next.place!==zone) setZone(null);
   }
@@ -57,6 +59,7 @@ export default function TourneeLab() {
         <div className="relative mt-2 flex items-center justify-between text-xs text-[#dce6d5]"><span>{vu.length}/{visits.length} passages vus</span><span>{remaining.filter(v=>order(v)===0).length} prioritaires</span></div>
       </header>
       <p className="mt-2 text-center text-[11px] text-[#5b7167]">Exemples fictifs. Aucun acte ne sera enregistré.</p>
+      {!active&&visible.some(v=>!vu.includes(v.id))&&<button type="button" onClick={()=>setActive(visible.find(v=>!vu.includes(v.id))?.id??null)} className="mt-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#dce8d4] font-bold text-[#264b40]">Démarrer la tournée <ArrowRight size={18}/></button>}
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {([["reste","À voir"],["urgent","Prioritaires"],["tous","Tous"]] as const).map(([m,label])=><button key={m} type="button" aria-pressed={mode===m} onClick={()=>{setMode(m);setActive(null)}} className={"min-h-11 rounded-full border px-4 text-sm font-bold "+(mode===m?"border-[#254e43] bg-[#254e43] text-white":"border-[#dbddd0] bg-white/80 text-[#355b4f]")}>{label}{m==="urgent"?" · "+urgent.filter(v=>!vu.includes(v.id)).length:""}</button>)}
         <button type="button" aria-expanded={preparation} onClick={()=>setPreparation(p=>!p)} className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[#dbddd0] bg-white/80 px-3 text-xs font-bold"><ClipboardList size={17}/> Préparer <ChevronDown size={14}/></button>
@@ -66,7 +69,7 @@ export default function TourneeLab() {
         <div className="mb-2 flex items-center justify-between"><h2 className="font-black text-lg">Tes étapes</h2>{zone&&<button type="button" onClick={()=>{setZone(null);setActive(null)}} className="min-h-11 text-xs font-bold underline">Toutes les cases</button>}</div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{zones.map((name,i)=>{const count=remaining.filter(v=>v.place===name).length;return <button type="button" key={name} onClick={()=>toggleZone(name)} aria-pressed={zone===name} className={"relative min-h-24 rounded-2xl border p-3 text-left "+(zone===name?"border-[#35594c] bg-[#dce8d4]":"border-[#dddcd1] bg-[#fffdf8]")}><div className="flex items-center justify-between text-xs text-[#567167]"><span>0{i+1}</span><MapPin size={14}/></div><b className="mt-2 block text-sm leading-tight">{name}</b><span className="mt-1 block text-xs text-[#567167]">{count} à voir {count===0?"✓":""}</span></button>})}</div>
       </section>
-      {current&&<section aria-label="Passage animal en cours" className="mt-5 rounded-3xl border-2 border-[#497767] bg-white p-4 shadow-sm">
+      {current&&<section ref={passageRef} tabIndex={-1} aria-label="Passage animal en cours" className="scroll-mt-20 mt-5 rounded-3xl border-2 border-[#497767] bg-white p-4 shadow-sm">
         <div className="flex items-start justify-between"><span className="text-xs font-bold uppercase tracking-wider text-[#5a786b]">En cours · {current.place}</span><button type="button" onClick={()=>setActive(null)} className="min-h-11 px-2 text-xs underline">Fermer</button></div>
         <h2 className="text-3xl font-black tracking-tight">{current.name}</h2><p className="text-sm text-[#5b7167]">{current.id}</p>
         <div className="mt-3 space-y-2">{current.actions.map(a=>{const Icon=icons[a.kind];return <div key={a.label} className="flex items-center gap-3 rounded-xl bg-[#f2f3ec] p-3"><Icon size={18}/><span className="flex-1 text-sm font-bold">{a.label}</span>{a.urgent&&<span className="rounded-full bg-[#f4d8c1] px-2 py-1 text-[10px] font-bold text-[#794020]">Priorité</span>}</div>})}</div>
