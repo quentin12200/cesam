@@ -19,3 +19,10 @@ export function renewalAdvice(m:RenewalEvidence|null|undefined,conflict=false){
  const level=warnings.length?"review":strengths.length>=2&&substantial&&m.uncertainLinks===0?"priority":strengths.length?"positive":"insufficient";
  return {level:level as "review"|"priority"|"positive"|"insufficient",strengths,warnings,missing};
 }
+
+export function preselectionTarget(input:{sexbov:string;statut:string;effectiveCategory:string;hasCalving:boolean},action:unknown){
+ if(input.sexbov!=="F"||input.statut!=="ACTIF"||input.hasCalving)return null;
+ if(action==="preselectionner"&&input.effectiveCategory==="VELLE")return "PRESELECTION_GENISSE" as const;
+ if(action==="retirer"&&input.effectiveCategory==="PRESELECTION_GENISSE")return "VELLE" as const;
+ return null;
+}
