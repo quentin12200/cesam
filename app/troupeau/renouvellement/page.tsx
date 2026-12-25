@@ -78,7 +78,7 @@ export default async function RenewalPage() {
   const allCandidates: RenewalCandidate[] = activeFemales
     .filter((animal) => animal.velagesVache.length === 0)
     .map((animal) => ({ animal, category: getCategorie(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie) }))
-    .filter(({ category }) => pipelineCategories.has(category)||category==="PRESELECTION_GENISSE")
+    .filter(({ category }) => pipelineCategories.has(category)||category==="PRESELECTION_GENISSE"||category==="VELLE")
     .map(({ animal, category }) => {
       const expected = animal.saillies[0]?.gestation;
       const reliableExpectedDate = expected?.dateVelagePrevue && ["VERT", "ROSE"].includes(expected.etat) ? expected.dateVelagePrevue : null;
