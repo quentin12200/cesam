@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import {DatabaseSync} from "node:sqlite";
-import {capture,decryptArchive,hash} from "../lib/sauvegarde-integrale-core.mjs";
+import {capture,decryptArchive,hash,logicalTableFingerprint} from "../lib/sauvegarde-integrale-core.mjs";
 const id=s=>'"'+String(s).replace(/"/g,'""')+'"';
 function restoreToMemory(snapshot){
   if(snapshot.version!==1)throw Error('Format non accepté.');
@@ -42,7 +42,7 @@ export async function restoreIsolated(payload,output){
  const db=restoreToMemory(payload.snapshot);
  try{
   const verified=await capture(sql=>Promise.resolve(db.prepare(sql).all()));
-  if(JSON.stringify(verified.tables.map(t=>[t.name,t.sha256]))!==JSON.stringify(payload.snapshot.tables.map(t=>[t.name,t.sha256])))throw Error("Les données restaurées diffèrent.");
+  if(JSON.stringify(verified.tables.map(t=>[t.name,t.cols,logicalTableFingerprint(t)]))!==JSON.stringify(payload.snapshot.tables.map(t=>[t.name,t.cols,logicalTableFingerprint(t)])))throw Error("Les données restaurées diffèrent.");
   for(const doc of payload.documents.objects){const bytes=Buffer.from(doc.data,"base64");if(bytes.length!==doc.size||hash(bytes)!==doc.sha256)throw Error("Pièce corrompue.");}
   // A new local directory only. Never connect to Turso, Firebase or a real CESAM environment.
   fs.mkdirSync(output,{recursive:false});
