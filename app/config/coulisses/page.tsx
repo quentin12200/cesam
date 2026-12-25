@@ -55,6 +55,7 @@ export default function CoulissesPage() {
         </div>
       </aside>
       <DeploymentVersion />
+      <Link href="/config/coulisses/sauvegarde" prefetch={false} className="flex min-h-12 items-center gap-3 rounded-xl border border-emerald-200 bg-white p-3"><ShieldCheck size={22} className="text-emerald-800"/><span className="min-w-0 flex-1"><span className="block font-bold">Sauvegarde chiffrée CESAM</span><span className="block text-sm text-slate-600">Copie indépendante des données et pièces accessibles</span></span><ChevronRight size={20}/></Link>
       {groups.map(group => (
         <section key={group.title} className="min-w-0 space-y-2">
           <h2 className="text-lg font-bold text-slate-900">{group.title}</h2>
