@@ -1,3 +1,6 @@
+import Link from "next/link";
+import { getHerdMaternalRows } from "@/lib/maternal-herd-data";
+import { candidateOwnPerformance } from "@/lib/renewal-decision";
 import BackButton from "@/app/components/BackButton";
 import {
   calculateAverageFirstCalvingAge,
@@ -23,7 +26,7 @@ function identity(value: { id?: string | null; nutrav?: string | null; nobovi?: 
 }
 
 export default async function RenewalPage() {
-  const [females, config] = await Promise.all([
+  const [females, config,maternalRows] = await Promise.all([
     prisma.animal.findMany({
       where: { sexbov: "F" },
       orderBy: { danais: "asc" },
@@ -44,10 +47,11 @@ export default async function RenewalPage() {
           orderBy: { date: "desc" }, take: 1,
           select: { gestation: { select: { etat: true, dateVelagePrevue: true } } },
         },
-        pesees: { orderBy: { date: "desc" }, take: 1, select: { poids: true, date: true } },
+        pesees: { orderBy: { date: "desc" }, select: { poids: true, date: true } },
       },
     }),
     prisma.exploitationConfig.findUnique({ where: { id: "singleton" }, select: { reproductionRulesJson: true } }).catch(() => null),
+    getHerdMaternalRows("career"),
   ]);
 
   const firstCalvingAverage = calculateAverageFirstCalvingAge(females.map((animal) => ({ birthDate: animal.danais, calvings: animal.velagesVache.map((calving) => calving.date) })));
@@ -70,10 +74,11 @@ export default async function RenewalPage() {
   const settings = parseRenewalSettings(config?.reproductionRulesJson, motherAudit.total);
   const pipelineCategories = new Set<string>(RENEWAL_PIPELINE_CATEGORIES);
 
-  const pipeline: RenewalCandidate[] = activeFemales
+  const maternalById=new Map(maternalRows.map(m=>[m.id,m]));
+  const allCandidates: RenewalCandidate[] = activeFemales
     .filter((animal) => animal.velagesVache.length === 0)
     .map((animal) => ({ animal, category: getCategorie(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie) }))
-    .filter(({ category }) => pipelineCategories.has(category))
+    .filter(({ category }) => pipelineCategories.has(category)||category==="PRESELECTION_GENISSE")
     .map(({ animal, category }) => {
       const expected = animal.saillies[0]?.gestation;
       const reliableExpectedDate = expected?.dateVelagePrevue && ["VERT", "ROSE"].includes(expected.etat) ? expected.dateVelagePrevue : null;
@@ -81,15 +86,19 @@ export default async function RenewalPage() {
       const calvingFather = animal.velageVeau?.pereNom || animal.velageVeau?.pereNunati ? { name: animal.velageVeau.pereNom, nationalNumber: animal.velageVeau.pereNunati } : null;
       const manualFather = animal.pereNomManuel || animal.pereNationalManuel || animal.pereTravailManuel ? { name: animal.pereNomManuel, nationalNumber: animal.pereNationalManuel, workNumber: animal.pereTravailManuel } : null;
       const parents = resolveCandidateParents({ directMother: identity(animal.mere), calvingMother: identity(animal.velageVeau?.vache), breedingBull: identity(animal.taureau) ?? identity(animal.velageVeau?.gestation?.saillie?.taureau), calvingFather: calvingFather ?? manualFather });
+      const motherConflict=!!(animal.mere?.id&&animal.velageVeau?.vache?.id&&animal.mere.id!==animal.velageVeau.vache.id);
+      const maternal=parents.mother?.id&&!motherConflict?maternalById.get(parents.mother.id)??null:null;
       return {
         id: animal.id, nutrav: animal.nutrav, name: animal.nobovi,
-        birthDate: animal.danais.toISOString(), category: category as RenewalStage, categoryLabel: getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie),
+        birthDate: animal.danais.toISOString(), category: category as RenewalCandidate["category"], categoryLabel: getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie),
         entryDate: entryDate.toISOString(), entrySource: reliableExpectedDate ? "EXPECTED_CALVING" as const : "HISTORICAL_AVERAGE" as const,
         mother: parents.mother, father: parents.father,
         lastWeight: animal.pesees[0]?.poids ?? null, lastWeightDate: animal.pesees[0]?.date.toISOString() ?? null,
+        decisionData:{maternal,motherConflict,own:candidateOwnPerformance(animal.danais,animal.pesees)},
       };
     });
 
+  const pipeline=allCandidates.filter(c=>pipelineCategories.has(c.category));
   const preselectionCount = activeFemales.filter((animal) => animal.velagesVache.length === 0 && getCategorie(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie) === "PRESELECTION_GENISSE").length;
   const automaticExitIds = mothers.filter(({ animal, effectiveCategory }) => isAutomaticPlannedExit(animal.velagesVache.length, effectiveCategory) || (["A_ENGRAISSER", "ENGRAISSEMENT"].includes(effectiveCategory) && !animal.estGenisse)).map(({ animal }) => animal.id);
 
@@ -98,9 +107,11 @@ export default async function RenewalPage() {
       <BackButton className="rounded-lg bg-white p-2 text-gray-500 shadow-sm" iconSize={18} />
       <div className="min-w-0 flex-1"><h1 className="flex items-center gap-2 text-xl font-black text-gray-900"><Sprout size={21} className="text-green-700" /> Renouvellement</h1><p className="text-xs text-gray-500">Sélection aujourd’hui, entrées comme mères dans les années à venir</p></div>
     </header>
+    <Link href="/troupeau/renouvellement/generations" className="mb-3 block rounded-xl border border-emerald-200 bg-white p-3 font-semibold text-emerald-950">Préparer mes générations · Aperçu des lots</Link>
     <RenewalDashboard
       motherAudit={motherAudit}
       pipelineCandidates={pipeline}
+      comparisonCandidates={allCandidates}
       preselectionCount={preselectionCount}
       mothers={mothers.map(({ animal, effectiveCategory }) => ({ id: animal.id, nutrav: animal.nutrav, name: animal.nobovi, category: effectiveCategory, automaticExit: automaticExitIds.includes(animal.id) }))}
       firstCalvingAverage={firstCalvingAverage}
