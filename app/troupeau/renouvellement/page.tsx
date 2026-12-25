@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getHerdMaternalRows } from "@/lib/maternal-herd-data";
-import { candidateOwnPerformance } from "@/lib/renewal-decision";
+import { candidateOwnPerformance, renewalMotherLink } from "@/lib/renewal-decision";
 import BackButton from "@/app/components/BackButton";
 import {
   calculateAverageFirstCalvingAge,
@@ -25,7 +25,8 @@ function identity(value: { id?: string | null; nutrav?: string | null; nobovi?: 
   return { id: value.id, workNumber: value.nutrav, name: value.nobovi ?? value.nopere, nationalNumber: value.nupere };
 }
 
-export default async function RenewalPage() {
+export default async function RenewalPage({searchParams}: {searchParams:Promise<{vue?:string}>}) {
+  const {vue}=await searchParams;
   const [females, config,maternalRows] = await Promise.all([
     prisma.animal.findMany({
       where: { sexbov: "F" },
@@ -42,6 +43,7 @@ export default async function RenewalPage() {
             gestation: { select: { saillie: { select: { taureau: { select: { id: true, nopere: true, nupere: true } } } } } },
           },
         },
+        veauxVelage: { select: { velage: { select: { pereNom:true,pereNunati:true,vache:{select:{id:true,nutrav:true,nobovi:true}},gestation:{select:{saillie:{select:{taureau:{select:{id:true,nopere:true,nupere:true}}}}}} } } } },
         velagesVache: { orderBy: { date: "asc" }, select: { date: true } },
         saillies: {
           orderBy: { date: "desc" }, take: 1,
@@ -83,11 +85,13 @@ export default async function RenewalPage() {
       const expected = animal.saillies[0]?.gestation;
       const reliableExpectedDate = expected?.dateVelagePrevue && ["VERT", "ROSE"].includes(expected.etat) ? expected.dateVelagePrevue : null;
       const entryDate = estimateMotherEntryDate({ birthDate: animal.danais, expectedCalvingDate: reliableExpectedDate, firstCalvingAverageMonths: firstCalvingAverage.medianMonths });
-      const calvingFather = animal.velageVeau?.pereNom || animal.velageVeau?.pereNunati ? { name: animal.velageVeau.pereNom, nationalNumber: animal.velageVeau.pereNunati } : null;
+      const birth=animal.velageVeau??animal.veauxVelage[0]?.velage??null;
+      const calvingFather = birth?.pereNom || birth?.pereNunati ? { name: birth.pereNom, nationalNumber: birth.pereNunati } : null;
       const manualFather = animal.pereNomManuel || animal.pereNationalManuel || animal.pereTravailManuel ? { name: animal.pereNomManuel, nationalNumber: animal.pereNationalManuel, workNumber: animal.pereTravailManuel } : null;
-      const parents = resolveCandidateParents({ directMother: identity(animal.mere), calvingMother: identity(animal.velageVeau?.vache), breedingBull: identity(animal.taureau) ?? identity(animal.velageVeau?.gestation?.saillie?.taureau), calvingFather: calvingFather ?? manualFather });
-      const motherConflict=!!(animal.mere?.id&&animal.velageVeau?.vache?.id&&animal.mere.id!==animal.velageVeau.vache.id);
-      const maternal=parents.mother?.id&&!motherConflict?maternalById.get(parents.mother.id)??null:null;
+      const parents = resolveCandidateParents({ directMother: identity(animal.mere), calvingMother: identity(birth?.vache), breedingBull: identity(animal.taureau) ?? identity(birth?.gestation?.saillie?.taureau), calvingFather: calvingFather ?? manualFather });
+      const motherLink=renewalMotherLink(animal.mere?.id,[animal.velageVeau?.vache.id,...animal.veauxVelage.map(v=>v.velage.vache.id)]);
+      const motherConflict=motherLink.conflict;
+      const maternal=motherLink.id?maternalById.get(motherLink.id)??null:null;
       return {
         id: animal.id, nutrav: animal.nutrav, name: animal.nobovi,
         birthDate: animal.danais.toISOString(), category: category as RenewalCandidate["category"], categoryLabel: getCategorieLabel(animal.sexbov, animal.danais, animal.estGenisse, animal.categorie),
@@ -109,6 +113,7 @@ export default async function RenewalPage() {
     </header>
     <Link href="/troupeau/renouvellement/generations" className="mb-3 block rounded-xl border border-emerald-200 bg-white p-3 font-semibold text-emerald-950">Préparer mes générations · Aperçu des lots</Link>
     <RenewalDashboard
+      initialCompare={vue==="choix"}
       motherAudit={motherAudit}
       pipelineCandidates={pipeline}
       comparisonCandidates={allCandidates}

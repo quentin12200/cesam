@@ -26,3 +26,12 @@ export function preselectionTarget(input:{sexbov:string;statut:string;effectiveC
  if(action==="retirer"&&input.effectiveCategory==="PRESELECTION_GENISSE")return "VELLE" as const;
  return null;
 }
+
+// Concorder la mère biologique par identifiant interne, y compris les détails de jumeaux.
+export function renewalMotherLink(directId:string|null|undefined,birthMotherIds:readonly (string|null|undefined)[]){
+ const ids=new Set([directId,...birthMotherIds].filter((id):id is string=>!!id));
+ return {id:ids.size===1?[...ids][0]:null,conflict:ids.size>1};
+}
+export function isRenewalCandidate(input:{sexbov:string;statut:string;effectiveCategory:string;hasCalving:boolean}){
+ return input.sexbov==="F"&&input.statut==="ACTIF"&&!input.hasCalving&&["VELLE","PRESELECTION_GENISSE","PETITE_GENISSE","MOYENNE_GENISSE","GRANDE_GENISSE"].includes(input.effectiveCategory);
+}
