@@ -38,3 +38,12 @@ test("l'impression enrichit uniquement les candidats opérationnels Sevrage", ()
   assert.doesNotMatch(printLogic, /classifyWeaningWindow/);
   assert.doesNotMatch(printLogic, /shouldDisplayNonWeaned/);
 });
+
+test("la page distingue le veau, sa mère et son âge sur chaque ligne",async()=>{
+  const panel=await readFile(new URL("../app/components/WeaningDryOffPanel.tsx",import.meta.url),"utf8");
+  assert.match(panel,/data-weaning-identities/);
+  assert.match(panel,/>Veau<\/span>/);
+  assert.match(panel,/>Mère<\/span>/);
+  assert.match(panel,/\?"Âge au sevrage":"Âge du veau"/);
+  assert.equal((panel.match(/<WeaningIdentity /g)||[]).length,2);
+});
