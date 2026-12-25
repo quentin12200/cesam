@@ -1,6 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
+import type { HerdMaternalRow } from "@/lib/maternal-herd";
+import type { OwnPerformance } from "@/lib/renewal-decision";
 import { ArrowLeft, Check, ChevronRight, Save, Scale, Settings } from "lucide-react";
 import {
   buildRenewalGenerationProjection,
@@ -23,7 +26,7 @@ export interface RenewalCandidate {
   nutrav: string;
   name: string | null;
   birthDate: string;
-  category: RenewalStage;
+  category: RenewalStage | "PRESELECTION_GENISSE";
   categoryLabel: string;
   entryDate: string;
   entrySource: "EXPECTED_CALVING" | "HISTORICAL_AVERAGE";
@@ -31,6 +34,7 @@ export interface RenewalCandidate {
   father: ParentIdentity | null;
   lastWeight: number | null;
   lastWeightDate: string | null;
+  decisionData?: { maternal:HerdMaternalRow|null; motherConflict:boolean; own:OwnPerformance };
 }
 
 export interface RenewalMother { id: string; nutrav: string; name: string | null; category: string; automaticExit: boolean }
@@ -48,19 +52,22 @@ function ChoiceButton({ active, children, onClick, tone = "green", disabled = fa
   return <button type="button" disabled={disabled} aria-pressed={active} onClick={onClick} className={`min-h-10 rounded-lg border px-2 py-1 text-xs font-bold transition disabled:opacity-60 ${active ? activeClass : "border-gray-200 bg-white text-gray-600"}`}>{children}</button>;
 }
 
-export default function RenewalDashboard({ motherAudit, pipelineCandidates, preselectionCount, mothers, firstCalvingAverage, initialSettings }: { motherAudit: MotherAudit; pipelineCandidates: RenewalCandidate[]; preselectionCount: number; mothers: RenewalMother[]; firstCalvingAverage: FirstCalvingAverage; initialSettings: RenewalSettings }) {
+export default function RenewalDashboard({ motherAudit, pipelineCandidates, comparisonCandidates=pipelineCandidates, preselectionCount, mothers, firstCalvingAverage, initialSettings }: { motherAudit: MotherAudit; pipelineCandidates: RenewalCandidate[]; comparisonCandidates?: RenewalCandidate[]; preselectionCount: number; mothers: RenewalMother[]; firstCalvingAverage: FirstCalvingAverage; initialSettings: RenewalSettings }) {
   const petiteCandidates = pipelineCandidates.filter((candidate) => candidate.category === "PETITE_GENISSE");
   const [settings, setSettings] = useState(initialSettings);
-  const [candidateDecisions, setCandidateDecisions] = useState<Record<string, RenewalDecision>>(() => Object.fromEntries(petiteCandidates.map((candidate) => [candidate.id, "NON_DECIDEE"])));
+  const [candidateDecisions, setCandidateDecisions] = useState<Record<string, RenewalDecision>>(() => Object.fromEntries(comparisonCandidates.map((candidate) => [candidate.id, "NON_DECIDEE"])));
   const [exitDecisions, setExitDecisions] = useState<Record<string, CowExitDecision>>(() => Object.fromEntries(mothers.map((mother) => [mother.id, mother.automaticExit ? "DECIDEE" : "PAS_PREVUE"])));
   const [compare, setCompare] = useState(false);
   const [view, setView] = useState<"liste" | "pere" | "mere">("liste");
-  const [sort, setSort] = useState<"age" | "poids" | "naissance" | "pere" | "mere">("age");
+  const [sort, setSort] = useState<"age" | "poids" | "naissance" | "pere" | "mere" | "ivv" | "pjv" | "gmq">("age");
+  const [scope,setScope]=useState<"selection"|"toutes">("selection");
+  const selectionCandidates=comparisonCandidates.filter(c=>c.category==="PETITE_GENISSE"||c.category==="PRESELECTION_GENISSE");
+  const displayedCandidates=scope==="selection"?selectionCandidates:comparisonCandidates;
   const [selectedGeneration, setSelectedGeneration] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
 
-  const { undecided, kept, review, rejected } = countRenewalDecisions(candidateDecisions);
+  const { undecided, kept, review, rejected } = countRenewalDecisions(Object.fromEntries(displayedCandidates.map(c=>[c.id,candidateDecisions[c.id]??"NON_DECIDEE"])));
   const plannedExits = mothers.filter((mother) => exitDecisions[mother.id] === "DECIDEE").length;
   const annualNeed = calculateAnnualRenewalNeed(settings.targetMothers, settings.renewalRatePercent);
   const generationOf = (candidate: RenewalCandidate) => renewalGenerationForDate(candidate.entryDate, settings.renewalGenerationStartMonth);
@@ -68,13 +75,17 @@ export default function RenewalDashboard({ motherAudit, pipelineCandidates, pres
   const generations = buildRenewalGenerationProjection({ currentDate: new Date(), generationStartMonth: settings.renewalGenerationStartMonth, currentMothers: motherAudit.total, targetMothers: settings.targetMothers, entries, identifiedExitsCurrentGeneration: plannedExits });
   const selectionGap = petiteCandidates.length - annualNeed;
 
-  const sorted = useMemo(() => [...petiteCandidates].sort((a, b) => {
+  const sorted = useMemo(() => [...displayedCandidates].sort((a, b) => {
+    const compare=(x:number|null|undefined,y:number|null|undefined,desc=false)=>x==null?(y==null?0:1):y==null?-1:desc?y-x:x-y;
+    if(sort==="ivv")return compare((a.decisionData?.maternal?.ivvCount??0)>=2?a.decisionData?.maternal?.ivv:null,(b.decisionData?.maternal?.ivvCount??0)>=2?b.decisionData?.maternal?.ivv:null);
+    if(sort==="pjv")return compare((a.decisionData?.maternal?.payableCount??0)>=2?a.decisionData?.maternal?.pjv:null,(b.decisionData?.maternal?.payableCount??0)>=2?b.decisionData?.maternal?.pjv:null,true);
+    if(sort==="gmq")return compare(a.decisionData?.own.gmq,b.decisionData?.own.gmq,true);
     if (sort === "poids") return (b.lastWeight ?? -1) - (a.lastWeight ?? -1);
     if (sort === "naissance") return a.birthDate.localeCompare(b.birthDate);
     if (sort === "pere") return parentDisplay(a.father, "father").localeCompare(parentDisplay(b.father, "father"), "fr");
     if (sort === "mere") return parentDisplay(a.mother, "mother").localeCompare(parentDisplay(b.mother, "mother"), "fr");
     return a.birthDate.localeCompare(b.birthDate);
-  }), [petiteCandidates, sort]);
+  }), [displayedCandidates, sort]);
   const groups = view === "pere" ? groupCandidatesByParent(sorted, (candidate) => candidate.father, "Père inconnu") : groupCandidatesByParent(sorted, (candidate) => candidate.mother, "Mère inconnue");
 
   async function saveSettings() {
@@ -86,15 +97,17 @@ export default function RenewalDashboard({ motherAudit, pipelineCandidates, pres
   if (compare) return <div className="space-y-3">
     <button type="button" onClick={() => setCompare(false)} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-white px-3 text-sm font-bold text-gray-700 shadow-sm"><ArrowLeft size={16} /> Renouvellement</button>
     <div className="sticky top-2 z-20 rounded-xl border border-green-200 bg-white/95 p-3 shadow-lg backdrop-blur">
-      <div className="flex items-center justify-between"><strong>{petiteCandidates.length} petites génisses</strong><span className="text-xs text-gray-500">Repère : {annualNeed}</span></div>
+      <div className="flex items-center justify-between"><strong>{displayedCandidates.length} génisses à comparer</strong><span className="text-xs text-gray-500">Repère : {annualNeed}</span></div>
       <div className="mt-2 flex flex-wrap gap-1.5 text-xs"><span className="rounded-full bg-gray-100 px-2 py-1 font-bold text-gray-700">{undecided} à décider</span><span className="rounded-full bg-green-100 px-2 py-1 font-bold text-green-800">{kept} gardée{kept > 1 ? "s" : ""}</span><span className="rounded-full bg-amber-100 px-2 py-1 font-bold text-amber-800">{review} à revoir</span><span className="rounded-full bg-red-100 px-2 py-1 font-bold text-red-800">{rejected} sortie{rejected > 1 ? "s" : ""}</span></div>
     </div>
     <div className="flex flex-wrap gap-2 rounded-xl bg-white p-2 shadow-sm">
+      <ChoiceButton active={scope==="selection"} onClick={()=>setScope("selection")}>Petites + présélection</ChoiceButton><ChoiceButton active={scope==="toutes"} onClick={()=>setScope("toutes")}>Toutes les générations</ChoiceButton>
       {(["liste", "pere", "mere"] as const).map((item) => <ChoiceButton key={item} active={view === item} onClick={() => setView(item)}>{item === "liste" ? "Candidates" : item === "pere" ? "Par père" : "Par mère"}</ChoiceButton>)}
-      <label className="ml-auto flex items-center gap-1 text-xs text-gray-500">Trier<select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)} className="min-h-10 rounded-lg border border-gray-200 bg-white px-2 text-xs text-gray-700"><option value="age">Âge</option><option value="poids">Poids</option><option value="naissance">Naissance</option><option value="pere">Père</option><option value="mere">Mère</option></select></label>
+      <label className="ml-auto flex items-center gap-1 text-xs text-gray-500">Trier<select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)} className="min-h-10 rounded-lg border border-gray-200 bg-white px-2 text-xs text-gray-700"><option value="age">Âge</option><option value="poids">Poids</option><option value="naissance">Naissance</option><option value="pere">Père</option><option value="mere">Mère</option><option value="ivv">IVV mère</option><option value="pjv">PJV des veaux</option><option value="gmq">GMQ propre</option></select></label>
     </div>
-    {view === "liste" ? <div className="space-y-2">{sorted.map((candidate) => <CandidateCard key={candidate.id} candidate={candidate} decision={candidateDecisions[candidate.id]} onDecision={(decision) => setCandidateDecisions((current) => ({ ...current, [candidate.id]: decision }))} />)}</div>
-      : <div className="space-y-3">{groups.map((group) => <section key={group.key} className="space-y-2"><h3 className="px-1 text-sm font-black text-gray-800">{group.label} — {group.candidates.length} fille{group.candidates.length > 1 ? "s" : ""}</h3>{group.candidates.map((candidate) => <CandidateCard key={candidate.id} candidate={candidate} decision={candidateDecisions[candidate.id]} onDecision={(decision) => setCandidateDecisions((current) => ({ ...current, [candidate.id]: decision }))} />)}</section>)}</div>}
+    {sorted.length===0&&<p className="rounded-xl bg-white p-3 text-sm text-gray-600">Aucune petite ou présélection. Choisis Toutes les générations pour les comparer.</p>}
+    {view === "liste" ? <div className="space-y-2">{sorted.map((candidate) => <CandidateCard key={candidate.id} candidate={candidate} decision={candidateDecisions[candidate.id]??"NON_DECIDEE"} onDecision={(decision) => setCandidateDecisions((current) => ({ ...current, [candidate.id]: decision }))} />)}</div>
+      : <div className="space-y-3">{groups.map((group) => <section key={group.key} className="space-y-2"><h3 className="px-1 text-sm font-black text-gray-800">{group.label} — {group.candidates.length} fille{group.candidates.length > 1 ? "s" : ""}</h3>{group.candidates.map((candidate) => <CandidateCard key={candidate.id} candidate={candidate} decision={candidateDecisions[candidate.id]??"NON_DECIDEE"} onDecision={(decision) => setCandidateDecisions((current) => ({ ...current, [candidate.id]: decision }))} />)}</section>)}</div>}
   </div>;
 
   return <div className="space-y-3">
@@ -116,8 +129,25 @@ export default function RenewalDashboard({ motherAudit, pipelineCandidates, pres
   </div>;
 }
 
-function CandidateCard({ candidate, decision, onDecision }: { candidate: RenewalCandidate; decision: RenewalDecision; onDecision: (decision: RenewalDecision) => void }) { return <article className="rounded-xl border border-gray-100 bg-white p-3 shadow-sm"><div className="flex items-start justify-between gap-2"><div><h3 className="font-black text-gray-900">{candidate.nutrav} {candidate.name}</h3><p className="text-xs text-gray-500">Entrée estimée {date.format(new Date(candidate.entryDate))}</p></div>{candidate.lastWeight !== null && <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-1 text-xs font-bold text-blue-800"><Scale size={13} /> {candidate.lastWeight} kg</span>}</div><div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-gray-700"><p><span className="text-gray-400">Mère :</span> {parentDisplay(candidate.mother, "mother")}</p><p><span className="text-gray-400">Père :</span> {parentDisplay(candidate.father, "father")}</p><p>{ageLabel(candidate.birthDate)}</p><p>{candidate.lastWeightDate ? `Pesée ${date.format(new Date(candidate.lastWeightDate))}` : "Pas de pesée"}</p></div>{decision === "NON_DECIDEE" && <p className="mt-2 text-xs font-bold text-gray-500">À décider</p>}<div className="mt-2 grid grid-cols-3 gap-1.5"><ChoiceButton active={decision === "GARDER"} onClick={() => onDecision("GARDER")}><Check size={12} className="inline" /> Garder</ChoiceButton><ChoiceButton active={decision === "A_REVOIR"} tone="amber" onClick={() => onDecision("A_REVOIR")}>À revoir</ChoiceButton><ChoiceButton active={decision === "SORTIR"} tone="red" onClick={() => onDecision("SORTIR")}>Sortir</ChoiceButton></div></article>; }
+function CandidateCard({ candidate, decision, onDecision }: { candidate: RenewalCandidate; decision: RenewalDecision; onDecision: (decision: RenewalDecision) => void }) { return <article className="rounded-xl border border-gray-100 bg-white p-3 shadow-sm"><div className="flex items-start justify-between gap-2"><div><h3 className="font-black text-gray-900">{candidate.nutrav} {candidate.name}</h3><p className="text-xs text-gray-500">Entrée estimée {date.format(new Date(candidate.entryDate))}</p></div>{candidate.lastWeight !== null && <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-1 text-xs font-bold text-blue-800"><Scale size={13} /> {candidate.lastWeight} kg</span>}</div><div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-gray-700"><p><span className="text-gray-400">Mère :</span> {parentDisplay(candidate.mother, "mother")}</p><p><span className="text-gray-400">Père :</span> {parentDisplay(candidate.father, "father")}</p><p>{ageLabel(candidate.birthDate)}</p><p>{candidate.lastWeightDate ? `Pesée ${date.format(new Date(candidate.lastWeightDate))}` : "Pas de pesée"}</p></div><CandidateEvidence candidate={candidate}/>{decision === "NON_DECIDEE" && <p className="mt-2 text-xs font-bold text-gray-500">À décider</p>}<div className="mt-2 grid grid-cols-3 gap-1.5"><ChoiceButton active={decision === "GARDER"} onClick={() => onDecision("GARDER")}><Check size={12} className="inline" /> Garder</ChoiceButton><ChoiceButton active={decision === "A_REVOIR"} tone="amber" onClick={() => onDecision("A_REVOIR")}>À revoir</ChoiceButton><ChoiceButton active={decision === "SORTIR"} tone="red" onClick={() => onDecision("SORTIR")}>Sortir</ChoiceButton></div></article>; }
 function GenerationDetail({ generation, candidates, summary, startMonth }: { generation: number; candidates: RenewalCandidate[]; summary: ReturnType<typeof buildRenewalGenerationProjection>[number] | undefined; startMonth: number }) { const endMonth = startMonth === 1 ? 12 : startMonth - 1; const endYear = startMonth === 1 ? generation : generation + 1; return <div className="mt-2 rounded-xl border border-green-100 bg-white p-3 text-xs shadow-sm"><p className="font-black text-gray-900">Génération {generation}</p><p className="text-gray-500">Du 1er {monthNames[startMonth - 1].toLowerCase()} {generation} au dernier jour de {monthNames[endMonth - 1].toLowerCase()} {endYear}</p><div className="mt-2 flex flex-wrap gap-1.5">{(["PETITE_GENISSE", "MOYENNE_GENISSE", "GRANDE_GENISSE"] as RenewalStage[]).map((stage) => <span key={stage} className="rounded-full bg-gray-100 px-2 py-1 font-bold text-gray-700">{stageShortLabels[stage]} {candidates.filter((candidate) => candidate.category === stage).length}</span>)}</div>{summary && <p className="mt-2 text-gray-700">{summary.entries} entrée{summary.entries > 1 ? "s" : ""} retenue{summary.entries > 1 ? "s" : ""} · {summary.identifiedExits} sortie{summary.identifiedExits > 1 ? "s" : ""} identifiée{summary.identifiedExits > 1 ? "s" : ""} · <strong>{summary.remainingExits} encore à prévoir</strong></p>}</div>; }
 function DashboardNumber({ value, label, suffix }: { value: number; label: string; suffix?: string }) { return <div className="px-1"><p className="text-[10px] font-black uppercase tracking-wide text-emerald-100">{label}</p><p className="text-2xl font-black">{value}</p>{suffix && <p className="text-[9px] text-emerald-100">{suffix}</p>}</div>; }
 function PipelineStep({ label, value }: { label: string; value: number }) { return <div className="min-w-0 flex-1"><p className="text-lg font-black text-gray-900">{value}</p><p className="truncate text-[10px] font-bold text-gray-500">{label}</p></div>; }
 function NumberField({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) { return <label className="min-w-0 text-[11px] font-bold text-gray-600">{label}<input type="number" min="0" value={value} onChange={(event) => onChange(Number(event.target.value))} className="mt-1 min-h-10 w-full min-w-0 rounded-lg border border-gray-200 px-2 text-base font-bold text-gray-900 outline-none focus:border-green-600" /></label>; }
+
+function CandidateEvidence({candidate}:{candidate:RenewalCandidate}){
+ const data=candidate.decisionData,m=data?.maternal;
+ const v=(x:number|null|undefined,unit="")=>x==null?"—":Math.round(x).toLocaleString("fr-FR")+unit;
+ return <div className="mt-3 space-y-2 border-t border-gray-100 pt-2">
+  <p className="text-xs font-black text-emerald-950">Performances de la mère</p>
+  {data?.motherConflict?<p className="rounded bg-amber-50 p-2 text-xs text-amber-900">Filiation contradictoire : aucune performance attribuée.</p>:m?<><div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+    <EvidenceMetric label="IVV" value={v(m.ivv," j")} detail={m.ivvCount+" intervalle(s)"}/>
+    <EvidenceMetric label="Veaux vivants" value={v(m.living)} detail={m.knownBirths+"/"+m.births+" connus"}/>
+    <EvidenceMetric label="PJV payable" value={v(m.pjv," g/j")} detail={m.payableCount+" veau(x)"+(m.lotCount?" · "+m.lotCount+" lots exclus":"")}/>
+    <EvidenceMetric label="Vêlages difficiles" value={m.knownDifficult?m.difficult+"/"+m.knownDifficult:"—"} detail={m.knownBirths?m.loss+" perte(s) connue(s)":"Pertes non renseignées"}/>
+  </div><div className="flex flex-wrap gap-2 text-xs"><span>Veaux vendus : <strong>{m.soldCount}</strong></span>{m.growth!==null&&<span>Croissance vs comparables : <strong>{m.growth>=0?"+":""}{Math.round(m.growth)} %</strong></span>}{m.uncertainLinks>0&&<span className="text-amber-800">{m.uncertainLinks} lien(s) à vérifier</span>}<Link className="ml-auto font-bold text-emerald-800 underline" href={"/troupeau/"+encodeURIComponent(m.nutrav)+"?onglet=performances&perf=bilan&perfPeriode=career"}>Bilan de la mère</Link></div></>:<p className="text-xs text-gray-500">Aucune performance maternelle reliée. Ce n’est pas un mauvais résultat.</p>}
+  <p className="text-xs font-black text-emerald-950">Génisse elle-même</p><div className="grid grid-cols-2 gap-1.5"><EvidenceMetric label="Dernière pesée" value={v(data?.own.weight," kg")} detail={data?.own.ageDays==null?"Non renseignée":"À "+data.own.ageDays+" j"}/><EvidenceMetric label="GMQ réel entre pesées" value={v(data?.own.gmq," g/j")} detail={data?.own.gmqDays==null?"Pas de période mesurée":data.own.gmqDays+" j"}/></div>
+  <details className="rounded-lg bg-gray-50 px-2 py-2 text-xs"><summary className="cursor-pointer font-bold text-gray-700">Génétique · index officiels non importés</summary><p className="mt-1 text-gray-600">RENOUV, IVMAT, IFNAIS, ALait et AVel pourront être ajoutés à partir des évaluations IBOVAL identifiées, avec leur date et coefficient de détermination. Les performances de la mère ne sont pas un index génétique.</p></details>
+ </div>;
+}
+function EvidenceMetric({label,value,detail}:{label:string;value:string;detail:string}){return <div className="rounded-lg bg-emerald-50/60 p-2"><p className="text-[11px] text-gray-600">{label}</p><p className="font-black text-emerald-950">{value}</p><p className="text-[10px] text-gray-500">{detail}</p></div>;}

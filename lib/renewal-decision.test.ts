@@ -1,0 +1,4 @@
+import test from "node:test";import assert from "node:assert/strict";import {candidateOwnPerformance} from "./renewal-decision.ts";
+const birth=new Date("2025-01-01");
+test("Pas de poids de naissance inventé; GMQ uniquement entre deux vraies pesées",()=>{const p=candidateOwnPerformance(birth,[{date:new Date("2025-03-01"),poids:100},{date:new Date("2025-06-01"),poids:192}]);assert.equal(p.gmq,1000);assert.equal(p.ageDays,151);assert.equal(p.weight,192);});
+test("Une seule pesée ou intervalle trop court ne donnent pas un GMQ",()=>{assert.equal(candidateOwnPerformance(birth,[{date:new Date("2025-03-01"),poids:100}]).gmq,null);assert.equal(candidateOwnPerformance(birth,[{date:new Date("2025-03-01"),poids:100},{date:new Date("2025-03-12"),poids:120}]).gmq,null);});
