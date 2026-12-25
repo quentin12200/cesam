@@ -13,6 +13,7 @@ export async function POST(
   const log = await prisma.actionLog.findUnique({ where: { id: actionId } });
   if (!log) return NextResponse.json({ error: "Action non trouvée" }, { status: 404 });
   if (log.reverted) return NextResponse.json({ error: "Déjà annulée" }, { status: 409 });
+  if (log.type === "CORRECTION_SEVRAGE") return NextResponse.json({error:"Le sevrage a été corrigé. Utilise la fiche ou le suivi de sevrage pour un nouvel enregistrement."},{status:409});
 
   if (log.type === HEAT_CANCELLATION_TYPE) {
     const heat = readHeatCancellation(log.revertData);

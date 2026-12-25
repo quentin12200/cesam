@@ -30,6 +30,8 @@ const dateLabel = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", {ti
 const emptyHistory: WeaningHistoryRow[] = [];
 const emptyDryOff: DryOffHistoryRow[] = [];
 type PageView = "now" | "soon" | "done" | "dryOff";
+type CorrectionPreview={revision:string;nutrav:string;name:string|null;date:string;active:boolean;restoreMother:boolean;motherCurrentlyTarie:boolean;mother:{nutrav:string;name:string|null}|null};
+type CorrectionSelection={id:string;date:string;label:string;plan:CorrectionPreview|null;error:string;loading:boolean};
 
 function localDateValue() {
   const now = new Date();
@@ -322,6 +324,7 @@ function CandidateLine({
               ? "Glisser à droite pour annuler"
               : "Glisser à gauche pour sevrer"}
           </p>
+          {dedicated&&candidate.recentlyWeaned&&<button type="button" onClick={()=>onQuickAction(candidate,"UNDO_WEANING")} disabled={busy} className="mt-2 min-h-10 rounded-lg border border-slate-300 px-3 text-xs font-bold text-slate-800 md:hidden"><RotateCcw size={14} className="mr-1 inline"/>Annuler le sevrage</button>}
           {error && (
             <p role="alert" className="mt-1 text-[11px] font-semibold text-red-700">
               {error}
@@ -392,6 +395,9 @@ export default function WeaningDryOffPanel({
   const [candidates, setCandidates] = useState(initialCandidates);
   const [pageView, setPageView] = useState<PageView>(() => initialCandidates.some(c=>c.needsWeaning&&c.window==="NOW") ? "now" : initialCandidates.some(c=>c.needsWeaning&&c.window==="SOON") ? "soon" : (history.length||initialCandidates.some(c=>c.recentlyWeaned)) ? "done" : "now");
   const [pageNotice, setPageNotice] = useState("");
+  const [correction,setCorrection]=useState<CorrectionSelection|null>(null);
+  const [correctionSaving,setCorrectionSaving]=useState(false);
+  const [correctedDates,setCorrectedDates]=useState<Record<string,string>>({});
   const [manualSelection, setManualSelection] =
     useState<WeaningDryOffCandidate | null>(null);
   const [manualDate, setManualDate] = useState(localDateValue);
@@ -431,13 +437,13 @@ export default function WeaningDryOffPanel({
     (candidate) => !candidate.recentlyWeaned
   ).length;
 
-  const pageLists = useMemo(() => weaningPageLists(candidates,history),[candidates,history]);
+  const pageLists = useMemo(() => weaningPageLists(candidates,history.filter(row=>correctedDates[row.id]!==row.weaningDate)),[candidates,history,correctedDates]);
   const averageDays=history.length?Math.round(history.reduce((sum,row)=>sum+row.ageWeaningDays,0)/history.length):null;
   const tabs: {key:PageView; label:string; count:number}[] = [
     {key:"now",label:"À sevrer",count:pageLists.now.length},
     {key:"soon",label:"À prévoir",count:pageLists.soon.length},
     {key:"done",label:"Sevrés",count:pageLists.done.length},
-    {key:"dryOff",label:"Taries",count:dryOffHistory.length},
+    {key:"dryOff",label:"Mères taries",count:dryOffHistory.length},
   ];
 
   async function performAction(
@@ -577,8 +583,33 @@ export default function WeaningDryOffPanel({
     if (saved) setManualSelection(null);
   }
 
+  async function openCorrection(id:string,date:string,label:string){
+    setCorrection({id,date,label,plan:null,error:"",loading:true});
+    try{
+      const res=await fetch("/api/sevrage-tarissement/correction",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"preview",calfId:id,expectedDate:date})});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok)throw Error(data.error??"Vérification impossible.");
+      setCorrection(c=>c?.id===id?{...c,plan:data,loading:false}:c);
+    }catch(e){setCorrection(c=>c?.id===id?{...c,error:e instanceof Error?e.message:"Vérification impossible.",loading:false}:c);}
+  }
+  async function confirmCorrection(){
+    const saved=correction;
+    if(!saved?.plan||correctionSaving)return;
+    setCorrectionSaving(true);
+    try{
+      const res=await fetch("/api/sevrage-tarissement/correction",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"apply",calfId:saved.id,expectedDate:saved.date,revision:saved.plan.revision})});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok)throw Error(data.error??"Correction impossible.");
+      setCorrectedDates(c=>({...c,[saved.id]:saved.date}));
+      setCandidates(c=>c.filter(row=>row.calf.id!==saved.id));
+      setPageNotice(data.restoreMother?"Sevrage et tarissement automatique annulés.":"Sevrage annulé. Tarissement de la mère inchangé.");
+      setCorrection(null);
+      router.refresh();
+    }catch(e){setCorrection(c=>c?{...c,plan:null,error:e instanceof Error?e.message:"Correction impossible."}:c);}
+    finally{setCorrectionSaving(false);}
+  }
   function pageLine(candidate:WeaningDryOffCandidate, recordedWeaningDate?:string){
-    return <CandidateLine key={candidate.calf.id} candidate={candidate} thresholdMonths={thresholdMonths} soon={candidate.window==="SOON"} busy={busyCalfId===candidate.calf.id} compact={false} dedicated recordedWeaningDate={recordedWeaningDate} motherReproductionStatus={motherReproductionStatuses[candidate.mother.id]} error={error?.calfId===candidate.calf.id?error.message:""} onQuickAction={(selected,action)=>void performAction(selected,action)} onManualDryOff={openManualDryOff}/>;
+    return <CandidateLine key={candidate.calf.id} candidate={candidate} thresholdMonths={thresholdMonths} soon={candidate.window==="SOON"} busy={busyCalfId===candidate.calf.id} compact={false} dedicated recordedWeaningDate={recordedWeaningDate} motherReproductionStatus={motherReproductionStatuses[candidate.mother.id]} error={error?.calfId===candidate.calf.id?error.message:""} onQuickAction={(selected,action)=>{if(action==="UNDO_WEANING"&&recordedWeaningDate)void openCorrection(selected.calf.id,recordedWeaningDate,animalLabel(selected.calf));else void performAction(selected,action);}} onManualDryOff={openManualDryOff}/>;
   }
 
   if (!fullPage && candidates.length === 0) return null;
@@ -611,7 +642,7 @@ export default function WeaningDryOffPanel({
               const h=row.history;
               return <article key={h.id} className="rounded-lg border border-slate-200 bg-white p-3">
                 <WeaningIdentity calf={h} mother={h.motherNutrav?{nutrav:h.motherNutrav,nobovi:h.motherName}:null} birthDate={h.birthDate} weaningDate={h.weaningDate}/>
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold text-slate-700">Sevré le {dateLabel(h.weaningDate)}</p><span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-bold text-slate-700">{h.recent?"Sevré récemment":"Sevré"}</span></div>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold text-slate-700">Sevré le {dateLabel(h.weaningDate)}</p><button type="button" onClick={()=>void openCorrection(h.id,h.weaningDate,animalLabel(h))} className="min-h-10 rounded-lg border border-slate-300 px-3 text-xs font-bold text-slate-800 hover:bg-slate-50"><RotateCcw size={14} className="mr-1 inline"/>Annuler le sevrage</button></div>
               </article>;
             })}
             {pageView==="dryOff"&&dryOffHistory.map(mere=><article key={mere.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-3"><div><Link href={`/troupeau/${mere.nutrav}`} className="text-sm font-extrabold text-amber-800 hover:underline">{animalLabel(mere)}</Link><p className="mt-1 text-xs text-slate-600">Tarie le {dateLabel(mere.dryOffDate)}</p></div><span className="rounded-full bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-800">Mère tarie</span></article>)}
@@ -711,6 +742,25 @@ export default function WeaningDryOffPanel({
         </>
       )}
 
+      {correction&&(
+        <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/40 sm:items-center sm:p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="weaning-correction-title" className="w-full max-w-md rounded-t-2xl bg-white p-4 shadow-xl sm:rounded-2xl">
+            <h2 id="weaning-correction-title" className="text-lg font-black text-slate-900">Annuler le sevrage ?</h2>
+            <p className="mt-1 text-sm font-bold text-slate-800">{correction.label}</p>
+            <p className="text-xs text-slate-600">Enregistré le {dateLabel(correction.date)}</p>
+            {correction.loading&&<p role="status" className="mt-3 text-sm text-slate-600">Vérification du sevrage et de la mère…</p>}
+            {correction.error&&<p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-800">{correction.error}</p>}
+            {correction.plan&&<div className="mt-3 space-y-2 text-sm text-slate-800">
+              <p>{correction.plan.active?"Le veau sera de nouveau marqué non sevré.":"L’information historique de cet animal sorti sera corrigée, sans modifier sa sortie."}</p>
+              {correction.plan.restoreMother&&correction.plan.mother?<p className="rounded-lg bg-amber-50 p-3">Mère {correction.plan.mother.nutrav} {correction.plan.mother.name??""} : son tarissement automatique lié à ce sevrage sera également annulé.</p>:<p className="rounded-lg bg-slate-50 p-3">Le tarissement de la mère reste inchangé.{correction.plan.motherCurrentlyTarie?" Vérifie son état si elle allaite encore.":""}</p>}
+            </div>}
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button type="button" disabled={correctionSaving} onClick={()=>setCorrection(null)} className="min-h-11 flex-1 rounded-lg border px-3 text-sm font-bold text-slate-700">Garder le sevrage</button>
+              <button type="button" disabled={!correction.plan||correction.loading||correctionSaving} onClick={()=>void confirmCorrection()} className="min-h-11 flex-1 rounded-lg bg-red-700 px-3 text-sm font-bold text-white disabled:opacity-40">{correctionSaving?"Correction…":"Confirmer l’annulation"}</button>
+            </div>
+          </div>
+        </div>
+      )}
       {manualSelection && (
         <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4">
           <div
