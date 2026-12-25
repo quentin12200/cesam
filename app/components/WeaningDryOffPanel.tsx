@@ -15,6 +15,8 @@ import {
   getEtatLabel,
   type EtatGestation,
 } from "@/lib/utils";
+import { weaningPageLists, type WeaningHistoryRow, type DryOffHistoryRow } from "@/lib/weaning-page-lists";
+import { formatWeaningAgeDays } from "@/lib/weaning-age-display";
 import ReproductionListBadge from "@/app/components/ReproductionListBadge";
 import type {
   WeaningDryOffAction,
@@ -24,6 +26,10 @@ import type {
 const SWIPE_THRESHOLD = 72;
 const MAX_SWIPE = 112;
 const REVERSIBLE_DURATION_MS = 12 * 60 * 60 * 1000;
+const dateLabel = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", {timeZone:"Europe/Paris"});
+const emptyHistory: WeaningHistoryRow[] = [];
+const emptyDryOff: DryOffHistoryRow[] = [];
+type PageView = "now" | "soon" | "done" | "dryOff";
 
 function localDateValue() {
   const now = new Date();
@@ -42,6 +48,8 @@ function CandidateLine({
   busy,
   error,
   compact,
+  dedicated = false,
+  recordedWeaningDate,
   motherReproductionStatus,
   onQuickAction,
   onManualDryOff,
@@ -52,6 +60,8 @@ function CandidateLine({
   busy: boolean;
   error: string;
   compact: boolean;
+  dedicated?: boolean;
+  recordedWeaningDate?: string;
   motherReproductionStatus?: EtatGestation;
   onQuickAction: (
     candidate: WeaningDryOffCandidate,
@@ -120,7 +130,7 @@ function CandidateLine({
   const statusText = candidate.recentlyWeaned
     ? candidate.automaticDryOffAtWeaning
       ? "Sevré — mère également tarie"
-      : "Sevré aujourd’hui"
+      : dedicated ? "Sevré" : "Sevré aujourd’hui"
     : showLastCalfMessage
       ? "Dernier veau à sevrer : la mère sera automatiquement tarie."
       : soon
@@ -239,7 +249,7 @@ function CandidateLine({
                 {animalLabel(candidate.calf)}
               </Link>
               <p className="text-xs text-slate-600">
-                {formatAge(new Date(candidate.calf.birthDate))}
+                {recordedWeaningDate ? `Sevré le ${dateLabel(recordedWeaningDate)} · à ${formatAge(new Date(candidate.calf.birthDate), new Date(recordedWeaningDate))}` : formatAge(new Date(candidate.calf.birthDate))}
                 <span className="mx-1 text-slate-300">·</span>
                 Mère :{" "}
                 <Link
@@ -331,14 +341,22 @@ export default function WeaningDryOffPanel({
   thresholdMonths,
   motherReproductionStatuses = {},
   compact = false,
+  fullPage = false,
+  history = emptyHistory,
+  dryOffHistory = emptyDryOff,
 }: {
   initialCandidates: WeaningDryOffCandidate[];
   thresholdMonths: number;
   motherReproductionStatuses?: Record<string, EtatGestation>;
   compact?: boolean;
+  fullPage?: boolean;
+  history?: WeaningHistoryRow[];
+  dryOffHistory?: DryOffHistoryRow[];
 }) {
   const router = useRouter();
   const [candidates, setCandidates] = useState(initialCandidates);
+  const [pageView, setPageView] = useState<PageView>(() => initialCandidates.some(c=>c.needsWeaning&&c.window==="NOW") ? "now" : initialCandidates.some(c=>c.needsWeaning&&c.window==="SOON") ? "soon" : (history.length||initialCandidates.some(c=>c.recentlyWeaned)) ? "done" : "now");
+  const [pageNotice, setPageNotice] = useState("");
   const [manualSelection, setManualSelection] =
     useState<WeaningDryOffCandidate | null>(null);
   const [manualDate, setManualDate] = useState(localDateValue);
@@ -378,6 +396,15 @@ export default function WeaningDryOffPanel({
     (candidate) => !candidate.recentlyWeaned
   ).length;
 
+  const pageLists = useMemo(() => weaningPageLists(candidates,history),[candidates,history]);
+  const averageDays=history.length?Math.round(history.reduce((sum,row)=>sum+row.ageWeaningDays,0)/history.length):null;
+  const tabs: {key:PageView; label:string; count:number}[] = [
+    {key:"now",label:"À sevrer",count:pageLists.now.length},
+    {key:"soon",label:"À prévoir",count:pageLists.soon.length},
+    {key:"done",label:"Sevrés",count:pageLists.done.length},
+    {key:"dryOff",label:"Taries",count:dryOffHistory.length},
+  ];
+
   async function performAction(
     candidate: WeaningDryOffCandidate,
     action: WeaningDryOffAction,
@@ -386,6 +413,7 @@ export default function WeaningDryOffPanel({
     if (busyCalfId) return false;
     setBusyCalfId(candidate.calf.id);
     setError(null);
+    setPageNotice("");
     try {
       const response = await fetch("/api/sevrage-tarissement", {
         method: "POST",
@@ -481,6 +509,7 @@ export default function WeaningDryOffPanel({
           };
         })
       );
+      if(fullPage) setPageNotice(result.undone ? "Sevrage annulé." : action === "DRY_OFF_ONLY" ? "Tarissement enregistré." : "Sevrage enregistré. Annulation disponible dans Sevrés pendant 12 h.");
       router.refresh();
       return true;
     } catch (caught) {
@@ -513,7 +542,11 @@ export default function WeaningDryOffPanel({
     if (saved) setManualSelection(null);
   }
 
-  if (candidates.length === 0) return null;
+  function pageLine(candidate:WeaningDryOffCandidate, recordedWeaningDate?:string){
+    return <CandidateLine key={candidate.calf.id} candidate={candidate} thresholdMonths={thresholdMonths} soon={candidate.window==="SOON"} busy={busyCalfId===candidate.calf.id} compact={false} dedicated recordedWeaningDate={recordedWeaningDate} motherReproductionStatus={motherReproductionStatuses[candidate.mother.id]} error={error?.calfId===candidate.calf.id?error.message:""} onQuickAction={(selected,action)=>void performAction(selected,action)} onManualDryOff={openManualDryOff}/>;
+  }
+
+  if (!fullPage && candidates.length === 0) return null;
 
   return (
     <div
@@ -523,6 +556,36 @@ export default function WeaningDryOffPanel({
           : "space-y-4"
       }
     >
+      {fullPage ? (
+        <section className="space-y-2" aria-label="Suivi des sevrages">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Filtrer par situation">
+            {tabs.map(tab=>(
+              <button type="button" key={tab.key} aria-pressed={pageView===tab.key} onClick={()=>{setPageView(tab.key);setPageNotice("");}} className={`min-h-16 rounded-xl border p-2 text-left transition ${pageView===tab.key?"border-emerald-900 bg-emerald-900 text-white":"border-slate-200 bg-white text-slate-800"}`}>
+                <strong className="block text-xl leading-tight">{tab.count}</strong><span className="text-xs font-bold">{tab.label}</span>
+              </button>
+            ))}
+          </div>
+          {pageNotice&&<p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{pageNotice}</p>}
+          {pageView==="done"&&<p className="px-1 text-xs text-slate-600">Veaux de moins d’un an · date de sevrage connue{averageDays!==null? ` · âge moyen : ${formatWeaningAgeDays(averageDays)}` : ""}</p>}
+          {pageView==="dryOff"&&<p className="px-1 text-xs text-slate-600">Tarissements des 14 derniers jours</p>}
+          <div className="space-y-2" data-weaning-single-list>
+            {pageView==="now"&&pageLists.now.map(c=>pageLine(c))}
+            {pageView==="soon"&&pageLists.soon.map(c=>pageLine(c))}
+            {pageView==="done"&&pageLists.done.map(row=>{
+              if(row.kind==="candidate")return pageLine(row.candidate,row.date||undefined);
+              const h=row.history;
+              return <article key={h.id} className="rounded-lg border border-slate-200 bg-white p-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2"><Link href={`/troupeau/${h.nutrav}`} className="text-sm font-extrabold text-green-800 hover:underline">{animalLabel(h)}</Link><span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-bold text-slate-700">{h.recent?"Sevré récemment":"Sevré"}</span></div>
+                <p className="mt-1 text-xs text-slate-600">Le {dateLabel(h.weaningDate)} · à {formatAge(new Date(h.birthDate),new Date(h.weaningDate))}</p>
+                <p className="mt-1 text-xs text-slate-600">Mère : {h.motherNutrav?<Link href={`/troupeau/${h.motherNutrav}`} className="font-semibold text-amber-800 hover:underline">{h.motherNutrav} {h.motherName??""}</Link>:"inconnue"}</p>
+              </article>;
+            })}
+            {pageView==="dryOff"&&dryOffHistory.map(mere=><article key={mere.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-3"><div><Link href={`/troupeau/${mere.nutrav}`} className="text-sm font-extrabold text-amber-800 hover:underline">{animalLabel(mere)}</Link><p className="mt-1 text-xs text-slate-600">Tarie le {dateLabel(mere.dryOffDate)}</p></div><span className="rounded-full bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-800">Mère tarie</span></article>)}
+            {tabs.find(t=>t.key===pageView)?.count===0&&<p className="rounded-xl border bg-white p-5 text-center text-sm text-slate-600">{pageView==="now"?"Aucun veau à sevrer maintenant.":pageView==="soon"?"Aucun sevrage à prévoir.":pageView==="done"?"Aucun sevrage daté enregistré.":"Aucun tarissement récent."}</p>}
+          </div>
+        </section>
+      ) : (
+        <>
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <span className="rounded-lg bg-cyan-100 p-1.5 text-cyan-800">
@@ -609,6 +672,9 @@ export default function WeaningDryOffPanel({
             ))}
           </div>
         </details>
+      )}
+
+        </>
       )}
 
       {manualSelection && (
