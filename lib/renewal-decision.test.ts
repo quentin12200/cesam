@@ -1,4 +1,8 @@
-import test from "node:test";import assert from "node:assert/strict";import {candidateOwnPerformance} from "./renewal-decision.ts";
+import test from "node:test";import assert from "node:assert/strict";import {candidateOwnPerformance,renewalAdvice} from "./renewal-decision.ts";
 const birth=new Date("2025-01-01");
 test("Pas de poids de naissance inventé; GMQ uniquement entre deux vraies pesées",()=>{const p=candidateOwnPerformance(birth,[{date:new Date("2025-03-01"),poids:100},{date:new Date("2025-06-01"),poids:192}]);assert.equal(p.gmq,1000);assert.equal(p.ageDays,151);assert.equal(p.weight,192);});
 test("Une seule pesée ou intervalle trop court ne donnent pas un GMQ",()=>{assert.equal(candidateOwnPerformance(birth,[{date:new Date("2025-03-01"),poids:100}]).gmq,null);assert.equal(candidateOwnPerformance(birth,[{date:new Date("2025-03-01"),poids:100},{date:new Date("2025-03-12"),poids:120}]).gmq,null);});
+const excellent={ivv:380,ivvCount:3,knownBirths:4,loss:0,knownDifficult:4,difficult:0,growth:8,growthCount:3,uncertainLinks:0};
+test("La proposition indique des atouts documentés, jamais une décision",()=>{const a=renewalAdvice(excellent);assert.equal(a.level,"priority");assert.ok(a.strengths.length>=2);});
+test("Une difficulté reste visible même avec de bons atouts",()=>assert.equal(renewalAdvice({...excellent,difficult:1}).level,"review"));
+test("Pas de données ou de lien sûr : aucune mauvaise note",()=>{assert.equal(renewalAdvice(null).level,"insufficient");assert.equal(renewalAdvice(excellent,true).level,"insufficient");assert.equal(renewalAdvice({...excellent,ivvCount:1,growthCount:1,knownBirths:0,knownDifficult:0}).level,"insufficient");});

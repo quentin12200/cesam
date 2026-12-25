@@ -6,3 +6,16 @@ export function candidateOwnPerformance(birth:Date,weights:{date:Date;poids:numb
  const first=distinct[0],last=distinct.at(-1),elapsed=first&&last?day(last.date)-day(first.date):0;
  return {weight:last?.poids??null,ageDays:last?day(last.date)-day(birth):null,gmq:first&&last&&elapsed>=30?1000*(last.poids-first.poids)/elapsed:null,gmqDays:elapsed>=30?elapsed:null,weighings:distinct.length};
 }
+export type RenewalEvidence={ivv:number|null;ivvCount:number;knownBirths:number;loss:number;knownDifficult:number;difficult:number;growth:number|null;growthCount:number;uncertainLinks:number};
+export function renewalAdvice(m:RenewalEvidence|null|undefined,conflict=false){
+ const strengths:string[]=[],warnings:string[]=[],missing:string[]=[];
+ if(conflict||!m){return {level:"insufficient" as const,strengths,warnings,missing:[conflict?"Lien mère à vérifier":"Pas de bilan maternel"]};}
+ if(m.ivv!==null&&m.ivvCount>=2){if(m.ivv<=388)strengths.push("IVV mère régulier · "+Math.round(m.ivv)+" j");else if(m.ivv>406)warnings.push("IVV mère élevé · "+Math.round(m.ivv)+" j");}else missing.push("IVV maternel : peu de recul");
+ if(m.growth!==null&&m.growthCount>=2){if(m.growth>=5)strengths.push("Veaux au-dessus des comparables · +"+Math.round(m.growth)+" %");else if(m.growth<-5)warnings.push("Veaux sous les comparables · "+Math.round(m.growth)+" %");}else missing.push("Performances comparables insuffisantes");
+ if(m.loss>0)warnings.push(m.loss+" perte(s) connue(s)");else if(m.knownBirths>=3&&m.uncertainLinks===0)strengths.push("Aucune perte connue · "+m.knownBirths+" naissances renseignées");
+ if(m.difficult>0)warnings.push(m.difficult+" vêlage(s) difficile(s)");else if(m.knownDifficult>=3)strengths.push("Aucun vêlage difficile · "+m.knownDifficult+" renseignés");
+ if(m.uncertainLinks>0)missing.push("Liens veaux à vérifier");
+ const substantial=m.ivv!==null&&m.ivvCount>=2&&m.ivv<=388||m.growth!==null&&m.growthCount>=2&&m.growth>=5;
+ const level=warnings.length?"review":strengths.length>=2&&substantial&&m.uncertainLinks===0?"priority":strengths.length?"positive":"insufficient";
+ return {level:level as "review"|"priority"|"positive"|"insufficient",strengths,warnings,missing};
+}
