@@ -31,7 +31,7 @@ const formaterSemaine=new Intl.DateTimeFormat("fr-FR",{day:"numeric",month:"shor
 const dotType=(kind:Kind)=>kind==="velage"?"velage":kind==="vaccin"||kind==="soin"?"sanitaire":"autre";
 const dotGroups=[{id:"velage",label:"Vêlages"},{id:"sanitaire",label:"Sanitaire"},{id:"autre",label:"Autres"}] as const;
 const dateText=(day:number|null)=>day===null?"À organiser":day===0?"Aujourd’hui":day===1?"Demain":"Dans "+day+" j";
-export default function AccueilV4({ tasks, todayIso, identificationTotal=0, vaccinsDuJour=[], heat, heatObserved=0, heatReturns=0, reminders, weighing, vaccines, followUp }:{tasks:Task[];todayIso:string;identificationTotal?:number;vaccinsDuJour?:{nutrav:string;cle:string;vaccin:string}[];heat?:ReactNode;heatObserved?:number;heatReturns?:number;reminders?:ReactNode;weighing?:ReactNode;vaccines:ReactNode;followUp?:ReactNode}){
+export default function AccueilV4({ tasks, todayIso, identificationTotal=0, vaccinsDuJour=[], heat, heatObserved=0, heatReturns=0, reminders, weighing, vaccines, followUp, alerteVaccinale }:{tasks:Task[];todayIso:string;identificationTotal?:number;vaccinsDuJour?:{nutrav:string;cle:string;vaccin:string}[];heat?:ReactNode;heatObserved?:number;heatReturns?:number;reminders?:ReactNode;weighing?:ReactNode;vaccines:ReactNode;followUp?:ReactNode;alerteVaccinale?:ReactNode}){
  const router=useRouter();
  const dateDuJour=(offset:number)=>new Date(Date.parse(todayIso+"T00:00:00Z")+offset*86400000);
  const dates=Array.from({length:14},(_,i)=>({offset:i,numero:dateDuJour(i).getUTCDate(),nom:i===0?"Auj.":new Intl.DateTimeFormat("fr-FR",{weekday:"short",timeZone:"UTC"}).format(dateDuJour(i)),long:formaterJour.format(dateDuJour(i))}));
@@ -73,6 +73,7 @@ export default function AccueilV4({ tasks, todayIso, identificationTotal=0, vacc
  function renderGroup(g:{kind:Kind;items:Task[]}){return <section key={g.kind} id={"groupe-"+g.kind} tabIndex={-1} className="task-group"><h3>{g.kind==="velage"?"Vêlages à surveiller":g.kind==="soin"?"Soins à réaliser":g.kind==="vaccin"?"Vaccins à faire":meta[g.kind].label} <small>{g.items.length}</small></h3><div className="focuscards">{g.items.slice(0,2).map(t=>card(t,true))}{g.items.length>2&&<details className="overflowlist"><summary>Voir {g.items.length-2} autres {meta[g.kind].label.toLowerCase()}</summary><div className="focuscards">{g.items.slice(2).map(t=>card(t,true))}</div></details>}</div></section>;}
  return <main className="cesam-v4">
  <div className="wrap">
+ {alerteVaccinale}
  <section className="hero">
   <div className="herotop"><div className="date"><span className="live"/> {todayLabel.toUpperCase()} <span className="demo">MA JOURNÉE</span></div><MomentCesam todayIso={todayIso}/><button className="reset" onClick={()=>{setActive(null);router.refresh()}} aria-label="Actualiser les données"><RefreshCw size={15}/></button></div>
   <div className="today-summary" aria-label="Actions aujourd’hui">

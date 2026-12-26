@@ -6,6 +6,7 @@ import { construireGrilleVaccinale, type AnimalGrille } from "@/lib/vaccine-grid
 import type { StatutProtocoleVaccinal } from "@/lib/vaccine-planner";
 import { dosePharmacieValidee } from "@/lib/vaccine-administration";
 import { readGridProtocols, projectGridProtocols } from "@/lib/vaccine-grid-protocols";
+import { DEBUT_CONTROLE_VELAGES, controlerTracesPrevelage, controlerEcheancesVaccinales, reunirAlertesVaccinales } from "@/lib/vaccine-safety";
 export async function chargerGrilleVaccinale(){
   const [protocolesDb, animauxDb, medicamentsVaccin] = await Promise.all([
     readGridProtocols(),
@@ -24,6 +25,7 @@ export async function chargerGrilleVaccinale(){
           take: 1,
           select: { date: true, gestation: { select: { id: true, dateVelagePrevue: true } } },
         },
+        velagesVache: { where: { date: { gte: DEBUT_CONTROLE_VELAGES } }, select: { date: true, gestation: { select: { id: true, dateVelagePrevue: true, saillie: { select: { date: true } } } } } },
         vaccinations: { where: { statut: "FAIT" }, select: { id: true, vaccin: true, date: true, statut: true, voie: true, dose: true, medicamentId: true, protocoleId: true, etapeProtocoleId: true, gestationId: true }, orderBy: { date: "asc" } },
         // Un vaccin peut être saisi comme simple Traitement (hors séance structurée) : il doit
         // quand même remonter comme fait dans la grille. Voir lib/vaccine-acts.ts.
@@ -74,5 +76,6 @@ export async function chargerGrilleVaccinale(){
       return { medicamentId: m.id, nom: m.nom, voie: a?.voie ?? m.voie, dose: a?.dose, uniteDosage: a?.unite };
     })
   );
-  return {grille,animauxGrille};
+  const alertesVaccinales = reunirAlertesVaccinales(controlerTracesPrevelage(animauxGrille, protocolesGrille, new Map(animauxDb.map(a=>[a.id,a.velagesVache]))), controlerEcheancesVaccinales(grille));
+  return {grille,animauxGrille,alertesVaccinales};
 }

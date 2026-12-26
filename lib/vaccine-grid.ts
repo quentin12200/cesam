@@ -9,7 +9,7 @@
 import { calculerActionVaccinale, calculerFenetreEtape, type EtapeVaccinaleConfig, type StatutProtocoleVaccinal } from "./vaccine-planner.ts";
 import { configurationQuestionnaireLieeAuVelage, lireConfigurationQuestionnaire } from "./vaccine-protocol-questionnaire.ts";
 import { statutPlanningVaccin } from "./vaccine-planning-status.ts";
-import { interpreterHistoriqueVaccinal, medicamentPartageEntreProtocoles, nomVaccinComparable } from "./vaccine-history.ts";
+import { acteAvantSaillieCourante, interpreterHistoriqueVaccinal, medicamentPartageEntreProtocoles, nomVaccinComparable } from "./vaccine-history.ts";
 import { expliquerExclusionsVaccinales, type ExclusionVaccinale } from "./vaccine-eligibility.ts";
 import { addDays, addMonths } from "date-fns";
 import type { ActeVaccination } from "./vaccine-acts.ts";
@@ -408,18 +408,23 @@ function celluleProtocole(
       if (cellule) cellule.historiquesAValider.push(versHistorique(acte, "Acte réel rattaché à une autre gestation : il ne couvre pas le cycle courant (identifiant ou date de saillie)."));
     }
     if (interpretation.aConfirmer.length && etapes[0]) {
-      for (const [id, cellule] of cellules) {
+      const saillie = animal.dateSaillieCouranteIso ? new Date(animal.dateSaillieCouranteIso) : null;
+      // Une ancienne trace orpheline ne bloque pas une dose unique du nouveau cycle,
+      // ni un rappel dont l'acquisition initiale est déjà prouvée.
+      const ancien = (acte: ActeVaccination) => protocoleLieAuVelage && Boolean(animal.gestationId)
+        && (doseParGestation || statutProtocole === "PROTOCOLE_ACQUIS") && acteAvantSaillieCourante(acte, saillie);
+      if (interpretation.aConfirmer.some(acte => !ancien(acte))) for (const [id, cellule] of cellules) {
         cellules.set(id, cellule.statut === "FAIT" ? { ...cellule, prochaine: null }
           : { ...celluleVide(), rattachementProtocoleAutorise: false, historiquesAValider: cellule.historiquesAValider });
       }
       for (const acte of interpretation.aConfirmer) {
-        const historique = versHistorique(acte);
+        const historique = versHistorique(acte, ancien(acte) ? "Acte ancien antérieur à la saillie : à consulter sans bloquer le cycle courant." : undefined);
         // Un acte sans étape compatible reste dans son historique source :
         // ne jamais l'attribuer artificiellement au premier vaccin du protocole.
         const cible = etapes.find((e) => historique.etapesCompatibles.some((c) => c.id === e.id));
         if (!cible) continue;
         const cellule = cellules.get(cible.id)!;
-        cellules.set(cible.id, { ...cellule, aValider: true,
+        cellules.set(cible.id, { ...cellule, aValider: cellule.aValider || !ancien(acte),
           historiquesAValider: [...cellule.historiquesAValider, historique] });
       }
     }

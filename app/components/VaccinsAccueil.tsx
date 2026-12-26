@@ -58,7 +58,7 @@ function urgence(l: LigneVaccinAccueil) {
 
 function etiquette(l: LigneVaccinAccueil) {
   if (l.type === "FIN_PROCHE") return "Fin de fenêtre d’ici 3 jours";
-  if (l.type === "RAPPEL_RETARD") return "Rappel en retard";
+  if (l.type === "RAPPEL_RETARD") return "Fenêtre dépassée · à vérifier";
   if (l.type === "RAPPEL") return `Rappel ${delai(l.jours)}`;
   return l.nombre === 1 ? "Prêt à vacciner" : "Prêts à vacciner";
 }
@@ -332,7 +332,7 @@ export default function VaccinsAccueil({ actions, aujourdHui, lireDecisions, lie
             {membres.map(({ nom, court, details }, index) => {
           const prioritaire = details[0];
           const rang = rangAccueil(prioritaire);
-          const critique = rang <= 2;
+          const critique = rang <= 2 || prioritaire.type === "FIN_PROCHE";
           const proche = rang >= 3 && rang <= 4;
           const active = ouvert === nom;
           const quantite = `${prioritaire.nombre} ${prioritaire.nombre === 1 ? "animal" : "animaux"}`;
@@ -346,7 +346,7 @@ export default function VaccinsAccueil({ actions, aujourdHui, lireDecisions, lie
           ).map(a => a.animalId)).size : 0;
           const courtStatut = prioritaire.type === "FIN_PROCHE"
             ? `${finExacte} fin ${delaiCourt(prioritaire.jours)}`
-            : prioritaire.type === "RAPPEL_RETARD" ? "Rappel en retard"
+            : prioritaire.type === "RAPPEL_RETARD" ? "En retard · vérifier"
             : prioritaire.type === "RAPPEL" ? `Rappel ${delaiCourt(prioritaire.jours)}`
             : "Prêts";
           const badge = critique ? "bg-[#c51e2b] text-white" : proche ? "bg-[#ffb21a] text-[#3d2400]" : "bg-[#24845c] text-white";

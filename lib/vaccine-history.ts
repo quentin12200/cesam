@@ -113,6 +113,13 @@ export function vaccinationsSansEtapeFiable<T extends VaccinationHistorique>(
   });
 }
 
+/** Une injection datée avant la saillie ne peut pas être ambiguë pour CE cycle. */
+export function acteAvantSaillieCourante(acte: Pick<VaccinationHistorique, "date">, dateSaillie?: Date | null): boolean {
+  if (!dateSaillie || !Number.isFinite(dateSaillie.getTime()) || !Number.isFinite(acte.date.getTime())) return false;
+  const jour = (d: Date) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(d);
+  return jour(acte.date) < jour(dateSaillie);
+}
+
 /** Partition centrale des faits : fiables (tous cycles), calculables (cycle courant),
  * ou à confirmer. Utilisée avant le planner, y compris pour un questionnaire. */
 export function interpreterHistoriqueVaccinal<T extends VaccinationHistorique>(
