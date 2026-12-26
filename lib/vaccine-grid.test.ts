@@ -786,3 +786,12 @@ test("ROTAVEC : une seule colonne et une nouvelle dose pour chaque gestation", (
   assert.ok(extraireActionsPrevues(gestationSuivante).some((a) => a.etapeId === dose.id),
     "à la gestation suivante, la dose doit être reproposée");
 });
+
+test("la posologie contextuelle vérifiée reste une proposition à confirmer dans la sous-colonne", () => {
+  const propositionDose = { voie: "SC", dose: 2, uniteDosage: "ml", contexte: "Vaches et génisses" };
+  const p = { ...protocoleBovigrip, etapes: [{ ...etapePrimo, dose: null, uniteDosage: null, propositionDose }] };
+  const grille = construireGrilleVaccinale([animal()], [p], [], AUJOURDHUI);
+  assert.deepEqual(grille.blocs[0].sousColonnes[0].propositionDose, propositionDose);
+  assert.equal(grille.blocs[0].sousColonnes[0].dose, null);
+  assert.equal(grille.blocs[0].sousColonnes[0].uniteDosage, null);
+});

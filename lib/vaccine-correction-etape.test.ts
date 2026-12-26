@@ -165,13 +165,16 @@ test("les routes de rattachement resynchronisent le statut du protocole sans cr�
 
 test("dose : la dose affichée dans l'en-tête est celle envoyée au Traitement et à la Vaccination", () => {
   const tableau = readFileSync(new URL("../app/sanitaire/vaccins/TableauVaccinal.tsx", import.meta.url), "utf8");
-  assert.match(tableau, /dose: \(cellule\?\.dose \?\? groupe\.etape\.dose\) == null \? "" : String\(cellule\?\.dose \?\? groupe\.etape\.dose\)/);
-  assert.match(tableau, /uniteDosage: cellule\?\.uniteDosage \?\? groupe\.etape\.uniteDosage \?\? "ml"/);
-  const dose = tableau.match(/const dose = administration\.dose === "" \? null : Number\(administration\.dose\);/);
+  assert.match(tableau, /const source = cellule\?\.administrationSpecifique \? cellule : etape;/);
+  assert.match(tableau, /const uniteDosage = normaliserUniteDose\(source\.uniteDosage\);/);
+  assert.match(tableau, /dose: uniteDosage && typeof source\.dose === "number"/);
+  assert.match(tableau, /administrationAConfirmer\(g\.actes\[0\]\.ligne\.cellules\[g\.etape\.id\], g\.etape, ajustements\[g\.cle\]\)/);
+  assert.match(tableau, /if \(groupesSession\.some\(\(g\) => !administrationComplete\(defauts\[g\.cle\]\)\)\) \{\s*setDonneesManquantes\(true\);\s*return;/);
+  const dose = tableau.match(/const dose = lireDose\(administration\.dose\);/);
   assert.ok(dose, "une seule dose calculée");
-  const traitement = tableau.match(/traitements: \[\{[\s\S]*?doseUnique: true,\s*\}\]/)?.[0] ?? "";
+  const traitement = tableau.match(/traitements: \[\{[\s\S]*?doseUnique: true,[\s\S]*?\}\]/)?.[0] ?? "";
   assert.match(traitement, /\r?\n\s+dose,\r?\n/);
-  assert.match(traitement, /uniteDosage: administration\.uniteDosage \|\| null/);
+  assert.match(traitement, /uniteDosage: normaliserUniteDose\(administration\.uniteDosage\) \|\| null/);
   const session = tableau.match(/vaccinationSession: \{[\s\S]*?animaux:/)?.[0] ?? "";
   assert.match(session, /\r?\n\s+dose,\r?\n/);
 
@@ -180,6 +183,7 @@ test("dose : la dose affichée dans l'en-tête est celle envoyée au Traitement 
   assert.match(batch, /uniteDosage: traitement\.uniteDosage \|\| null/);
   assert.match(batch, /dose: vaccinationConfig\.session\.dose == null \? null : Number\(vaccinationConfig\.session\.dose\)/);
 
-  const page = readFileSync(new URL("../app/sanitaire/vaccins/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /dose: administration\.dose/);
+  const projection = readFileSync(new URL("./vaccine-grid-protocols.ts", import.meta.url), "utf8");
+  assert.match(projection, /dose: administrationValidee\?\.dose \?\? null/);
+  assert.match(projection, /propositionDose: propositionDosePharmacie\(optionsAdministration\)/);
 });
