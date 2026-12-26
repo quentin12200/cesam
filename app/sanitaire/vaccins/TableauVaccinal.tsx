@@ -20,7 +20,7 @@ import { actionsSelectionAnimaux, basculerSelectionVisibles, celluleVaccinaleSel
 import { construireChargeSoin } from "@/lib/vaccine-soin-seance";
 import { pendingIndexes, markCompleted, hasUncertainWrite } from "@/lib/vaccine-session-retry";
 import { actesDuVaccin, actesVaccinauxNonClasses, anneesDisponibles, datesCompactes, memeActeVaccinal, type ActeHistorique } from "@/lib/vaccine-history-view";
-import { classeStatutVaccinal, comparerDateVelage, comparerUrgenceVaccinaleLigne, prioriteVaccinaleLigne, resumerPrioritesVaccinales, nomControleVaccinal, nomsControleBlocVaccinal, formatTempsAvantVelage, libelleVoieDose, voieCourte } from "@/lib/vaccine-table-presentation";
+import { alerteDejaPresentee, finFenetreProche, classeStatutVaccinal, comparerDateVelage, comparerUrgenceVaccinaleLigne, prioriteVaccinaleLigne, resumerPrioritesVaccinales, nomControleVaccinal, nomsControleBlocVaccinal, formatTempsAvantVelage, libelleVoieDose, voieCourte } from "@/lib/vaccine-table-presentation";
 import { libelleFenetreVaccinale, selectionDepuisGroupeAgenda, type ActionAgenda, type GroupeAgenda } from "@/lib/vaccine-agenda";
 import { useVaccinWorkspace, type VaccinMode } from "./useVaccinWorkspace";
 import { compterVaccinationsVisibles } from "@/lib/vaccine-header-counts";
@@ -409,6 +409,16 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
     const filtres = lignes.filter((ligne) => {
       if(cibleVide)return false;
       if(!correspondRechercheAnimal(ligne,terme))return false;
+      // Sur un vaccin ciblé, masquer uniquement les lignes entièrement non concernées.
+      // Une recherche explicite, un acte, une échéance, une anomalie ou une sélection les rend visibles.
+      if (!terme && blocsAffiches.length === 1 && blocsAffiches[0].protocoleId && !animauxSelectionnes.has(ligne.animalId)) {
+        const bloc = blocsAffiches[0];
+        const noms = nomsControleBlocVaccinal(bloc);
+        const concerne = (alertesParAnimal.get(ligne.animalId)??[]).some(a=>noms.includes(a.vaccin)) || bloc.sousColonnes.some(e=>{
+          const c=ligne.cellules[e.id];return !!c && (c.statut!=="VIDE" || c.aValider || c.horsProgramme || c.historiquesAValider.length>0 || (!!c.motifSansEcheance && c.motifSansEcheance!=="HORS_CIBLE"));
+        });
+        if (!concerne) return false;
+      }
       if (statuts.size === 0) return true;
       if (statuts.has("aFaire") && (alertesParAnimal.get(ligne.animalId)??[]).some(a=>(a.motif==="A_PREVOIR"||a.motif==="TRACE_MANQUANTE")&&blocsAffiches.some(b=>nomsControleBlocVaccinal(b).includes(a.vaccin)))) return true;
       if (statuts.has("enRetard") && (alertesParAnimal.get(ligne.animalId)??[]).some(a=>a.motif!=="TRACE_MANQUANTE" && a.motif!=="A_PREVOIR" && blocsAffiches.some(b=>nomsControleBlocVaccinal(b).includes(a.vaccin)))) return true;
@@ -463,7 +473,7 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
       (alertesParAnimal.get(ligne.animalId) ?? []).filter(alerte => noms.has(alerte.vaccin)),
       reference,
     ));
-    return { nom: bloc.nom, ...resumerPrioritesVaccinales(priorites) };
+    return { nom: bloc.nom, ...resumerPrioritesVaccinales(priorites,reference) };
   }, [resultat, blocsAffiches, alertesParAnimal]);
   const prochainsVaccin = (bloc:Bloc) => resultat.filter(l=>bloc.sousColonnes.some(e=>l.cellules[e.id] && statutEffectif(l.cellules[e.id])==="BIENTOT") || alertesBloc(l,bloc).some(a=>a.motif==="A_PREVOIR"&&a.debut&&Date.parse(a.debut)-Date.parse(dateLocaleIso())<=7*86400000)).length;
 
@@ -874,12 +884,12 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
   }
 
   function renduControleVaccinal(controle: AlerteVaccinale[]) {
-    return controle.map(a=><div key={`${a.vaccin}|${a.motif}|${a.velage??"cours"}`} title={a.detail} className={`rounded border px-1 py-1 text-center text-[10px] font-bold ${a.motif==="A_PREVOIR"?"border-yellow-500 bg-yellow-50 text-yellow-950":a.motif==="TRACE_MANQUANTE"?"border-orange-500 bg-orange-50 text-orange-950":"border-red-700 bg-red-100 text-red-950"}`}>{a.velage?`Vêlée ${afficherDate(a.velage)} · trace à vérifier`:a.motif==="RETARD"?`En retard · limite ${a.limite?afficherDate(a.limite):"à vérifier"}`:a.motif==="FIN_PROCHE"?`Fin proche ${a.limite?afficherDate(a.limite):""}`:a.motif==="TRACE_MANQUANTE"?`Trace manquante · limite ${a.limite?afficherDate(a.limite):""}`:a.motif==="A_PREVOIR"?`À prévoir · dès ${a.debut?afficherDate(a.debut):""}`:a.motif==="A_VERIFIER"?"Âge limite · vérifier":"Hors fenêtre · vérifier"}</div>);
+    return controle.map(a=><div key={`${a.vaccin}|${a.motif}|${a.velage??"cours"}`} title={a.detail} className={`rounded border px-1 py-1 text-center text-[10px] font-bold ${a.motif==="A_PREVOIR"?"border-yellow-500 bg-yellow-50 text-yellow-950":a.motif==="TRACE_MANQUANTE"?"border-orange-500 bg-orange-50 text-orange-950":a.velage||a.motif==="A_VERIFIER"||a.motif==="HORS_FENETRE"?"border-amber-500 bg-amber-50 text-amber-950":"border-red-700 bg-red-100 text-red-950"}`}>{a.velage?`Vêlée ${afficherDate(a.velage)} · trace à vérifier`:a.motif==="RETARD"?`En retard · limite ${a.limite?afficherDate(a.limite):"à vérifier"}`:a.motif==="FIN_PROCHE"?`Fin proche ${a.limite?afficherDate(a.limite):""}`:a.motif==="TRACE_MANQUANTE"?`Trace manquante · limite ${a.limite?afficherDate(a.limite):""}`:a.motif==="A_PREVOIR"?`À prévoir · dès ${a.debut?afficherDate(a.debut):""}`:a.motif==="A_VERIFIER"?"Âge limite · vérifier":"Hors fenêtre · vérifier"}</div>);
   }
 
   function renduCellule(cellule: CelluleGrille | undefined, ligne: Ligne, etape: SousColonne) {
     const bloc = blocs.find((item) => item.sousColonnes.some((sousColonne) => sousColonne.id === etape.id));
-    const controle = bloc && bloc.sousColonnes[bloc.sousColonnes.length-1]?.id === etape.id ? alertesBloc(ligne,bloc) : [];
+    const controle = bloc && bloc.sousColonnes[bloc.sousColonnes.length-1]?.id === etape.id ? alertesBloc(ligne,bloc).filter(a=>!alerteDejaPresentee(a,bloc.sousColonnes.map(e=>ligne.cellules[e.id]))) : [];
     // Une alerte de contrôle n'est PAS une case sélectionnable : elle reste lisible
     // même si la grille n'a produit aucune cellule pour ce médicament.
     if (!cellule) return controle.length ? <div className="space-y-0.5">{renduControleVaccinal(controle)}</div> : <span className="text-gray-300">—</span>;
@@ -924,8 +934,10 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
           return suivantes;
         })} className={`min-h-10 w-full rounded border px-1 text-[10px] font-semibold ${cochee ? "border-red-800 bg-red-100 text-red-950 ring-1 ring-red-800" : "border-slate-300 bg-white text-slate-700"}`}>{cochee ? "☑" : "☐"} {libelle.statut} {libelle.date}</button>;
       })() : modeAnnulation ? null : prochaine ? (() => {
+      const finProche = finFenetreProche(prochaine.statut,prochaine.fenetre.fin);
       const libelle = libelleFenetreVaccinale(prochaine.statut, prochaine.fenetre.debut, prochaine.fenetre.fin, premiereEtape);
-      return <button type="button" disabled={!disponible} aria-pressed={selectionne} onClick={() => basculerActe(ligne, etape)} title={cellule.statut === "FAIT" ? "Prochaine échéance : ajouter ou retirer des vaccinations à enregistrer" : disponible ? "Ajouter ou retirer des vaccinations à enregistrer" : "Médicament à renseigner"} className={`flex w-full items-center justify-center gap-1 rounded border px-1 py-0.5 ${classeStatutVaccinal[prochaine.statut]} ${selectionne ? "ring-2 ring-slate-800" : ""} disabled:cursor-not-allowed disabled:opacity-50`}><span className={`${cellule.statut === "FAIT" ? "text-[11px]" : "text-xl"} font-black leading-none`}>{selectionne ? "☑" : cellule.statut === "FAIT" ? "→" : "☐"}</span><span className="text-[10px] font-semibold leading-tight">{libelle.statut && <span className="block">{libelle.statut}</span>}<span className="block">{libelle.date}</span></span></button>;
+      if(finProche)libelle.statut="Fin proche";
+      return <button type="button" disabled={!disponible} aria-pressed={selectionne} onClick={() => basculerActe(ligne, etape)} title={cellule.statut === "FAIT" ? "Prochaine échéance : ajouter ou retirer des vaccinations à enregistrer" : disponible ? "Ajouter ou retirer des vaccinations à enregistrer" : "Médicament à renseigner"} className={`flex w-full items-center justify-center gap-1 rounded border px-1 py-0.5 ${classeStatutVaccinal[finProche?"EN_RETARD":prochaine.statut]} ${selectionne ? "ring-2 ring-slate-800" : ""} disabled:cursor-not-allowed disabled:opacity-50`}><span className={`${cellule.statut === "FAIT" ? "text-[11px]" : "text-xl"} font-black leading-none`}>{selectionne ? "☑" : cellule.statut === "FAIT" ? "→" : "☐"}</span><span className="text-[10px] font-semibold leading-tight">{libelle.statut && <span className="block">{libelle.statut}</span>}<span className="block">{libelle.date}</span></span></button>;
     })() : saisieLibre
       ? <div className="text-center text-[10px] text-gray-600"><span className="block">Sans protocole</span><button type="button" disabled={!disponible} aria-pressed={selectionne} onClick={() => basculerActe(ligne, etape)} title="Enregistrer une vaccination faite sans échéance calculée" className={`mt-0.5 min-h-9 rounded border border-gray-400 bg-gray-50 px-2 font-semibold text-gray-800 ${selectionne ? "ring-2 ring-gray-700" : ""} disabled:cursor-not-allowed disabled:opacity-50`}>{selectionne ? "☑" : "+"} enregistrer</button></div>
       : null;
@@ -1193,11 +1205,13 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
       {focusAccueil&&<div className="vaccin-print-hidden flex flex-wrap items-center gap-2 rounded-t-2xl border-b bg-green-50 px-3 py-2 text-sm text-green-950"><Link href="/accueil-v4" className="font-semibold">‹ Ma journée</Link><span className="flex-1">Tous les statuts · {focusAccueil.titre}</span><button type="button" className="rounded border bg-white px-2 py-1 font-semibold" onClick={()=>{setCibleVide(false);setRecherche("");setVaccinModes({});setStatuts(new Set());setUniquementSelection(false);setTri(null);setDirectionTri(null)}}>Tout afficher</button>{selectionHorsFocus&&<p role="alert" className="w-full rounded bg-amber-100 p-2 text-sm">Une sélection en cours est masquée par les filtres. Affiche-la avant d’enregistrer.</p>}</div>}
       {vue === "TABLEAU" && resumeVaccinFiltre && <p className="vaccin-print-hidden flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b px-3 py-1.5 text-xs font-semibold text-slate-700" aria-label={`Priorités du vaccin affiché : ${resumeVaccinFiltre.nom}`}>
         <span>{resumeVaccinFiltre.nom}</span>
-        {resumeVaccinFiltre.aVerifier > 0 && <span className="text-red-800">{resumeVaccinFiltre.aVerifier} en retard / à vérifier</span>}
+        {resumeVaccinFiltre.enRetard > 0 && <span className="text-red-800 font-black">{resumeVaccinFiltre.enRetard} en retard</span>}
         {resumeVaccinFiltre.finProche > 0 && <span className="text-red-800">{resumeVaccinFiltre.finProche} fin proche</span>}
         {resumeVaccinFiltre.aFaire > 0 && <span className="text-orange-800">{resumeVaccinFiltre.aFaire} à faire</span>}
-        {resumeVaccinFiltre.aPrevoir > 0 && <span className="text-amber-800">{resumeVaccinFiltre.aPrevoir} à prévoir</span>}
-        {resumeVaccinFiltre.aVerifier + resumeVaccinFiltre.finProche + resumeVaccinFiltre.aFaire + resumeVaccinFiltre.aPrevoir === 0 && <span>Aucune priorité sur les lignes affichées</span>}
+        {resumeVaccinFiltre.bientot > 0 && <span className="text-amber-800">{resumeVaccinFiltre.bientot} bientôt</span>}
+        {resumeVaccinFiltre.aPrevoir > 0 && <span>{resumeVaccinFiltre.aPrevoir} plus tard</span>}
+        {resumeVaccinFiltre.aVerifier > 0 && <span className="text-amber-800">{resumeVaccinFiltre.aVerifier} historique / calcul à vérifier</span>}
+        {resumeVaccinFiltre.enRetard + resumeVaccinFiltre.aVerifier + resumeVaccinFiltre.finProche + resumeVaccinFiltre.aFaire + resumeVaccinFiltre.bientot + resumeVaccinFiltre.aPrevoir === 0 && <span>Aucune priorité sur les lignes affichées</span>}
       </p>}
       {messageBrouillon && <p role="status" className="vaccin-print-hidden m-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-950">{messageBrouillon}</p>}
       <h1 className="hidden text-lg font-black print:block">Tableau vaccinal</h1>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { classeStatutVaccinal, comparerUrgenceVaccinale, comparerEcheanceVaccinale, comparerUrgenceVaccinaleLigne, prioriteVaccinaleLigne, resumerPrioritesVaccinales, nomsControleBlocVaccinal, formatTempsAvantVelage, type CelluleVaccinaleTri, type AlerteVaccinaleTri } from "./vaccine-table-presentation.ts";
+import { alerteDejaPresentee, finFenetreProche, classeStatutVaccinal, comparerUrgenceVaccinale, comparerEcheanceVaccinale, comparerUrgenceVaccinaleLigne, prioriteVaccinaleLigne, resumerPrioritesVaccinales, nomsControleBlocVaccinal, formatTempsAvantVelage, type CelluleVaccinaleTri, type AlerteVaccinaleTri } from "./vaccine-table-presentation.ts";
 
 test("les cinq statuts ont des couleurs distinctes et le vert est réservé au fait", () => {
   const classes = ["PREVU", "BIENTOT", "A_FAIRE", "EN_RETARD", "FAIT"].map((statut) => classeStatutVaccinal[statut as keyof typeof classeStatutVaccinal]);
@@ -112,9 +112,9 @@ test("une alerte pré-vêlage indépendante rend urgente même une cellule vide"
   const fin = prioriteVaccinaleLigne([vide], [proche], referenceTri);
   const faire = prioriteVaccinaleLigne([vide], [normale], referenceTri);
   const prevoir = prioriteVaccinaleLigne([vide], [future], referenceTri);
-  assert.equal(retard.rang, 0);
+  assert.equal(retard.rang, 4);
   assert.deepEqual([fin.rang, faire.rang, prevoir.rang], [1, 2, 3]);
-  assert.ok(comparerUrgenceVaccinaleLigne(retard, fin) < 0);
+  assert.ok(comparerUrgenceVaccinaleLigne(retard, fin) > 0);
   assert.ok(comparerUrgenceVaccinaleLigne(fin, faire) < 0);
   assert.ok(comparerUrgenceVaccinaleLigne(faire, prevoir) < 0);
   assert.ok(comparerUrgenceVaccinaleLigne(prevoir, prioriteVaccinaleLigne([vide], [], referenceTri)) < 0);
@@ -126,7 +126,7 @@ test("une ligne prend la priorité maximale sur ses vaccins visibles, même si u
   const futur = celluleTri("BIENTOT", "2027-01-15", "2027-02-10");
   assert.equal(prioriteVaccinaleLigne([fait, retard, futur], [], referenceTri).rang, 0);
   assert.equal(prioriteVaccinaleLigne([fait, futur], [], referenceTri).rang, 3);
-  assert.equal(prioriteVaccinaleLigne([fait], [], referenceTri).rang, 4);
+  assert.equal(prioriteVaccinaleLigne([fait], [], referenceTri).rang, 5);
 });
 
 test("les contrôles sans échéance ne donnent pas de date inventée et sont ordonnés sans NaN", () => {
@@ -155,7 +155,7 @@ test("le résumé compact du vaccin filtré compte chaque animal selon sa priori
     prioriteVaccinaleLigne([celluleTri("PREVU", "2027-02-01", "2027-03-01")], [], referenceTri),
     prioriteVaccinaleLigne([fait], [], referenceTri),
   ];
-  assert.deepEqual(resumerPrioritesVaccinales(priorites), { aVerifier: 1, finProche: 1, aFaire: 1, aPrevoir: 1 });
+  assert.deepEqual(resumerPrioritesVaccinales(priorites,referenceTri), { enRetard: 0, finProche: 1, aFaire: 1, bientot:0, aPrevoir: 1, aVerifier: 1 });
 });
 
 test("le tableau ciblé garde tous les statuts et l'urgence, sans retour au tri inverse de la colonne ni encadré global", () => {
@@ -170,4 +170,23 @@ test("le tableau ciblé garde tous les statuts et l'urgence, sans retour au tri 
   assert.doesNotMatch(page, /<AlerteVaccinale\b/);
   assert.match(page, /<TableauVaccinal alertesVaccinales=/);
   assert.match(home, /<AlerteVaccinale\b/);
+});
+
+test("la vérification d'un ancien acte ne se mélange jamais au retard actuel",()=>{
+ const vide:CelluleVaccinaleTri={statut:"VIDE",date:null,aValider:true};
+ const archive:AlerteVaccinaleTri={motif:"VELAGE_SANS_TRACE",limite:"2026-09-01",velage:"2026-09-30"};
+ const courant:AlerteVaccinaleTri={motif:"RETARD",limite:"2027-01-05",velage:null};
+ const priorites=[prioriteVaccinaleLigne([vide],[archive],referenceTri),prioriteVaccinaleLigne([vide],[courant],referenceTri)];
+ assert.ok(comparerUrgenceVaccinaleLigne(priorites[1],priorites[0])<0);
+ assert.deepEqual(resumerPrioritesVaccinales(priorites,referenceTri),{enRetard:1,finProche:0,aFaire:0,bientot:0,aPrevoir:0,aVerifier:1});
+});
+test("un contrôle redondant est supprimé seulement lorsque la fenêtre visible concorde",()=>{
+ const c=celluleTri("A_FAIRE","2026-11-04","2027-01-12");
+ const alerte:AlerteVaccinaleTri={motif:"TRACE_MANQUANTE",limite:"2027-01-12",velage:null};
+ assert.equal(alerteDejaPresentee(alerte,[c]),true);
+ assert.equal(alerteDejaPresentee({...alerte,limite:"2027-01-11"},[c]),false);
+ assert.equal(alerteDejaPresentee(alerte,[{...c,aValider:true}]),false);
+ assert.equal(alerteDejaPresentee({...alerte,motif:"VELAGE_SANS_TRACE",velage:"2027-01-10"},[c]),false);
+ assert.equal(finFenetreProche("A_FAIRE","2027-01-12","2027-01-10"),true);
+ assert.equal(finFenetreProche("A_FAIRE","2027-01-15","2027-01-10"),false);
 });
