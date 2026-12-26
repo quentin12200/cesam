@@ -17,6 +17,7 @@ import { medicamentCompatibleAvecEtape } from "./vaccine-attachment.ts";
 import { protocoleInitialAcquisDepuisHistorique } from "./vaccine-statut.ts";
 import { rotavecUneDoseParGestation } from "./rotavec-cycle.ts";
 import { vaccinationAppartientAuCycleCourant } from "./vaccination-session.ts";
+import type { PropositionDoseVaccinale } from "./vaccine-administration.ts";
 
 export interface EtapeGrille extends EtapeVaccinaleConfig {
   medicamentId: string | null;
@@ -24,6 +25,7 @@ export interface EtapeGrille extends EtapeVaccinaleConfig {
   voie?: string | null;
   dose?: number | null;
   uniteDosage?: string | null;
+  propositionDose?: PropositionDoseVaccinale | null;
   preconisations?: readonly { id: string; voie: string | null; dose: number | null; unite: string | null }[];
   medicaments: readonly { medicament: { id: string; nom: string } }[];
 }
@@ -107,6 +109,7 @@ export interface SousColonneGrille {
   voie: string | null;
   dose: number | null;
   uniteDosage: string | null;
+  propositionDose?: PropositionDoseVaccinale | null;
 }
 
 export interface BlocVaccinGrille {
@@ -253,6 +256,7 @@ export function construireBlocsVaccinaux(
             voie: etape.voie && etape.voie !== "À renseigner" ? etape.voie : voie,
             dose: etape.dose ?? null,
             uniteDosage: etape.uniteDosage ?? null,
+            propositionDose: etape.propositionDose ?? null,
           })),
         protocoleId: protocole.id,
         medicamentId: medicament?.id ?? null,
