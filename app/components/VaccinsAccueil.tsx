@@ -58,7 +58,7 @@ function urgence(l: LigneVaccinAccueil) {
 
 function etiquette(l: LigneVaccinAccueil) {
   if (l.type === "FIN_PROCHE") return "Fin de fenêtre d’ici 3 jours";
-  if (l.type === "RAPPEL_RETARD") return "Fenêtre dépassée · à vérifier";
+  if (l.type === "RAPPEL_RETARD") return "En retard · à vérifier";
   if (l.type === "RAPPEL") return `Rappel ${delai(l.jours)}`;
   return l.nombre === 1 ? "Prêt à vacciner" : "Prêts à vacciner";
 }
@@ -341,7 +341,7 @@ export default function VaccinsAccueil({ actions, aujourdHui, lireDecisions, lie
             : etiquette(prioritaire);
           // La petite date concerne uniquement les animaux dont la fenêtre se termine ce jour-là.
           const finExacte = prioritaire.type === "FIN_PROCHE" ? new Set(actions.filter(a =>
-            a.vaccin === nom && !a.rappel && a.debut <= 0 && a.fin >= 0 &&
+            a.vaccin === nom && !a.sansDateLimite && !a.rappel && a.debut <= 0 && a.fin >= 0 &&
             a.fin === prioritaire.jours && echeanceVisible((decisions ?? {})[a.cle], aujourdHui)
           ).map(a => a.animalId)).size : 0;
           const courtStatut = prioritaire.type === "FIN_PROCHE"

@@ -14,6 +14,7 @@ export interface ActionAgenda {
   dateMin: string;
   dateMax: string;
   dateVelageReference: string | null;
+  sansDateLimite?: boolean;
 }
 
 export interface GroupeAgenda {

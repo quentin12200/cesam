@@ -13,6 +13,7 @@ export const classeStatutVaccinal: Record<StatutCelluleVaccinale, string> = {
 };
 
 export interface CelluleVaccinaleTri {
+  sansDateLimite?: boolean;
   statut: StatutCelluleVaccinale;
   date: string | null;
   fenetre?: { debut: string; fin: string } | null;
@@ -79,7 +80,7 @@ function prioriteCellule(cellule: CelluleVaccinaleTri | undefined, aujourdHui: n
   if (active.statut === "A_FAIRE") {
     // Le statut reste celui du moteur sanitaire : seule la fin proche modifie le rang visuel.
     const restant = limite - aujourdHui;
-    const rang = active.fenetre && restant >= 0 && restant <= 3 ? 1 : 2;
+    const rang = !cellule.sansDateLimite && active.fenetre && restant >= 0 && restant <= 3 ? 1 : 2;
     return { rang, jour: limite };
   }
   if (active.statut === "BIENTOT" || active.statut === "PREVU") return { rang: 3, jour: debut };

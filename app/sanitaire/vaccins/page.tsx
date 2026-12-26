@@ -30,7 +30,7 @@ export default async function VaccinsPage({searchParams}: {searchParams:Promise<
   const params=await searchParams;
   const lire=(k:string)=>typeof params[k]==="string"?params[k] as string:undefined;
   const type=lire("focus");
-  const cible = lire("origine")==="accueil-v4" && (type==="all"||type==="jour"||type==="aujourdhui"||type==="RAPPEL_RETARD"||type==="RAPPEL"||type==="PRETS"||type==="FIN_PROCHE") ? {type,vaccin:lire("vaccin"),jour:Number(lire("jour")??"0"),libelle:lire("echeance")} satisfies FocusVaccin : null;
+  const cible = lire("origine")==="accueil-v4" && (type==="historique"||type==="all"||type==="jour"||type==="aujourdhui"||type==="RAPPEL_RETARD"||type==="RAPPEL"||type==="PRETS"||type==="FIN_PROCHE") ? {type,vaccin:lire("vaccin"),jour:Number(lire("jour")??"0"),libelle:lire("echeance")} satisfies FocusVaccin : null;
   const [groupes,{grille,animauxGrille,alertesVaccinales}]=await Promise.all([getPreparationsVaccinales(),chargerGrilleVaccinale()]);
   const actionsPrevues = extraireActionsPrevues(grille).map((action) => ({
     animalId: action.animalId,
@@ -43,14 +43,15 @@ export default async function VaccinsPage({searchParams}: {searchParams:Promise<
     etapeLabel: action.etapeLabel,
     typeEtape: action.typeEtape,
     statut: action.statut,
+    sansDateLimite: action.sansDateLimite,
     dateMin: action.dateMin.toISOString(),
     dateMax: action.dateMax.toISOString(),
     dateVelageReference: action.dateVelageReference?.toISOString() ?? null,
   }));
 
   const jour=jourVaccinAccueil(new Date());
-  const cibles=cible?actionsPrevues.filter(a=>correspondFocusVaccin({vaccin:a.medicamentNom,rappel:a.typeEtape==="ENTRETIEN"||/\b(?:rappel|primo\s*2)\b/i.test(a.etapeLabel),debut:ecartJoursVaccin(new Date(a.dateMin),jour),fin:ecartJoursVaccin(new Date(a.dateMax),jour),lieVelage:!!a.dateVelageReference},cible)):[];
-  const focus=cible?{vaccin:cible.vaccin,titre:cible.vaccin??"Tous les vaccins",detail:cible.libelle??(cible.type==="RAPPEL_RETARD"?"Fenêtres dépassées · à vérifier":cible.type==="RAPPEL"?"Rappels":cible.type==="FIN_PROCHE"?"Fin de fenêtre d’ici 3 jours":cible.type==="PRETS"?"Prêts à vacciner":"Échéances sélectionnées"),actions:cibles.map(a=>({animalId:a.animalId,etapeId:a.etapeId,dateMin:a.dateMin,dateMax:a.dateMax,cle:cleAnnulation(a)}))}:null;
+  const cibles=cible?actionsPrevues.filter(a=>correspondFocusVaccin({vaccin:a.medicamentNom,rappel:a.typeEtape==="ENTRETIEN"||/\b(?:rappel|primo\s*2)\b/i.test(a.etapeLabel),debut:ecartJoursVaccin(new Date(a.dateMin),jour),fin:ecartJoursVaccin(new Date(a.dateMax),jour),lieVelage:!!a.dateVelageReference,sansDateLimite:a.sansDateLimite},cible)):[];
+  const focus=cible?{historique:cible.type==="historique",vaccin:cible.vaccin,titre:cible.vaccin??"Tous les vaccins",detail:cible.libelle??(cible.type==="RAPPEL_RETARD"?"En retard · à vérifier":cible.type==="RAPPEL"?"Rappels":cible.type==="FIN_PROCHE"?"Fin de fenêtre d’ici 3 jours":cible.type==="PRETS"?"Prêts à vacciner":"Échéances sélectionnées"),actions:cibles.map(a=>({animalId:a.animalId,etapeId:a.etapeId,dateMin:a.dateMin,dateMax:a.dateMax,cle:cleAnnulation(a)}))}:null;
   return (
     <main className="mx-auto max-w-6xl space-y-3 p-3 pb-24">
       <header><h1 className="text-xl font-black text-gray-900">Tableau vaccinal</h1></header>

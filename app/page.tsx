@@ -421,8 +421,8 @@ async function VersionV4({ data, notesTerrain, lotBoucles }: {
     const debut = dayOf(a.dateMin);
     const fin = dayOf(a.dateMax);
     const cle = cleEcheance({...a,dateMin:a.dateMin.toISOString(),dateMax:a.dateMax.toISOString(),dateVelageReference:a.dateVelageReference?.toISOString()??null});
-    vaccinsAccueil.push({cle,animalId:a.animalId,vaccin:a.medicamentNom,rappel,debut,fin});
-    const actionFocus={vaccin:a.medicamentNom,rappel,debut,fin,lieVelage:!!a.dateVelageReference};
+    vaccinsAccueil.push({cle,animalId:a.animalId,vaccin:a.medicamentNom,rappel,debut,fin,sansDateLimite:a.sansDateLimite});
+    const actionFocus={vaccin:a.medicamentNom,rappel,debut,fin,sansDateLimite:a.sansDateLimite,lieVelage:!!a.dateVelageReference};
     if(correspondFocusVaccin(actionFocus,{type:"aujourdhui"}))vaccinsDuJour.push({nutrav:a.nutrav,cle,vaccin:a.medicamentNom});
     const echeance = echeanceDateeVaccin(actionFocus);
     if (!echeance) continue;

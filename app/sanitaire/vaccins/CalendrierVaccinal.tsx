@@ -99,7 +99,7 @@ function DetailsEvenement({ evenement, lignes, blocs, onPreparer, onFermer }: {
     <ul className="mt-3 max-h-[50vh] divide-y overflow-y-auto border-y">
       {animaux.map(({ action, ligne }) => ligne && <li key={ligne.animalId} className="py-2 text-sm">
         <p><Link href={`/troupeau/${ligne.nutrav}`} className="font-mono font-black text-green-800 underline">{ligne.nutrav}</Link>{ligne.nom ? ` ${ligne.nom}` : ""}</p>
-        {action && <><p className="text-xs text-gray-600">Mère {ligne.mereNutrav ?? "—"}{ligne.mereNom ? ` ${ligne.mereNom}` : ""} · Avant vêlage {action.dateVelageReference ? formatTempsAvantVelage(action.dateVelageReference) : "—"}</p><p className="text-xs text-gray-600">Fenêtre {formatDateAgenda(action.dateMin)} → {formatDateAgenda(action.dateMax)}</p></>}
+        {action && <><p className="text-xs text-gray-600">Mère {ligne.mereNutrav ?? "—"}{ligne.mereNom ? ` ${ligne.mereNom}` : ""} · Avant vêlage {action.dateVelageReference ? formatTempsAvantVelage(action.dateVelageReference) : "—"}</p><p className="text-xs text-gray-600">{action.sansDateLimite?`Dès le ${formatDateAgenda(action.dateMin)}`:`Fenêtre ${formatDateAgenda(action.dateMin)} → ${formatDateAgenda(action.dateMax)}`}</p></>}
       </li>)}
     </ul>
     {evenement.type === "PREVU" && <button type="button" onClick={() => onPreparer(evenement.groupe)} className="mt-4 min-h-11 w-full rounded-lg bg-green-800 px-4 font-bold text-white">Préparer cette action</button>}

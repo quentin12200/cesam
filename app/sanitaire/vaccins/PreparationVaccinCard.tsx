@@ -12,7 +12,7 @@ const dateCourte = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-
 const sections = [
   { statut: "EN_RETARD", titre: "Retard > 3 j", couleur: "border-red-500", texte: "text-red-700", selectionnable: true },
   { statut: "EN_RETARD_LEGER", titre: "Retard 1–3 j", couleur: "border-orange-500", texte: "text-orange-700", selectionnable: true },
-  { statut: "A_FAIRE", titre: "Dans la fenêtre", couleur: "border-green-500", texte: "text-green-700", selectionnable: true },
+  { statut: "A_FAIRE", titre: "Prêts", couleur: "border-green-500", texte: "text-green-700", selectionnable: true },
   { statut: "A_PREVOIR", titre: "Dans ≤ 7 j", couleur: "border-yellow-400", texte: "text-yellow-700", selectionnable: false },
   { statut: "TROP_TOT", titre: "Trop tôt", couleur: "border-blue-500", texte: "text-blue-700", selectionnable: false },
 ] as const;
@@ -79,7 +79,7 @@ export default function PreparationVaccinCard({ groupe }: { groupe: GroupePrepar
               <p className="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-xs font-semibold">
                 <span className="text-blue-700">● {groupe.tropTot} trop tôt</span>
                 <span className="text-yellow-700">● {groupe.bientot} sous 7 j</span>
-                <span className="text-green-700">● {groupe.aFaire} dans la fenêtre</span>
+                <span className="text-green-700">● {groupe.aFaire} prêts</span>
                 <span className="text-orange-700">● {groupe.retardLeger} retard 1–3 j</span>
                 <span className="text-red-700">● {groupe.enRetard} retard &gt; 3 j</span>
               </p>
@@ -121,7 +121,7 @@ export default function PreparationVaccinCard({ groupe }: { groupe: GroupePrepar
                       <input type="checkbox" disabled={!section.selectionnable} checked={selection.has(ligne.animalId)} onChange={() => basculer(ligne.animalId)} className="h-5 w-5 accent-green-700 disabled:opacity-30" />
                       <div><p><b className="font-mono text-sm text-gray-950">{ligne.nutrav}</b>{ligne.nom && <span className="ml-2 text-sm text-gray-600">{ligne.nom}</span>}</p>{ligne.mere && <p className="text-xs text-gray-500">{ligne.mere}</p>}</div>
                       <p className="text-sm font-semibold text-gray-800">{ligne.injection}</p>
-                      <p className="text-xs text-gray-600"><span className="inline-flex items-center gap-1"><CalendarDays size={12} /> {ligne.repere}</span><br />Fenêtre {dateCourte.format(new Date(ligne.dateMin))} → {dateCourte.format(new Date(ligne.dateMax))}</p>
+                      <p className="text-xs text-gray-600"><span className="inline-flex items-center gap-1"><CalendarDays size={12} /> {ligne.repere}</span><br />{ligne.sansDateLimite?`Dès le ${dateCourte.format(new Date(ligne.dateMin))}`:`Fenêtre ${dateCourte.format(new Date(ligne.dateMin))} → ${dateCourte.format(new Date(ligne.dateMax))}`}</p>
                       <p className="text-xs text-gray-700">{ligne.dose} · {ligne.voie}<br /><span className={`font-bold ${section.texte}`}>{section.titre}</span></p>
                     </label>
                   ))}

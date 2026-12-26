@@ -575,7 +575,9 @@ test("MHE : une velle éligible sans injection retrouve une vraie échéance", (
     }),
   };
   const { lignes } = construireGrilleVaccinale([animal({ nutrav: "7483", categorie: "VELLE", actes: [] })], [mhe], [], AUJOURDHUI);
-  assert.equal(lignes[0].cellules["mhe-primo"].statut, "A_FAIRE");
+  assert.equal(lignes[0].cellules["mhe-primo"].statut, "EN_RETARD");
+  assert.equal(lignes[0].cellules["mhe-primo"].sansDateLimite,true);
+  assert.equal(lignes[0].cellules["mhe-primo"].fenetre?.debut.getTime(),lignes[0].cellules["mhe-primo"].fenetre?.fin.getTime());
   assert.equal(lignes[0].cellules["mhe-primo"].motifSansEcheance, undefined);
   assert.equal(lignes[0].cellules["mhe-primo"].actes.length, 0);
 });

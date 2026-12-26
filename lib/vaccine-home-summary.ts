@@ -7,6 +7,7 @@ export interface ActionVaccinAccueil {
   animalId: string;
   vaccin: string;
   rappel: boolean;
+  sansDateLimite?: boolean;
   debut: number;
   fin: number;
 }
@@ -54,7 +55,7 @@ export function resumerVaccinsAccueil(
 
     const type: TypeLigne = action.fin < 0 ? "RAPPEL_RETARD"
       : action.rappel ? "RAPPEL"
-      : action.fin <= alerteFinFenetre ? "FIN_PROCHE" : "PRETS";
+      : !action.sansDateLimite && action.fin <= alerteFinFenetre ? "FIN_PROCHE" : "PRETS";
     const jours = type === "RAPPEL" ? Math.max(0, action.debut) : action.fin;
     const parJour = type === "RAPPEL" ? jours : null;
     const cle = JSON.stringify([action.vaccin, type === "FIN_PROCHE" ? "PRETS" : type, parJour]);

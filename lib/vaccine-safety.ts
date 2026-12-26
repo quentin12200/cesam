@@ -119,8 +119,8 @@ export function controlerEcheancesVaccinales(grille:{blocs:BlocVaccinGrille[];li
   const aujourdHui=jour(now);
   const alertes: AlerteVaccinale[] = extraireActionsPrevues(grille).flatMap(a=>{
     const limite=jour(a.dateMax), restant=ecart(limite,aujourdHui);
-    if(jour(a.dateMin)>aujourdHui||restant>3)return [];
-    return [{animalId:a.animalId,nutrav:a.nutrav,nom:a.nom,vaccin:produit(a.medicamentNom)??a.medicamentNom,motif:(restant<0?'RETARD':'FIN_PROCHE') as AlerteVaccinale['motif'],limite,velage:null,detail:restant<0?'Fenêtre dépassée · vérifier avant toute administration':'Fin de fenêtre dans 3 jours ou moins'}];
+    if(jour(a.dateMin)>aujourdHui||restant>3||a.sansDateLimite&&restant>=0)return [];
+    return [{animalId:a.animalId,nutrav:a.nutrav,nom:a.nom,vaccin:produit(a.medicamentNom)??a.medicamentNom,motif:(restant<0?'RETARD':'FIN_PROCHE') as AlerteVaccinale['motif'],limite,velage:null,detail:restant<0?(a.sansDateLimite?'Âge minimum atteint · en retard depuis la date de départ':'Fenêtre dépassée · vérifier avant toute administration'):'Fin de fenêtre dans 3 jours ou moins'}];
   });
   // Un âge maximum dépassé n'autorise pas de vaccination tardive ; il signale un écart
   // au programme, conservé dans le même tableau, sans créer de séance.

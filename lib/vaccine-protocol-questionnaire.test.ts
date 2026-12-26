@@ -178,7 +178,9 @@ test("sans historique, l'âge minimum diffère puis ouvre la première étape", 
   assert.equal(tropJeune.etape?.id, "primo");
   assert.equal(iso(tropJeune.dateMin), "2026-03-02");
   const ageAtteint = action(configuration, { date: jour("2026-03-03"), statutProtocole: null });
-  assert.equal(ageAtteint.statut, "A_FAIRE");
+  assert.equal(ageAtteint.statut, "EN_RETARD");
+  assert.equal(iso(ageAtteint.dateMax), "2026-03-02");
+  assert.equal(ageAtteint.sansDateLimite,true);
   assert.equal(ageAtteint.etape?.id, "primo");
 });
 
