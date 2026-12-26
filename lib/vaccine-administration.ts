@@ -111,3 +111,19 @@ export function dosePharmacieValidee(options: Parameters<typeof resoudreAdminist
     ? { voie: choisie.voie, dose: choisie.dose, unite }
     : null;
 }
+
+
+/** Une seule posologie vérifiée et cohérente, mais avec un contexte non relié au
+ * protocole : elle peut préremplir le formulaire, jamais déclencher une validation
+ * automatique. Le contexte est montré à l'utilisateur qui confirme la dose réelle. */
+export type PropositionDoseVaccinale = { voie: string; dose: number; uniteDosage: string; contexte: string };
+export function propositionDosePharmacie(options: Parameters<typeof resoudreAdministrationEtape>[0]): PropositionDoseVaccinale | null {
+  if (options.preconisationLieeId || dosePharmacieValidee(options)) return null;
+  const voie = cle(options.voieLiaison || options.voieMedicament);
+  const valides = options.preconisations.filter(p => p.statut === "VALIDE" && (!voie || cle(p.voie) === voie));
+  if (valides.length !== 1) return null;
+  const p = valides[0];
+  const uniteDosage = normaliserUniteDose(p.unite);
+  if (p.doseBase !== "ANIMAL" || !p.voie || !cle(p.voie) || p.dose == null || !Number.isFinite(p.dose) || p.dose <= 0 || !uniteDosage) return null;
+  return { voie: p.voie, dose: p.dose, uniteDosage, contexte: [p.categorieAnimaux?.trim(), p.agePoidsConcerne?.trim()].filter(Boolean).join(" · ") };
+}
