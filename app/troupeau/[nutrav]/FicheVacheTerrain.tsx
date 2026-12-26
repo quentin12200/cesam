@@ -588,9 +588,13 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
         if (trace.type==="CREATE_VELAGE" && e.data?.tarieFaite && typeof e.data.dateTarie==="string") noterTarissement(new Date(e.data.dateTarie));
       }
     }
+    for (const decision of engraissement.decisions) {
+      friseComplement.push({ id: "a-engraisser-" + decision.id, date: decision.jour + "T12:00:00.000Z",
+        category: "repro", conduite: true, title: "Classée à engraisser", detail: decision.motif ? `Motif : ${decision.motif}` : undefined });
+    }
     for (const debut of engraissement.historique) {
       friseComplement.push({ id: "engraissement-" + debut.id, date: debut.jour + "T12:00:00.000Z",
-        category: "repro", conduite: true, title: "Début d’engraissement" });
+        category: "repro", conduite: true, title: "Début d’engraissement", detail: debut.motif ? `Motif : ${debut.motif}` : undefined });
     }
     for (const [jour,date] of periodes) friseComplement.push({id:"tarissement-"+jour,date:date.toISOString(),category:"repro",title:"Tarissement",link:repro});
     for (const parage of paragesRealises) {

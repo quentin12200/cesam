@@ -365,6 +365,16 @@ test("PALUCHE : l'entretien CRYPTIUM historique reste visible et seul l'entretie
   assert.equal(actesHistoriquesEtape(ligne.actes.map((acte) => ({ ...acte, date: acte.date.toISOString() })), entretien.id).length, 1);
   assert.equal(ligne.actes.some((acte) => acte.date.getTime() === entretienHistorique.getTime() && acte.etapeProtocoleId === entretien.id), true);
   assert.deepEqual(extraireActionsPrevues(grille).map((action) => ({ etapeId: action.etapeId, statut: action.statut })), [{ etapeId: entretien.id, statut: "A_FAIRE" }]);
+  // À engraisser conserve le rappel ; passage effectif arrête seulement les rappels, pas l'historique.
+  const attente = construireGrilleVaccinale([{...paluche,categorie:"A_ENGRAISSER"}], [protocole], [], AUJOURDHUI);
+  assert.equal(attente.lignes[0].cellules[entretien.id].statut,"A_FAIRE");
+  assert.deepEqual(extraireActionsPrevues(attente).map(a=>a.etapeId),[entretien.id]);
+  const retard = construireGrilleVaccinale([{...paluche,categorie:"A_ENGRAISSER",dateVelagePrevueIso:"2026-12-26T12:00:00Z"}], [protocole], [], new Date("2026-12-26T12:00:00Z"));
+  assert.equal(retard.lignes[0].cellules[entretien.id].statut,"EN_RETARD");
+  assert.deepEqual(extraireActionsPrevues(retard).map(a=>a.etapeId),[entretien.id]);
+  const engraissement = construireGrilleVaccinale([{...paluche,categorie:"ENGRAISSEMENT"}], [protocole], [], AUJOURDHUI);
+  assert.equal(extraireActionsPrevues(engraissement).length,0);
+  assert.equal(engraissement.lignes[0].actes.length,1);
   // Un ancien rappel attaché par erreur à la gestation actuelle ne couvre pas ce vêlage.
   const contexteTamaris = { ...paluche, dateSaillieCouranteIso: "2026-04-28T12:00:00Z", dateVelagePrevueIso: "2027-02-07T12:00:00Z", actes: paluche.actes.map(a => ({...a,date:new Date("2026-02-19T12:00:00Z"),gestationId:paluche.gestationId})) };
   const tamaris = construireGrilleVaccinale([contexteTamaris], [protocole], [], new Date("2026-12-23T12:00:00Z"));

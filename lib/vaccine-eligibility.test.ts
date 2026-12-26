@@ -41,11 +41,24 @@ test("la classification GENISSE représente les catégories précises de géniss
   assert.equal(estAnimalConcerneParProtocole(velle,p),false);
 });
 
-test("ROTAVEC : tous les gestants quelle que soit leur categorie, sans male ni femelle non gestante", () => {
+test("ROTAVEC : les gestantes hors engraissement effectif, sans male ni femelle non gestante", () => {
   const rotavec = { ...cible, categoriesJson: JSON.stringify([]), sexeCible: "F", gestante: true };
-  for (const categorie of ["VACHE", "GRANDE_GENISSE", "A_ENGRAISSER", "ENGRAISSEMENT"]) {
+  for (const categorie of ["VACHE", "GRANDE_GENISSE", "A_ENGRAISSER"]) {
     assert.equal(estAnimalConcerneParProtocole({ ...velle, categorie, gestation: true }, rotavec), true, categorie);
   }
   assert.equal(estAnimalConcerneParProtocole({ ...velle, categorie: "VACHE", gestation: false }, rotavec), false);
+  assert.equal(estAnimalConcerneParProtocole({ ...velle, categorie: "ENGRAISSEMENT", gestation: true }, rotavec), false);
   assert.equal(estAnimalConcerneParProtocole({ ...velle, categorie: "TAUREAU", sexbov: "M", gestation: false }, rotavec), false);
+});
+
+
+test("À engraisser conserve les protocoles des vaches et génisses, sans contourner les autres critères", () => {
+  const a = { ...velle, categorie: "A_ENGRAISSER", nombreVelages: 2, gestation: true };
+  const cryptium = { ...cible, categoriesJson: JSON.stringify(["GENISSE", "VACHE"]), sexeCible: "F", gestante: true };
+  assert.equal(estAnimalConcerneParProtocole(a, cryptium), true);
+  assert.equal(estAnimalConcerneParProtocole({...a, gestation: false}, cryptium), false);
+  assert.equal(estAnimalConcerneParProtocole({...a, categorie: "ENGRAISSEMENT"}, cryptium), false);
+  assert.equal(estAnimalConcerneParProtocole(a, {...cible,categoriesJson:JSON.stringify(["VACHE"])}), true);
+  assert.equal(estAnimalConcerneParProtocole({...a,nombreVelages:0}, {...cible,categoriesJson:JSON.stringify(["GENISSE"])}), true);
+  assert.equal(estAnimalConcerneParProtocole({...a, categorie: "ENGRAISSEMENT"}, {...cible,categoriesJson:JSON.stringify(["ENGRAISSEMENT"])}), true);
 });

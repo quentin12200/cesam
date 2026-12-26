@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logAction } from "@/lib/action-log";
-import { dateEngraissementValide, jourEngraissement, marqueurEntreeEngraissement } from "@/lib/animal-finishing.mjs";
+import { dateEngraissementValide, jourEngraissement, marqueurClassementEngraissement } from "@/lib/animal-finishing.mjs";
 
 export async function GET(
   _request: NextRequest,
@@ -102,6 +102,13 @@ export async function PATCH(
       : NextResponse.json({ error: "La fiche a été modifiée. Actualise-la puis réessaie." }, { status: 409 });
   }
 
+  if ("motifEngraissement" in body && (typeof body.motifEngraissement !== "string"
+    || body.motifEngraissement.length > 500
+    || !["A_ENGRAISSER", "ENGRAISSEMENT"].includes(body.categorie)
+    || body.categorie === animal.categorie)) {
+    return NextResponse.json({ error: "Le motif doit accompagner un nouveau classement à engraisser ou en engraissement (500 caractères maximum)." }, { status: 400 });
+  }
+
   // Capture previous values for undo
   const prevFields: Record<string, unknown> = {};
   if ("sexbov"        in body) prevFields.sexbov        = animal.sexbov;
@@ -144,8 +151,8 @@ export async function PATCH(
   // A category transition and its dated history are recorded together.
   if ("categorie" in body && (body.categorie ?? null) !== animal.categorie) {
     const date = new Date();
-    const conduite = marqueurEntreeEngraissement(animal, body.categorie, body.statut, date);
-    const desc = conduite ? `Début d’engraissement · ${nutrav} · ${conduite.jour}` : `Catégorie de l’animal ${nutrav} modifiée`;
+    const conduite = marqueurClassementEngraissement(animal, body.categorie, body.statut, date, body.motifEngraissement);
+    const desc = conduite ? `${conduite.type === "a_engraisser" ? "Classée à engraisser" : "Début d’engraissement"} · ${nutrav} · ${conduite.jour}` : `Catégorie de l’animal ${nutrav} modifiée`;
     const result = await prisma.$transaction(async tx => {
       const verrou = await tx.animal.updateMany({
         where: { id: animal.id, updatedAt: animal.updatedAt, categorie: animal.categorie },

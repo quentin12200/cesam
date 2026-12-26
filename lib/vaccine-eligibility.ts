@@ -12,7 +12,14 @@ function categoriesCibles(raw: string | null): string[] {
   }
 }
 
-function correspondCategorie(cibles: string[], categorie: string): boolean {
+function correspondCategorie(cibles: string[], animal: CibleAnimalVaccin): boolean {
+  const { categorie } = animal;
+  // « À engraisser » est une décision de réforme, pas la fin de la conduite d’élevage.
+  if (categorie === "ENGRAISSEMENT") return cibles.includes("ENGRAISSEMENT");
+  if (categorie === "A_ENGRAISSER" && animal.sexbov === "F") {
+    if (cibles.includes(categorie) || cibles.length === 0) return true;
+    return cibles.includes(animal.nombreVelages > 0 ? "VACHE" : "GENISSE");
+  }
   if (cibles.length === 0) return true;
   return cibles.some((cible) => {
     if (cible === "VEAU") return categorie === "VEAU_M" || categorie === "VELLE";
@@ -36,6 +43,7 @@ const libelleCategorie = (categorie: string) => ({
   GENISSE: "Génisses", VACHE: "Vaches", TAUREAU: "Taureaux",
   PETITE_GENISSE: "Petite génisse", MOYENNE_GENISSE: "Moyenne génisse",
   GRANDE_GENISSE: "Grande génisse", PRESELECTION_GENISSE: "Présélection génisse",
+  A_ENGRAISSER: "À engraisser", ENGRAISSEMENT: "Engraissement",
 } as Record<string,string>)[categorie] ?? categorie;
 
 /** Pourquoi le protocole n'est pas proposé ? Même logique que l'éligibilité, sans modifier un animal. */
@@ -45,9 +53,11 @@ export function expliquerExclusionsVaccinales(
 ): ExclusionVaccinale[] {
   const raisons: ExclusionVaccinale[] = [];
   const cibles = categoriesCibles(protocole.categoriesJson);
-  if (!correspondCategorie(cibles, animal.categorie)) {
+  if (!correspondCategorie(cibles, animal)) {
     raisons.push({ critere: "CATEGORIE",
-      detail: `Catégorie actuelle : ${libelleCategorie(animal.categorie)} ; catégories ciblées : ${cibles.map(libelleCategorie).join(", ")}.` });
+      detail: animal.categorie === "ENGRAISSEMENT" && !cibles.includes("ENGRAISSEMENT")
+        ? "Engraissement en cours : les rappels habituels ne sont plus proposés."
+        : `Catégorie actuelle : ${libelleCategorie(animal.categorie)} ; catégories ciblées : ${cibles.map(libelleCategorie).join(", ")}.` });
   }
   if (protocole.sexeCible && protocole.sexeCible !== animal.sexbov) {
     raisons.push({ critere: "SEXE",
