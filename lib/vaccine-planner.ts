@@ -268,6 +268,8 @@ export interface ActionVaccinaleCalculee {
   dateMax: Date | null;
   raison: "AGE" | "VELAGE" | "ETAPE_PRECEDENTE" | "DATE_FIXE" | null;
   preconisationId?: string | null;
+  /** Seuil d’âge ou disponibilité sans limite de fin : la date max est un repère de tri, pas une date limite. */
+  sansDateLimite?: boolean;
 }
 
 type VaccinationEtape = { date: Date; etapeProtocoleId: string | null };
@@ -382,6 +384,13 @@ export function calculerActionVaccinaleQuestionnaire({
       if (demarrage.type === "PRIMO_RAPPEL" && demarrage.rappel.type === "BRANCHES_AGE_PRIMO") {
         const datePrimoProbable = date < fenetre.debut ? fenetre.debut : date > fenetre.fin ? fenetre.fin : date;
         preconisationId = choisirBrancheAgePrimo(configuration, dateNaissance, datePrimoProbable)?.preconisationPrimoId ?? null;
+      }
+      const sansDateLimite = regle.type === "AGE_MINIMUM" || regle.type === "SANS_REGLE";
+      if (sansDateLimite) {
+        const repere = { debut: fenetre.debut, fin: fenetre.debut };
+        const delai = differenceInCalendarDays(date, repere.debut);
+        const statut = regle.type === "SANS_REGLE" || delai === 0 ? "A_FAIRE" : delai > 0 ? "EN_RETARD" : -delai <= bientotJours ? "A_PREVOIR" : "TROP_TOT";
+        return { ...actionQuestionnaire(statut, etape, repere, raisonRegle(regle.type), preconisationId), sansDateLimite: true };
       }
       return actionQuestionnaire(statutQuestionnaire(date, fenetre, bientotJours), etape, fenetre, raisonRegle(regle.type), preconisationId);
     }

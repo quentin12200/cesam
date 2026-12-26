@@ -133,6 +133,7 @@ export type StatutCelluleGrille = "FAIT" | "BIENTOT" | "A_FAIRE" | "EN_RETARD" |
 export type MotifSansEcheance = "HORS_CIBLE" | "ACQUIS_SANS_PREUVE" | "CALCUL_A_CONFIRMER";
 
 export interface CelluleGrille {
+  sansDateLimite?: boolean;
   statut: StatutCelluleGrille;
   /** Explication en lecture seule, jamais une preuve d'injection ni une décision vétérinaire. */
   motifSansEcheance?: MotifSansEcheance;
@@ -461,9 +462,9 @@ function celluleProtocole(
         const existante = cellules.get(action.etape.id) ?? celluleVide();
         const etapeGrille = etapes.find((item) => item.id === action.etape!.id);
         const preconisation = etapeGrille?.preconisations?.find((item) => item.id === action.preconisationId);
-        const planning = { ...celluleDepuisPlanning(date, { debut: action.dateMin, fin: action.dateMax }), voie: preconisation?.voie ?? null, dose: preconisation?.dose ?? null, uniteDosage: preconisation?.unite ?? null, administrationSpecifique: Boolean(action.preconisationId) };
+        const planning = { ...celluleDepuisPlanning(date, { debut: action.dateMin, fin: action.dateMax }), sansDateLimite: action.sansDateLimite, voie: preconisation?.voie ?? null, dose: preconisation?.dose ?? null, uniteDosage: preconisation?.unite ?? null, administrationSpecifique: Boolean(action.preconisationId) };
         if (existante.statut === "FAIT" && planning.date) {
-          cellules.set(action.etape.id, { ...existante, voie: planning.voie, dose: planning.dose, uniteDosage: planning.uniteDosage, administrationSpecifique: planning.administrationSpecifique, prochaine: { statut: planning.statut as Exclude<StatutCelluleGrille, "FAIT" | "VIDE">, date: planning.date, fenetre: planning.fenetre! } });
+          cellules.set(action.etape.id, { ...existante, sansDateLimite: planning.sansDateLimite, voie: planning.voie, dose: planning.dose, uniteDosage: planning.uniteDosage, administrationSpecifique: planning.administrationSpecifique, prochaine: { statut: planning.statut as Exclude<StatutCelluleGrille, "FAIT" | "VIDE">, date: planning.date, fenetre: planning.fenetre! } });
         } else cellules.set(action.etape.id, { ...planning, rattachementProtocoleAutorise: true });
       }
     }
@@ -629,6 +630,7 @@ export function construireGrilleVaccinale(
  * la grille (donc du même planner, sans deuxième logique) ; ne contient aucune règle supplémentaire.
  */
 export interface ActionPrevue {
+  sansDateLimite?: boolean;
   animalId: string;
   nutrav: string;
   nom: string | null;
@@ -675,6 +677,7 @@ export function extraireActionsPrevues(grille: { blocs: BlocVaccinGrille[]; lign
           etapeLabel: sousColonne.label,
           typeEtape: etape?.cycle === "ENTRETIEN" ? "ENTRETIEN" : "INITIAL",
           statut: planning.statut,
+          sansDateLimite: cellule.sansDateLimite,
           dateMin: planning.fenetre.debut,
           dateMax: planning.fenetre.fin,
           dateVelageReference: bloc.protocoleLieAuVelage && ligne.dateVelagePrevueIso ? new Date(ligne.dateVelagePrevueIso) : null,

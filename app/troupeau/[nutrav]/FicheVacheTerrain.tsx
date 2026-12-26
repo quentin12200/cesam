@@ -768,8 +768,8 @@ export default async function FicheVacheTerrain({ params, searchParams }: PagePr
       return {
         key: JSON.stringify(["vaccin", action.protocoleId, action.etapeId, action.dateMin]),
         label: "Vaccin · " + (action.medicamentNom || action.etapeLabel),
-        detail: late ? "En retard · échéance du " + formatDate(action.dateMax)
-          : due ? "À faire au plus tard le " + formatDate(action.dateMax)
+        detail: late ? (action.sansDateLimite ? "En retard depuis le " : "En retard · échéance du ") + formatDate(action.dateMax)
+          : due ? (action.sansDateLimite ? "Prêt dès le " : "À faire au plus tard le ") + formatDate(action.dateMax)
           : "À partir du " + formatDate(action.dateMin),
         date: due ? action.dateMax : action.dateMin,
         priority: late ? 0 : due ? 1 : 2,

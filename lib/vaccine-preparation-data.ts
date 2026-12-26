@@ -26,6 +26,7 @@ export interface LignePreparationVaccin {
   injection: string;
   repere: string;
   dateMin: Date;
+  sansDateLimite?: boolean;
   dateMax: Date;
   groupe: string;
   mere: string | null;
@@ -260,6 +261,7 @@ export async function getPreparationsVaccinales(date = new Date()): Promise<Grou
           ? `Vêlage prévu dans ${joursAvantVelage} j`
           : `Âge ${differenceInCalendarDays(date, animal.danais)} j`,
         dateMin: action.dateMin,
+        sansDateLimite: action.sansDateLimite,
         dateMax: action.dateMax,
         groupe: [animal.groupe?.nom, animal.localisation?.nom].filter(Boolean).join(" · ") || "—",
         mere: differenceInCalendarDays(date, animal.danais) < 183

@@ -88,3 +88,11 @@ test('aucun médicament n’est inventé à partir du libellé combiné ou d’u
   const contradictoire={...p,etapes:[{...p.etapes[0],medicamentId:'autre',medicamentNom:'AUTRE MEDICAMENT',medicaments:[{medicament:{id:'autre',nom:'AUTRE MEDICAMENT'}}]}]};
   assert.equal(controlerTracesPrevelage([animal()],[contradictoire],new Map(),now).length,0);
 });
+
+test('an age threshold is not a closing window for MHE or Bovigrip',async()=>{
+ const {resumerVaccinsAccueil}=await import('./vaccine-home-summary.ts');
+ const actions=[{cle:'age',animalId:'a',vaccin:'MHE',rappel:false,debut:0,fin:0,sansDateLimite:true},{cle:'late',animalId:'b',vaccin:'MHE',rappel:false,debut:-5,fin:-5,sansDateLimite:true}];
+ const resume=resumerVaccinsAccueil(actions,'2026-12-26',{});
+ assert.deepEqual(resume.map(x=>x.type),['RAPPEL_RETARD','PRETS']);
+ assert.ok(resume.every(x=>x.proches===0));
+});
