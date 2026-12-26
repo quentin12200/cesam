@@ -20,7 +20,7 @@ import { actionsSelectionAnimaux, basculerSelectionVisibles, celluleVaccinaleSel
 import { construireChargeSoin } from "@/lib/vaccine-soin-seance";
 import { pendingIndexes, markCompleted, hasUncertainWrite } from "@/lib/vaccine-session-retry";
 import { actesDuVaccin, actesVaccinauxNonClasses, anneesDisponibles, datesCompactes, memeActeVaccinal, type ActeHistorique } from "@/lib/vaccine-history-view";
-import { classeStatutVaccinal, comparerDateVelage, comparerEcheanceVaccinale, formatTempsAvantVelage, libelleVoieDose, voieCourte } from "@/lib/vaccine-table-presentation";
+import { classeStatutVaccinal, comparerDateVelage, comparerUrgenceVaccinaleLigne, prioriteVaccinaleLigne, nomControleVaccinal, nomsControleBlocVaccinal, formatTempsAvantVelage, libelleVoieDose, voieCourte } from "@/lib/vaccine-table-presentation";
 import { libelleFenetreVaccinale, selectionDepuisGroupeAgenda, type ActionAgenda, type GroupeAgenda } from "@/lib/vaccine-agenda";
 import { useVaccinWorkspace, type VaccinMode } from "./useVaccinWorkspace";
 import { compterVaccinationsVisibles } from "@/lib/vaccine-header-counts";
@@ -184,16 +184,6 @@ const cleActe = (animalId: string, etapeId: string) => `${animalId}|${etapeId}`;
 const estAFaire = (statut: CelluleGrille["statut"]) => statut === "A_FAIRE" || statut === "BIENTOT" || statut === "PREVU";
 // Une case FAIT n'est jamais verrouillée : une nouvelle administration reste possible (via l'historique).
 const statutEffectif = (cellule: CelluleGrille): CelluleGrille["statut"] => cellule.statut === "FAIT" && cellule.prochaine ? cellule.prochaine.statut : cellule.statut;
-// Trier selon le début de la fenêtre affichée dans la case, pas la date
-// théorique d'échéance (qui peut être postérieure à la fenêtre visible).
-const echeanceDeTri = (cellule: CelluleGrille | undefined) => {
-  if (!cellule) return undefined;
-  if (cellule.aValider) return { statut: cellule.statut, date: null };
-  if (cellule.statut === "FAIT") {
-    return { statut: cellule.prochaine?.statut ?? cellule.statut, date: cellule.prochaine ? (cellule.prochaine.statut === "EN_RETARD" ? cellule.prochaine.fenetre.fin : cellule.prochaine.fenetre.debut) : null };
-  }
-  return { statut: cellule.statut, date: cellule.fenetre ? (cellule.statut === "EN_RETARD" ? cellule.fenetre.fin : cellule.fenetre.debut) : null };
-};
 
 function correspondStatut(cellule: CelluleGrille, filtres: ReadonlySet<Statut>): boolean {
   if (filtres.size === 0) return true;
@@ -220,7 +210,6 @@ function readDismissals() {
   try { return window.localStorage.getItem(DISMISSAL_KEY); } catch { return null; }
 }
 
-const nomControle = (nom:string) => /CRYPTIUM/i.test(nom)?"Cryptium":/ROTAVEC/i.test(nom)?"Rotavec":nom;
 
 export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPrevues, alertesVaccinales = [], focusAccueil=null }: { alertesVaccinales?: AlerteVaccinale[]; blocs: Bloc[]; lignes: Ligne[]; actionsPrevues: ActionAgenda[]; focusAccueil?:{vaccin?:string;titre:string;detail:string;actions:{animalId:string;etapeId:string;dateMin:string;dateMax:string;cle:string}[]}|null }) {
   const router = useRouter();
@@ -231,7 +220,7 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
     if (!focusAccueil?.vaccin) return {recherche:"",modes:{} as Record<string,VaccinMode>,vide:false};
     const vacc = focusAccueil.vaccin.toLocaleUpperCase('fr');
     const etapes = new Set(focusAccueil.actions.map(a=>a.etapeId));
-    const cibles = blocs.filter(b=>b.nom.toLocaleUpperCase('fr')===vacc || b.sousColonnes.some(e=>etapes.has(e.id)));
+    const cibles = blocs.filter(b=>nomsControleBlocVaccinal(b).some(nom=>nom.toLocaleUpperCase("fr")===nomControleVaccinal(vacc).toLocaleUpperCase("fr")) || b.nom.toLocaleUpperCase("fr")===vacc || b.sousColonnes.some(e=>etapes.has(e.id)));
     return {recherche:"",modes:cibles.length?Object.fromEntries(blocs.map(b=>[b.cle,cibles.includes(b)?"OUVERT":"MASQUE"])) as Record<string,VaccinMode>:{},vide:false};
   }
   const [initialAccueil] = useState(()=>filtresAccueil());
@@ -409,33 +398,45 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
     for(const a of alertesVaccinales)m.set(a.animalId,[...(m.get(a.animalId)??[]),a]);
     return m;
   },[alertesVaccinales]);
-  const alertesBloc = (ligne:Ligne,bloc:Bloc) => (alertesParAnimal.get(ligne.animalId)??[]).filter(a=>a.vaccin===nomControle(bloc.nom));
+  const alertesBloc = (ligne:Ligne,bloc:Bloc) => (alertesParAnimal.get(ligne.animalId)??[]).filter(a=>nomsControleBlocVaccinal(bloc).includes(a.vaccin));
   const resultat = useMemo(() => {
     const terme = recherche.trim().toLocaleLowerCase("fr");
     const filtres = lignes.filter((ligne) => {
       if(cibleVide)return false;
       if(!correspondRechercheAnimal(ligne,terme))return false;
       if (statuts.size === 0) return true;
-      if (statuts.has("aFaire") && (alertesParAnimal.get(ligne.animalId)??[]).some(a=>(a.motif==="A_PREVOIR"||a.motif==="TRACE_MANQUANTE")&&blocsAffiches.some(b=>a.vaccin===nomControle(b.nom)))) return true;
-      if (statuts.has("enRetard") && (alertesParAnimal.get(ligne.animalId)??[]).some(a=>a.motif!=="TRACE_MANQUANTE" && a.motif!=="A_PREVOIR" && blocsAffiches.some(b=>a.vaccin===nomControle(b.nom)))) return true;
+      if (statuts.has("aFaire") && (alertesParAnimal.get(ligne.animalId)??[]).some(a=>(a.motif==="A_PREVOIR"||a.motif==="TRACE_MANQUANTE")&&blocsAffiches.some(b=>nomsControleBlocVaccinal(b).includes(a.vaccin)))) return true;
+      if (statuts.has("enRetard") && (alertesParAnimal.get(ligne.animalId)??[]).some(a=>a.motif!=="TRACE_MANQUANTE" && a.motif!=="A_PREVOIR" && blocsAffiches.some(b=>nomsControleBlocVaccinal(b).includes(a.vaccin)))) return true;
       return blocsAffiches.some((bloc) => bloc.sousColonnes.some((etape) => {
         const cellule = ligne.cellules[etape.id];
         return cellule && correspondStatut(cellule, statuts);
       }));
     });
     const lignesFiltrees = uniquementSelection ? filtres.filter((ligne) => animauxSelectionnes.has(ligne.animalId)) : filtres;
-    if(!tri||!directionTri)return [...lignesFiltrees].sort((a,b)=>a.nutrav.localeCompare(b.nutrav,"fr",{numeric:true}));
+    const parNumero = (a: Ligne, b: Ligne) => a.nutrav.localeCompare(b.nutrav, "fr", { numeric: true });
+    if (!tri || !directionTri || tri.startsWith("vaccin:")) {
+      const etapeId = tri?.startsWith("vaccin:") ? tri.slice("vaccin:".length) : null;
+      const blocSelectionne = etapeId ? blocsAffiches.find(bloc => bloc.sousColonnes.some(etape => etape.id === etapeId)) : undefined;
+      // Par défaut, l'animal le plus urgent sur les vaccins visibles vient en premier.
+      // Un clic sur une étape cible cette étape et les alertes indépendantes de son vaccin,
+      // même lorsque la case est vide. La priorité sanitaire ne s'inverse jamais.
+      const blocsTri = blocSelectionne ? [blocSelectionne] : blocsAffiches;
+      const etapesTri = blocSelectionne && etapeId ? [etapeId] : blocsTri.flatMap(bloc => bloc.sousColonnes.map(etape => etape.id));
+      const nomsTri = new Set(blocsTri.flatMap(nomsControleBlocVaccinal));
+      const reference = dateLocaleIso();
+      const priorites = new Map(lignesFiltrees.map(ligne => [ligne.animalId, prioriteVaccinaleLigne(
+        etapesTri.map(id => ligne.cellules[id]),
+        (alertesParAnimal.get(ligne.animalId) ?? []).filter(alerte => nomsTri.has(alerte.vaccin)),
+        reference,
+      )]));
+      return [...lignesFiltrees].sort((a, b) => comparerUrgenceVaccinaleLigne(priorites.get(a.animalId)!, priorites.get(b.animalId)!) || parNumero(a, b));
+    }
     const signe = directionTri === "desc" ? -1 : 1;
     return [...lignesFiltrees].sort((a, b) => {
       if (tri === "age") return signe * (ageJours(a.danaisIso) - ageJours(b.danaisIso));
       if (tri === "sexe") return signe * a.sexe.localeCompare(b.sexe) || a.nutrav.localeCompare(b.nutrav, "fr", { numeric: true });
       if (tri === "velage") {
         return comparerDateVelage(a.dateVelagePrevueIso, b.dateVelagePrevueIso, signe) || a.nutrav.localeCompare(b.nutrav, "fr", { numeric: true });
-      }
-      if (tri.startsWith("vaccin:")) {
-        const etapeId = tri.slice("vaccin:".length);
-        return comparerEcheanceVaccinale(echeanceDeTri(a.cellules[etapeId]), echeanceDeTri(b.cellules[etapeId]), signe)
-          || a.nutrav.localeCompare(b.nutrav, "fr", { numeric: true });
       }
       return signe * a.nutrav.localeCompare(b.nutrav, "fr", { numeric: true });
     });
@@ -490,6 +491,12 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
   const nombreAnimaux = new Set(actes.map((acte) => acte.ligne.animalId)).size;
 
   function basculerTri(valeur: Tri) {
+    if (valeur.startsWith("vaccin:")) {
+      const dejaSelectionne = tri === valeur;
+      setTri(dejaSelectionne ? null : valeur);
+      setDirectionTri(dejaSelectionne ? null : "asc");
+      return;
+    }
     if (tri !== valeur || !directionTri) {
       setTri(valeur);
       setDirectionTri("asc");
@@ -505,7 +512,7 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
 
   function indicateurTri(valeur: Tri) {
     if (tri !== valeur) return null;
-    return <span aria-hidden="true" className="ml-1 text-[10px] text-gray-500">{directionTri === "asc" ? "↑" : "↓"}</span>;
+    return <span aria-hidden="true" className="ml-1 text-[10px] text-gray-500">{valeur.startsWith("vaccin:") || directionTri === "asc" ? "↑" : "↓"}</span>;
   }
 
   function ouvrirMenuColonne(event: React.MouseEvent, colonne: ColonneMasquable) {
@@ -849,12 +856,19 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
     return infos.join("\n");
   }
 
+  function renduControleVaccinal(controle: AlerteVaccinale[]) {
+    return controle.map(a=><div key={`${a.vaccin}|${a.motif}|${a.velage??"cours"}`} title={a.detail} className={`rounded border px-1 py-1 text-center text-[10px] font-bold ${a.motif==="A_PREVOIR"?"border-yellow-500 bg-yellow-50 text-yellow-950":a.motif==="TRACE_MANQUANTE"?"border-orange-500 bg-orange-50 text-orange-950":"border-red-700 bg-red-100 text-red-950"}`}>{a.velage?`Vêlée ${afficherDate(a.velage)} · trace à vérifier`:a.motif==="RETARD"?`En retard · limite ${a.limite?afficherDate(a.limite):"à vérifier"}`:a.motif==="FIN_PROCHE"?`Fin proche ${a.limite?afficherDate(a.limite):""}`:a.motif==="TRACE_MANQUANTE"?`Trace manquante · limite ${a.limite?afficherDate(a.limite):""}`:a.motif==="A_PREVOIR"?`À prévoir · dès ${a.debut?afficherDate(a.debut):""}`:a.motif==="A_VERIFIER"?"Âge limite · vérifier":"Hors fenêtre · vérifier"}</div>);
+  }
+
   function renduCellule(cellule: CelluleGrille | undefined, ligne: Ligne, etape: SousColonne) {
-    if (!cellule) return <span className="text-gray-300">—</span>;
+    const bloc = blocs.find((item) => item.sousColonnes.some((sousColonne) => sousColonne.id === etape.id));
+    const controle = bloc && bloc.sousColonnes[bloc.sousColonnes.length-1]?.id === etape.id ? alertesBloc(ligne,bloc) : [];
+    // Une alerte de contrôle n'est PAS une case sélectionnable : elle reste lisible
+    // même si la grille n'a produit aucune cellule pour ce médicament.
+    if (!cellule) return controle.length ? <div className="space-y-0.5">{renduControleVaccinal(controle)}</div> : <span className="text-gray-300">—</span>;
     const echeance = echeancesParCase.get(cleActe(ligne.animalId, etape.id));
     const gestion = !cellule.aValider && etape.protocoleId && echeance ? echeance : null;
     const annulee = gestion ? annulations.has(cleAnnulation(gestion)) : false;
-    const bloc = blocs.find((item) => item.sousColonnes.some((sousColonne) => sousColonne.id === etape.id));
     const selectionne = actesSelectionnes.has(cleActe(ligne.animalId, etape.id));
     const disponible = celluleVaccinaleSelectionnable(cellule, etape.medicamentId);
     // Seules les preuves acceptées par la grille peuvent apparaître en vert sous cette étape.
@@ -928,13 +942,12 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
     const horsProgramme = cellule.horsProgramme && !cellule.aValider
       ? <span title="Âge maximal de démarrage défini par l'élevage, sans vaccination enregistrée" className="block rounded border border-slate-300 bg-slate-50 px-1 py-1 text-center text-[10px] font-semibold text-slate-600">Âge limite dépassé · vérifier</span>
       : null;
-    const controle = bloc && bloc.sousColonnes[bloc.sousColonnes.length-1]?.id === etape.id ? alertesBloc(ligne,bloc) : [];
     if (!historique && !action && !aRattacher && !horsProgramme && !motifSansEcheance && controle.length===0) return <span className="text-gray-300">—</span>;
     return <div className="space-y-0.5" onContextMenu={gestion && !modeAnnulation ? (event) => {
       event.preventDefault();
       setActionGestion(gestion);
     } : undefined}>
-      {controle.map(a=><div key={`${a.motif}|${a.velage??"cours"}`} title={a.detail} className={`rounded border px-1 py-1 text-center text-[10px] font-bold ${a.motif==="A_PREVOIR"?"border-yellow-500 bg-yellow-50 text-yellow-950":a.motif==="TRACE_MANQUANTE"?"border-orange-500 bg-orange-50 text-orange-950":"border-red-700 bg-red-100 text-red-950"}`}>{a.velage?`Vêlée ${afficherDate(a.velage)} · trace à vérifier`:a.motif==="RETARD"?`En retard · limite ${a.limite?afficherDate(a.limite):"à vérifier"}`:a.motif==="FIN_PROCHE"?`Fin proche ${a.limite?afficherDate(a.limite):""}`:a.motif==="TRACE_MANQUANTE"?`Trace manquante · limite ${a.limite?afficherDate(a.limite):""}`:a.motif==="A_PREVOIR"?`À prévoir · dès ${a.debut?afficherDate(a.debut):""}`:a.motif==="A_VERIFIER"?"Âge limite · vérifier":"Hors fenêtre · vérifier"}</div>)}
+      {renduControleVaccinal(controle)}
       {historique}
       {aRattacher}
       {motifSansEcheance}
@@ -1289,7 +1302,7 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
             </tr>
             <tr className="vaccin-head-2">{blocsAffiches.flatMap((bloc) => modeVaccin(bloc.cle) === "COMPACT"
               ? [<th key={`${bloc.cle}-compact`} className="sticky top-11 z-30 w-24 min-w-24 border-r bg-green-50 p-1"><button type="button" onClick={() => changerModeVaccin(bloc.cle, "OUVERT")} aria-label={`Ouvrir ${bloc.nom}`} title={bloc.nom} className="min-h-10 w-full text-xs font-semibold text-green-800">Afficher +</button></th>]
-              : bloc.sousColonnes.map((etape) => { const cleTri = `vaccin:${etape.id}` as const; return <th key={etape.id} scope="col" className="sticky top-11 z-30 min-w-24 border-r bg-gray-50 p-1 text-center font-medium text-gray-600"><button type="button" onClick={() => basculerTri(cleTri)} className="w-full font-semibold">{etape.protocoleId === null ? "Sans protocole" : etape.label || "Étape"}{indicateurTri(cleTri)}</button><span className="mt-0.5 block text-[9px] font-medium normal-case text-gray-500">{etape.propositionDose && etape.dose == null ? `${libelleVoieDose(etape.propositionDose.voie, etape.propositionDose.dose, etape.propositionDose.uniteDosage)} à confirmer` : libelleVoieDose(etape.voie, etape.dose, etape.uniteDosage)}</span>{etape.protocoleId && <span className="mt-0.5 block text-[10px] font-bold text-gray-800">{compteursVaccin[bloc.cle]?.etapes[etape.id]?.aFaire ?? 0} à faire</span>}</th>; }))}</tr>
+              : bloc.sousColonnes.map((etape) => { const cleTri = `vaccin:${etape.id}` as const; return <th key={etape.id} scope="col" className="sticky top-11 z-30 min-w-24 border-r bg-gray-50 p-1 text-center font-medium text-gray-600"><button type="button" onClick={() => basculerTri(cleTri)} aria-label={`Trier par urgence : ${bloc.nom} ${etape.label || "Étape"}`} title="Trier par urgence vaccinale (priorités toujours en premier)" className="w-full font-semibold">{etape.protocoleId === null ? "Sans protocole" : etape.label || "Étape"}{indicateurTri(cleTri)}</button><span className="mt-0.5 block text-[9px] font-medium normal-case text-gray-500">{etape.propositionDose && etape.dose == null ? `${libelleVoieDose(etape.propositionDose.voie, etape.propositionDose.dose, etape.propositionDose.uniteDosage)} à confirmer` : libelleVoieDose(etape.voie, etape.dose, etape.uniteDosage)}</span>{etape.protocoleId && <span className="mt-0.5 block text-[10px] font-bold text-gray-800">{compteursVaccin[bloc.cle]?.etapes[etape.id]?.aFaire ?? 0} à faire</span>}</th>; }))}</tr>
           </thead>
           <tbody className="divide-y">{resultat.map((ligne) => <tr key={ligne.animalId}>
             <td className="animal-selection-column sticky left-0 z-30 border-r bg-white p-1 text-center"><input type="checkbox" checked={animauxSelectionnes.has(ligne.animalId)} onChange={() => basculerDansSet(setAnimauxSelectionnes, ligne.animalId)} aria-label={`Sélectionner l’animal ${ligne.nutrav}`} className="h-5 w-5 accent-green-700" /></td>

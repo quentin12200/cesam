@@ -15,26 +15,106 @@ export const classeStatutVaccinal: Record<StatutCelluleVaccinale, string> = {
 export interface CelluleVaccinaleTri {
   statut: StatutCelluleVaccinale;
   date: string | null;
+  fenetre?: { debut: string; fin: string } | null;
+  prochaine?: { statut: "BIENTOT" | "A_FAIRE" | "EN_RETARD" | "PREVU"; date: string; fenetre: { debut: string; fin: string } } | null;
+  aValider?: boolean;
+  horsProgramme?: boolean;
+  motifSansEcheance?: "HORS_CIBLE" | "ACQUIS_SANS_PREUVE" | "CALCUL_A_CONFIRMER";
 }
 
-// En retard, à faire maintenant, bientôt, puis prévu plus tard (par date croissante), enfin sans échéance.
-const rangUrgence: Record<StatutCelluleVaccinale, number> = {
-  EN_RETARD: 0,
-  A_FAIRE: 1,
-  BIENTOT: 2,
-  PREVU: 3,
-  FAIT: 4,
-  VIDE: 5,
+/** Les alertes suivent les médicaments des sous-colonnes, pas un ancien nom de protocole. */
+export function nomControleVaccinal(nom: string): string {
+  const crypto = /\bCRYPTIUM\b/i.test(nom);
+  const rota = /\bROTAVEC\b/i.test(nom);
+  if (crypto && rota || rota && /\bCRYPTO\b/i.test(nom)) return nom;
+  return crypto ? "Cryptium" : rota ? "Rotavec" : nom;
+}
+
+export function nomsControleBlocVaccinal(bloc: { nom: string; sousColonnes: readonly { medicamentNom: string | null }[] }): string[] {
+  const medicaments = bloc.sousColonnes.map(e => e.medicamentNom?.trim()).filter((nom): nom is string => Boolean(nom));
+  return [...new Set((medicaments.length ? medicaments : [bloc.nom]).map(nomControleVaccinal))];
+}
+
+export interface AlerteVaccinaleTri {
+  motif: "RETARD" | "FIN_PROCHE" | "VELAGE_SANS_TRACE" | "HORS_FENETRE" | "TRACE_MANQUANTE" | "A_VERIFIER" | "A_PREVOIR";
+  debut?: string;
+  limite: string | null;
+  velage: string | null;
+}
+
+// Une clé de présentation ne crée ni ne modifie une échéance. Elle ne sert qu'au tri.
+export interface PrioriteVaccinale {
+  rang: number;
+  jour: number;
+}
+
+const sansDate = Number.POSITIVE_INFINITY;
+const formatJourParis = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" });
+const jourVaccinal = (date?: string | null): number => {
+  if (!date || !/^\d{4}-\d{2}-\d{2}(?:T|$)/.test(date)) return sansDate;
+  const valeur = Date.parse(date);
+  if (!Number.isFinite(valeur)) return sansDate;
+  const jour = date.length === 10 ? date : formatJourParis.format(new Date(valeur));
+  const minuit = Date.parse(jour);
+  if (new Date(minuit).toISOString().slice(0, 10) !== jour) return sansDate;
+  return minuit / 86_400_000;
 };
 
-export function comparerUrgenceVaccinale(a?: CelluleVaccinaleTri, b?: CelluleVaccinaleTri): number {
-  const rangA = a ? rangUrgence[a.statut] : rangUrgence.VIDE;
-  const rangB = b ? rangUrgence[b.statut] : rangUrgence.VIDE;
-  if (rangA !== rangB) return rangA - rangB;
+export function comparerPrioritesVaccinales(a: PrioriteVaccinale, b: PrioriteVaccinale): number {
+  if (a.rang !== b.rang) return a.rang - b.rang;
+  return a.jour === b.jour ? 0 : a.jour < b.jour ? -1 : 1;
+}
 
-  const dateA = a?.date ? new Date(a.date).getTime() : Number.POSITIVE_INFINITY;
-  const dateB = b?.date ? new Date(b.date).getTime() : Number.POSITIVE_INFINITY;
-  return dateA - dateB;
+function prioriteCellule(cellule: CelluleVaccinaleTri | undefined, aujourdHui: number): PrioriteVaccinale {
+  if (!cellule) return { rang: 5, jour: sansDate };
+  // Un ancien acte ambigu ou un calcul non justifié réclame un contrôle, pas une injection.
+  if (cellule.aValider || cellule.horsProgramme || cellule.motifSansEcheance === "ACQUIS_SANS_PREUVE" || cellule.motifSansEcheance === "CALCUL_A_CONFIRMER") {
+    return { rang: 0, jour: sansDate };
+  }
+  // Un fait antérieur n'occulte pas la prochaine échéance de cette même case.
+  const active = cellule.statut === "FAIT" && cellule.prochaine ? cellule.prochaine : cellule;
+  const limite = jourVaccinal(active.fenetre?.fin ?? active.date);
+  const debut = jourVaccinal(active.fenetre?.debut ?? active.date);
+  if (active.statut === "EN_RETARD") return { rang: 0, jour: limite };
+  if (active.statut === "A_FAIRE") {
+    // Le statut reste celui du moteur sanitaire : seule la fin proche modifie le rang visuel.
+    const restant = limite - aujourdHui;
+    const rang = active.fenetre && restant >= 0 && restant <= 3 ? 1 : 2;
+    return { rang, jour: limite };
+  }
+  if (active.statut === "BIENTOT" || active.statut === "PREVU") return { rang: 3, jour: debut };
+  return { rang: active.statut === "FAIT" ? 4 : 5, jour: sansDate };
+}
+
+function prioriteAlerte(alerte: AlerteVaccinaleTri): PrioriteVaccinale {
+  const rang = alerte.motif === "FIN_PROCHE" ? 1
+    : alerte.motif === "TRACE_MANQUANTE" ? 2
+    : alerte.motif === "A_PREVOIR" ? 3 : 0;
+  const date = rang === 3 ? alerte.debut : alerte.limite ?? alerte.velage;
+  return { rang, jour: jourVaccinal(date) };
+}
+
+/** Priorité la plus haute parmi les cellules affichées et les alertes indépendantes.
+ * Les alertes restent prises en compte si le moteur n'a produit aucune échéance visible. */
+export function prioriteVaccinaleLigne(
+  cellules: readonly (CelluleVaccinaleTri | undefined)[],
+  alertes: readonly AlerteVaccinaleTri[] = [],
+  reference = formatJourParis.format(new Date()),
+): PrioriteVaccinale {
+  const aujourdHui = jourVaccinal(reference);
+  let meilleure: PrioriteVaccinale = { rang: 5, jour: sansDate };
+  for (const priorite of [...cellules.map(c => prioriteCellule(c, aujourdHui)), ...alertes.map(prioriteAlerte)]) {
+    if (comparerPrioritesVaccinales(priorite, meilleure) < 0) meilleure = priorite;
+  }
+  return meilleure;
+}
+
+export function comparerUrgenceVaccinale(a?: CelluleVaccinaleTri, b?: CelluleVaccinaleTri, reference = formatJourParis.format(new Date())): number {
+  return comparerPrioritesVaccinales(prioriteVaccinaleLigne([a], [], reference), prioriteVaccinaleLigne([b], [], reference));
+}
+
+export function comparerUrgenceVaccinaleLigne(a: PrioriteVaccinale, b: PrioriteVaccinale): number {
+  return comparerPrioritesVaccinales(a, b);
 }
 
 /** Tri chronologique strict d'une colonne vaccinale : échéances valides d'abord,

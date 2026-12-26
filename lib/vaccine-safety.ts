@@ -1,4 +1,4 @@
-import type { AnimalGrille, BlocVaccinGrille, LigneGrille, ProtocoleGrille } from './vaccine-grid.ts';
+import type { AnimalGrille, BlocVaccinGrille, EtapeGrille, LigneGrille, ProtocoleGrille } from './vaccine-grid.ts';
 import { extraireActionsPrevues } from './vaccine-grid.ts';
 import { calculerFenetreEtape } from './vaccine-planner.ts';
 import { fenetreRegleQuestionnaire, lireConfigurationQuestionnaire } from './vaccine-protocol-questionnaire.ts';
@@ -12,17 +12,75 @@ export type VelageControle = { date: Date; gestation: { id: string; dateVelagePr
 export type AlerteVaccinale = { animalId: string; nutrav: string; nom: string | null; vaccin: string; motif: 'RETARD' | 'FIN_PROCHE' | 'VELAGE_SANS_TRACE' | 'HORS_FENETRE' | 'TRACE_MANQUANTE' | 'A_VERIFIER' | 'A_PREVOIR'; debut?: string; limite: string | null; velage: string | null; detail: string };
 const jour = (d: Date) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' }).format(d);
 const ecart = (a: string,b: string) => (Date.parse(a)-Date.parse(b))/86400000;
-const produit = (nom: string) => /\bCRYPTIUM\b/.test(nomVaccinComparable(nom)) ? 'Cryptium' : /\bROTAVEC\b/.test(nomVaccinComparable(nom)) ? 'Rotavec' : null;
+type ProduitControle = 'Cryptium' | 'Rotavec';
+const produit = (nom: string): ProduitControle | null => {
+  const comparable = nomVaccinComparable(nom);
+  const cryptium = /\bCRYPTIUM\b/.test(comparable);
+  const rotavec = /\bROTAVEC\b/.test(comparable);
+  // Un libellé combiné ou le terme « CRYPTO » (maladie) ne prouve pas un produit.
+  if (cryptium && rotavec || rotavec && /\bCRYPTO\b/.test(comparable)) return null;
+  return cryptium ? 'Cryptium' : rotavec ? 'Rotavec' : null;
+};
+const medicamentsEtape = (e:EtapeGrille) => {
+  const lies = e.medicaments.map(({medicament})=>medicament);
+  return e.medicamentId && e.medicamentNom && !lies.some(m=>m.id===e.medicamentId)
+    ? [...lies,{id:e.medicamentId,nom:e.medicamentNom}] : lies;
+};
+
+/** Seule une identification par médicament est probante. Un nom ancien de protocole
+ * n'est pas un médicament : « CRYPTO | ROTAVEC » peut encore désigner Cryptium seul. */
+function ciblesPrevelage(protocoles: readonly ProtocoleGrille[]) {
+  const parId = new Map<string, Set<ProduitControle>>();
+  const idsConnus = new Set<string>();
+  for(const p of protocoles) for(const e of p.etapes) for(const m of medicamentsEtape(e)) {
+    idsConnus.add(m.id);
+    const nom=produit(m.nom);
+    if(nom) {
+      const noms=parId.get(m.id)??new Set<ProduitControle>();
+      noms.add(nom);parId.set(m.id,noms);
+    }
+  }
+  const produitId = (id:string|null|undefined):ProduitControle|null => {
+    const noms=id?parId.get(id):undefined;
+    return noms?.size===1?[...noms][0]:null;
+  };
+  const produitEtape = (e:EtapeGrille):ProduitControle|null => {
+    if(e.medicamentId && idsConnus.has(e.medicamentId)) return produitId(e.medicamentId);
+    if(e.medicamentNom && !e.medicaments.length) return produit(e.medicamentNom);
+    const noms=new Set(medicamentsEtape(e).map(m=>produitId(m.id)).filter((nom):nom is ProduitControle=>nom!==null));
+    // Plusieurs médicaments alternatifs dans une même étape sans choix explicite
+    // ne prouvent pas qu'il faut contrôler une administration de chacun.
+    return noms.size===1?[...noms][0]:null;
+  };
+  const cibles=protocoles.flatMap(p=>{
+    const config=lireConfigurationQuestionnaire(p.configurationQuestionnaireJson);
+    const produitConfig=produitId(config?.medicamentId);
+    const noms=new Set(p.etapes.map(produitEtape).filter((nom):nom is ProduitControle=>nom!==null));
+    if(produitConfig)noms.add(produitConfig);
+    const aDesMedicaments=!!config || p.etapes.some(e=>!!e.medicamentId || !!e.medicamentNom || e.medicaments.length>0);
+    const fallback=!aDesMedicaments?produit(p.label+' '+p.nom):null;
+    if(fallback)noms.add(fallback);
+    return [...noms].map(nom=>{
+      const etapes=p.etapes.filter(e=>produitEtape(e)===nom || nom===fallback);
+      const sousProtocole={...p,configurationQuestionnaireJson:produitConfig===nom?p.configurationQuestionnaireJson??null:null,etapes};
+      // La compatibilité dose unique Rotavec ne doit JAMAIS agir sur Cryptium
+      // seulement parce que le vieux libellé du protocole contient « ROTAVEC ».
+      const specifique=nom==='Rotavec'?rotavecUneDoseParGestation({...sousProtocole,nom,label:nom}):sousProtocole;
+      return {p:specifique,nom};
+    });
+  });
+  return {cibles, produitActe:(a:AnimalGrille['actes'][number])=>{
+    if(a.medicamentId && idsConnus.has(a.medicamentId)) return produitId(a.medicamentId);
+    return produit(a.vaccin);
+  }};
+}
 
 /** Contrôle de traces uniquement, indépendant du calcul de l'étape et des anciens rattachements.
  * Ne déclare jamais une vache protégée ni une injection à effectuer. */
 export function controlerTracesPrevelage(animaux: readonly AnimalGrille[], protocoles: readonly ProtocoleGrille[], velages: ReadonlyMap<string, readonly VelageControle[]>, now = new Date()): AlerteVaccinale[] {
   const aujourdHui = jour(now);
   const alertes: AlerteVaccinale[] = [];
-  const cibles = protocoles.map(p=>rotavecUneDoseParGestation({...p, configurationQuestionnaireJson:p.configurationQuestionnaireJson??null, etapes:[...p.etapes]})).flatMap(p => {
-    const nom = produit(p.label) ?? produit(p.nom) ?? p.etapes.map(e=>produit(e.medicamentNom??'')).find(Boolean);
-    return nom ? [{p,nom}] : [];
-  });
+  const {cibles,produitActe}=ciblesPrevelage(protocoles);
   for (const animal of animaux) {
     if (animal.sexe !== 'F') continue;
     const cycles: {terme: Date; saillie: Date|null; velage: Date|null}[]=[];
@@ -42,8 +100,7 @@ export function controlerTracesPrevelage(animaux: readonly AnimalGrille[], proto
       if (!fenetre) continue;
       const debut=jour(fenetre.debut), limite=jour(fenetre.fin), dateVelage=cycle.velage?jour(cycle.velage):null;
       const finObservation=dateVelage??aujourdHui;
-      const ids = new Set(p.etapes.flatMap(e=>e.medicaments.filter(m=>produit(m.medicament.nom)===nom).map(m=>m.medicament.id)));
-      const actes = animal.actes.filter(a=>a.statut==='FAIT'&&(a.medicamentId&&ids.has(a.medicamentId)||produit(a.vaccin)===nom)&&jour(a.date)<=finObservation);
+      const actes = animal.actes.filter(a=>a.statut==='FAIT'&&produitActe(a)===nom&&jour(a.date)<=finObservation);
       const dansFenetre = actes.some(a=>jour(a.date)>=debut&&jour(a.date)<=limite);
       if (dansFenetre) continue;
       const horsFenetre=actes.some(a=>jour(a.date)>= (cycle.saillie?jour(cycle.saillie):debut));
