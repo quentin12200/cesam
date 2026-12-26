@@ -779,6 +779,12 @@ test("ROTAVEC : une seule colonne et une nouvelle dose pour chaque gestation", (
   assert.equal(mauvaisLien.lignes[0].actes.length,1);
   assert.equal(extraireActionsPrevues(mauvaisLien).filter(a=>a.etapeId===dose.id).length,1);
 
+  const ancienneOrpheline = construireGrilleVaccinale([animal({...contexte,dateSaillieCouranteIso:"2026-03-01T12:00:00Z",actes:[{...ancienneInjection,protocoleId:null,etapeProtocoleId:null,gestationId:null}]})],[protocole],[],new Date("2026-12-26T12:00:00Z"));
+  assert.equal(ancienneOrpheline.lignes[0].cellules[dose.id].statut,"EN_RETARD");
+  assert.equal(ancienneOrpheline.lignes[0].cellules[dose.id].aValider,false);
+  assert.equal(ancienneOrpheline.lignes[0].actes.length,1);
+  assert.equal(extraireActionsPrevues(ancienneOrpheline).filter(a=>a.etapeId===dose.id).length,1);
+
   const gestationSuivante = construireGrilleVaccinale([animal({ ...contexte, gestationId: "g-2027",
     dateVelagePrevueIso: "2027-12-15T12:00:00Z", actes: [ancienneInjection, nouvelleInjection] })],
     [protocole], [], new Date("2027-11-13T12:00:00Z"));

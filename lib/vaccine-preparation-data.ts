@@ -11,7 +11,7 @@ import {
   type StatutProtocoleVaccinal,
 } from "@/lib/vaccine-planner";
 import { statutPlanningVaccin, type StatutPlanningVaccin } from "@/lib/vaccine-planning-status";
-import { interpreterHistoriqueVaccinal, medicamentPartageEntreProtocoles } from "@/lib/vaccine-history";
+import { acteAvantSaillieCourante, interpreterHistoriqueVaccinal, medicamentPartageEntreProtocoles } from "@/lib/vaccine-history";
 import { unifierActesVaccinaux } from "@/lib/vaccine-acts";
 import { resoudreAdministrationEtape } from "@/lib/vaccine-administration";
 import { estAnimalConcerneParProtocole } from "@/lib/vaccine-eligibility";
@@ -209,6 +209,7 @@ export async function getPreparationsVaccinales(date = new Date()): Promise<Grou
         brancheInitialeId: statutEnregistre?.brancheInitialeId ?? null,
       });
       const historique = interpretation.aConfirmer
+        .filter(acte => !(protocoleLieAuVelage && gestation && (doseParGestation || statutProtocole === "PROTOCOLE_ACQUIS") && acteAvantSaillieCourante(acte, animal.saillies[0]?.date)))
         .map((vaccination) => ({ vaccin: vaccination.vaccin, date: vaccination.date.toISOString() }));
       if (action.statut === "A_CONFIRMER" || historique.length > 0) {
         aConfirmer.push({

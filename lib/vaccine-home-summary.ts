@@ -1,4 +1,4 @@
-import { echeanceVisible } from "./vaccine-agenda-decisions";
+import { echeanceVisible } from "./vaccine-agenda-decisions.ts";
 
 type TypeLigne = "RAPPEL_RETARD" | "FIN_PROCHE" | "RAPPEL" | "PRETS";
 
@@ -40,7 +40,7 @@ export function ecartJoursVaccin(date: Date, aujourdHui: string): number {
 }
 
 export function actionVaccinPertinente(action: ActionVaccinAccueil): boolean {
-  return action.rappel ? action.debut <= horizonRappels : action.debut <= 0 && action.fin >= 0;
+  return action.rappel ? action.debut <= horizonRappels : action.debut <= 0;
 }
 
 export function resumerVaccinsAccueil(
@@ -52,8 +52,8 @@ export function resumerVaccinsAccueil(
   for (const action of actions) {
     if (!actionVaccinPertinente(action) || !echeanceVisible(decisions[action.cle], aujourdHui)) continue;
 
-    const type: TypeLigne = action.rappel
-      ? action.fin < 0 ? "RAPPEL_RETARD" : "RAPPEL"
+    const type: TypeLigne = action.fin < 0 ? "RAPPEL_RETARD"
+      : action.rappel ? "RAPPEL"
       : action.fin <= alerteFinFenetre ? "FIN_PROCHE" : "PRETS";
     const jours = type === "RAPPEL" ? Math.max(0, action.debut) : action.fin;
     const parJour = type === "RAPPEL" ? jours : null;

@@ -1,5 +1,6 @@
 import { WeighingIcon } from "@/components/CesamActionIcons";
 import CalvingIcon from "@/components/CalvingIcon";
+import AlerteVaccinale from "@/app/components/AlerteVaccinale";
 import AccueilV4Live, {type Task} from "@/app/components/AccueilV4Live";
 import VaccinsAccueil from "@/app/components/VaccinsAccueil";
 import { getGestationCalendar } from "@/lib/gestation-calendar";
@@ -397,7 +398,7 @@ async function VersionV4({ data, notesTerrain, lotBoucles }: {
   const todayIso = jourVaccinAccueil(now);
   const dayOf = (d: Date | string) => ecartJoursVaccin(new Date(d), todayIso);
   const tasks: Task[] = [];
-  const [calendrier, { grille }, reproduction] = await Promise.all([
+  const [calendrier, { grille, alertesVaccinales }, reproduction] = await Promise.all([
     getGestationCalendar(), chargerGrilleVaccinale(), getReproductionListData(false),
   ]);
   const rappels = await getRappelsVelage(now, calendrier);
@@ -509,7 +510,7 @@ async function VersionV4({ data, notesTerrain, lotBoucles }: {
     </div>
     <Link href="/?vue=classique" className="text-sm underline">Retrouver l’ancien accueil</Link>
   </div>;
-  return <AccueilV4Live tasks={tasks} todayIso={todayIso} identificationTotal={data.bouclageItems.length} vaccinsDuJour={vaccinsDuJour} heat={heat} heatObserved={data.activeHeats.length} heatReturns={data.heatReturnReminders.length} reminders={rappels.length?<RappelsVelage rappels={rappels}/>:null} weighing={weighing} vaccines={<VaccinsAccueil actions={vaccinsAccueil} aujourdHui={todayIso} lireDecisions={true} lienDirect/>} followUp={followUp}/>;
+  return <AccueilV4Live alerteVaccinale={<AlerteVaccinale alertes={alertesVaccinales}/>} tasks={tasks} todayIso={todayIso} identificationTotal={data.bouclageItems.length} vaccinsDuJour={vaccinsDuJour} heat={heat} heatObserved={data.activeHeats.length} heatReturns={data.heatReturnReminders.length} reminders={rappels.length?<RappelsVelage rappels={rappels}/>:null} weighing={weighing} vaccines={<VaccinsAccueil actions={vaccinsAccueil} aujourdHui={todayIso} lireDecisions={true} lienDirect/>} followUp={followUp}/>;
 }
 
 interface PageProps {
