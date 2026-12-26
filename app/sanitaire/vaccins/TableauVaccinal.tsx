@@ -20,7 +20,7 @@ import { actionsSelectionAnimaux, basculerSelectionVisibles, celluleVaccinaleSel
 import { construireChargeSoin } from "@/lib/vaccine-soin-seance";
 import { pendingIndexes, markCompleted, hasUncertainWrite } from "@/lib/vaccine-session-retry";
 import { actesDuVaccin, actesVaccinauxNonClasses, anneesDisponibles, datesCompactes, memeActeVaccinal, type ActeHistorique } from "@/lib/vaccine-history-view";
-import { classeStatutVaccinal, comparerDateVelage, comparerUrgenceVaccinaleLigne, prioriteVaccinaleLigne, nomControleVaccinal, nomsControleBlocVaccinal, formatTempsAvantVelage, libelleVoieDose, voieCourte } from "@/lib/vaccine-table-presentation";
+import { classeStatutVaccinal, comparerDateVelage, comparerUrgenceVaccinaleLigne, prioriteVaccinaleLigne, resumerPrioritesVaccinales, nomControleVaccinal, nomsControleBlocVaccinal, formatTempsAvantVelage, libelleVoieDose, voieCourte } from "@/lib/vaccine-table-presentation";
 import { libelleFenetreVaccinale, selectionDepuisGroupeAgenda, type ActionAgenda, type GroupeAgenda } from "@/lib/vaccine-agenda";
 import { useVaccinWorkspace, type VaccinMode } from "./useVaccinWorkspace";
 import { compterVaccinationsVisibles } from "@/lib/vaccine-header-counts";
@@ -228,7 +228,7 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
   const [vaccinModes, setVaccinModes] = useState<Record<string, VaccinMode>>(initialAccueil.modes);
   const [cibleVide,setCibleVide] = useState(initialAccueil.vide);
   const initialisationAccueil = useRef(false);
-  useEffect(()=>{if(!focusAccueil||initialisationAccueil.current)return;initialisationAccueil.current=true;const filtres=filtresAccueil();setRecherche(filtres.recherche);setVaccinModes(filtres.modes);setCibleVide(filtres.vide)},[focusAccueil]);
+  useEffect(()=>{if(!focusAccueil||initialisationAccueil.current)return;initialisationAccueil.current=true;const filtres=filtresAccueil();setRecherche(filtres.recherche);setVaccinModes(filtres.modes);setCibleVide(filtres.vide);setStatuts(new Set());setTri(null);setDirectionTri(null)},[focusAccueil]);
   const [statuts, setStatuts] = useState<Set<Statut>>(new Set());
   const [tri, setTri] = useState<Tri | null>(null);
   const [directionTri, setDirectionTri] = useState<DirectionTri | null>(null);
@@ -387,7 +387,12 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
   }, []);
 
   const modeVaccin = (cle: string): VaccinMode => vaccinModes[cle] ?? "OUVERT";
-  const changerModeVaccin = (cle: string, mode: VaccinMode) => setVaccinModes((actuels) => ({ ...actuels, [cle]: mode }));
+  const changerModeVaccin = (cle: string, mode: VaccinMode) => {
+    setVaccinModes((actuels) => ({ ...actuels, [cle]: mode }));
+    if (mode === "MASQUE" && tri?.startsWith("vaccin:") && blocs.some(b => b.cle === cle && b.sousColonnes.some(e => tri === `vaccin:${e.id}`))) {
+      setTri(null); setDirectionTri(null);
+    }
+  };
   const blocsDisponibles = blocs;
   const blocsAffiches=useMemo(()=>blocsDisponibles.filter(b=>vaccinModes[b.cle]!=="MASQUE"),[blocsDisponibles,vaccinModes]);
   const vaccinsMasques=blocsDisponibles.length-blocsAffiches.length;
@@ -448,6 +453,18 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
 
   // Le même jeu de lignes filtrées que celui réellement affiché : aucun nouveau calcul sanitaire.
   const compteursVaccin = useMemo(() => compterVaccinationsVisibles(resultat, blocsAffiches), [resultat, blocsAffiches]);
+  const resumeVaccinFiltre = useMemo(() => {
+    if (blocsAffiches.length !== 1) return null;
+    const bloc = blocsAffiches[0];
+    const noms = new Set(nomsControleBlocVaccinal(bloc));
+    const reference = dateLocaleIso();
+    const priorites = resultat.map(ligne => prioriteVaccinaleLigne(
+      bloc.sousColonnes.map(etape => ligne.cellules[etape.id]),
+      (alertesParAnimal.get(ligne.animalId) ?? []).filter(alerte => noms.has(alerte.vaccin)),
+      reference,
+    ));
+    return { nom: bloc.nom, ...resumerPrioritesVaccinales(priorites) };
+  }, [resultat, blocsAffiches, alertesParAnimal]);
   const prochainsVaccin = (bloc:Bloc) => resultat.filter(l=>bloc.sousColonnes.some(e=>l.cellules[e.id] && statutEffectif(l.cellules[e.id])==="BIENTOT") || alertesBloc(l,bloc).some(a=>a.motif==="A_PREVOIR"&&a.debut&&Date.parse(a.debut)-Date.parse(dateLocaleIso())<=7*86400000)).length;
 
   const anneeCourante = new Date().getFullYear();
@@ -1173,7 +1190,15 @@ export default function TableauVaccinal({ blocs, lignes: lignesSource, actionsPr
           </div>
         </>}
       </dialog>
-      {focusAccueil&&<div className="vaccin-print-hidden flex flex-wrap items-center gap-2 rounded-t-2xl border-b bg-green-50 px-3 py-2 text-sm text-green-950"><Link href="/accueil-v4" className="font-semibold">‹ Ma journée</Link><span className="flex-1">Tous les statuts · {focusAccueil.titre}</span><button type="button" className="rounded border bg-white px-2 py-1 font-semibold" onClick={()=>{setCibleVide(false);setRecherche("");setVaccinModes({});setStatuts(new Set());setUniquementSelection(false)}}>Tout afficher</button>{selectionHorsFocus&&<p role="alert" className="w-full rounded bg-amber-100 p-2 text-sm">Une sélection en cours est masquée par les filtres. Affiche-la avant d’enregistrer.</p>}</div>}
+      {focusAccueil&&<div className="vaccin-print-hidden flex flex-wrap items-center gap-2 rounded-t-2xl border-b bg-green-50 px-3 py-2 text-sm text-green-950"><Link href="/accueil-v4" className="font-semibold">‹ Ma journée</Link><span className="flex-1">Tous les statuts · {focusAccueil.titre}</span><button type="button" className="rounded border bg-white px-2 py-1 font-semibold" onClick={()=>{setCibleVide(false);setRecherche("");setVaccinModes({});setStatuts(new Set());setUniquementSelection(false);setTri(null);setDirectionTri(null)}}>Tout afficher</button>{selectionHorsFocus&&<p role="alert" className="w-full rounded bg-amber-100 p-2 text-sm">Une sélection en cours est masquée par les filtres. Affiche-la avant d’enregistrer.</p>}</div>}
+      {vue === "TABLEAU" && resumeVaccinFiltre && <p className="vaccin-print-hidden flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b px-3 py-1.5 text-xs font-semibold text-slate-700" aria-label={`Priorités du vaccin affiché : ${resumeVaccinFiltre.nom}`}>
+        <span>{resumeVaccinFiltre.nom}</span>
+        {resumeVaccinFiltre.aVerifier > 0 && <span className="text-red-800">{resumeVaccinFiltre.aVerifier} en retard / à vérifier</span>}
+        {resumeVaccinFiltre.finProche > 0 && <span className="text-red-800">{resumeVaccinFiltre.finProche} fin proche</span>}
+        {resumeVaccinFiltre.aFaire > 0 && <span className="text-orange-800">{resumeVaccinFiltre.aFaire} à faire</span>}
+        {resumeVaccinFiltre.aPrevoir > 0 && <span className="text-amber-800">{resumeVaccinFiltre.aPrevoir} à prévoir</span>}
+        {resumeVaccinFiltre.aVerifier + resumeVaccinFiltre.finProche + resumeVaccinFiltre.aFaire + resumeVaccinFiltre.aPrevoir === 0 && <span>Aucune priorité sur les lignes affichées</span>}
+      </p>}
       {messageBrouillon && <p role="status" className="vaccin-print-hidden m-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-950">{messageBrouillon}</p>}
       <h1 className="hidden text-lg font-black print:block">Tableau vaccinal</h1>
       <div className="vaccin-print-hidden px-3 pt-2"><button type="button" onClick={() => { setLotCorrectionOuvert(true); setLotErreur(""); setLotRapport(""); }} className="rounded-lg border border-green-800 px-3 py-2 text-sm font-semibold text-green-900">Modifier plusieurs injections (étape)</button></div>

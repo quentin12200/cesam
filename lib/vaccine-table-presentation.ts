@@ -113,6 +113,18 @@ export function comparerUrgenceVaccinale(a?: CelluleVaccinaleTri, b?: CelluleVac
   return comparerPrioritesVaccinales(prioriteVaccinaleLigne([a], [], reference), prioriteVaccinaleLigne([b], [], reference));
 }
 
+/** Comptage de lignes uniques déjà filtrées par le tableau, un seul rang par animal. */
+export function resumerPrioritesVaccinales(priorites: readonly PrioriteVaccinale[]) {
+  const compte = { aVerifier: 0, finProche: 0, aFaire: 0, aPrevoir: 0 };
+  for (const priorite of priorites) {
+    if (priorite.rang === 0) compte.aVerifier++;
+    else if (priorite.rang === 1) compte.finProche++;
+    else if (priorite.rang === 2) compte.aFaire++;
+    else if (priorite.rang === 3) compte.aPrevoir++;
+  }
+  return compte;
+}
+
 export function comparerUrgenceVaccinaleLigne(a: PrioriteVaccinale, b: PrioriteVaccinale): number {
   return comparerPrioritesVaccinales(a, b);
 }

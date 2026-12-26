@@ -1,7 +1,6 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
-import AlerteVaccinale from "@/app/components/AlerteVaccinale";
 import { PackageOpen } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getCategorie } from "@/lib/utils";
@@ -55,7 +54,6 @@ export default async function VaccinsPage({searchParams}: {searchParams:Promise<
   return (
     <main className="mx-auto max-w-6xl space-y-3 p-3 pb-24">
       <header><h1 className="text-xl font-black text-gray-900">Tableau vaccinal</h1></header>
-      <AlerteVaccinale alertes={alertesVaccinales} lien={false}/>
       <TableauVaccinal alertesVaccinales={alertesVaccinales} key={cible?JSON.stringify(cible):"complet"} focusAccueil={focus} actionsPrevues={actionsPrevues} blocs={grille.blocs} lignes={grille.lignes.map((ligne) => ({
         ...ligne,
         categorie: animauxGrille.find((animal) => animal.id === ligne.animalId)?.categorie ?? "",
