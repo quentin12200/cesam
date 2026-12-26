@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { type ProtocoleGrille } from "@/lib/vaccine-grid";
-import { dosePharmacieValidee, resoudreAdministrationEtape } from "@/lib/vaccine-administration";
+import { dosePharmacieValidee, propositionDosePharmacie, resoudreAdministrationEtape } from "@/lib/vaccine-administration";
 export function readGridProtocols() { return prisma.protocoleVaccin.findMany({
       where: { actif: true },
       orderBy: { ordre: "asc" },
@@ -59,6 +59,7 @@ export function projectGridProtocols(protocolesDb: Awaited<ReturnType<typeof rea
         voie: administrationValidee?.voie ?? administration.voie ?? "À renseigner",
         dose: administrationValidee?.dose ?? null,
         uniteDosage: administrationValidee?.unite ?? null,
+        propositionDose: propositionDosePharmacie(optionsAdministration),
         preconisations: medicament?.preconisations.filter((item) => item.statut === "VALIDE" && item.doseBase === "ANIMAL" && item.dose != null).map((item) => ({ id: item.id, voie: item.voie, dose: item.dose, unite: item.unite })) ?? [],
         medicaments: etape.medicaments.map((item) => ({ medicament: { id: item.medicament.id, nom: item.medicament.nom } })),
       };
